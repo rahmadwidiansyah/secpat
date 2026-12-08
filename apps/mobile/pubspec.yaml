@@ -1,0 +1,75 @@
+name: secpat_mobile
+description: Security Patrol Management — Android App (Phase 0 PoC)
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ">=3.13.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # QR Scanner
+  mobile_scanner: ^7.0.1
+
+  # Camera
+  camera: ^0.11.1
+
+  # GPS
+  geolocator: ^13.0.4
+
+  # Database: Drift + SQLCipher
+  drift: ^2.18.0
+  sqflite_sqlcipher: ^3.4.1
+  sqlcipher_flutter_libs: ^0.5.7
+  sqlite3: ^2.4.0
+  path_provider: ^2.1.5
+  path: ^1.9.0
+
+  # Secure storage (untuk kunci SQLCipher)
+  flutter_secure_storage: ^9.2.4
+
+  # Image compression
+  flutter_image_compress: ^2.4.0
+  image: ^4.10.1
+
+  # Permission handling
+  permission_handler: ^11.4.0
+
+  # Crypto
+  crypto: ^3.0.6
+  cryptography: ^2.7.0
+
+  # HTTP, local queue, and emergency dialer
+  dio: ^5.9.0
+  shared_preferences: ^2.5.3
+  url_launcher: ^6.3.2
+
+  # State management
+  flutter_bloc: ^8.1.6
+  equatable: ^2.0.5
+
+  # UUID v7 for idempotency keys
+  uuid: ^4.5.1
+
+  # WorkManager for background sync
+  workmanager: ^0.10.10
+
+  # Intl for date formatting
+  intl: ^0.19.0
+  connectivity_plus: ^6.1.5
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+  mocktail: ^1.0.4
+  bloc_test: ^9.1.7
+  build_runner: ^2.4.11
+  drift_dev: ^2.18.0
+
+flutter:
+  uses-material-design: true

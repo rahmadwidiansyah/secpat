@@ -1,0 +1,33 @@
+<?php
+
+namespace App\Providers;
+
+use App\Models\PersonalAccessToken;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\ServiceProvider;
+use Laravel\Sanctum\Sanctum;
+
+class AppServiceProvider extends ServiceProvider
+{
+    /**
+     * Register any application services.
+     */
+    public function register(): void
+    {
+        //
+    }
+
+    /**
+     * Bootstrap any application services.
+     */
+    public function boot(): void
+    {
+        Sanctum::usePersonalAccessTokenModel(PersonalAccessToken::class);
+
+        // Named rate limiter untuk hardening. Closure deferred membaca config
+        // saat request, sehingga nilai bisa di-tune via env / di-override test.
+        RateLimiter::for('api', fn () => Limit::perMinute((int) config('rate-limiting.limits.api')));
+        RateLimiter::for('auth', fn () => Limit::perSecond((int) config('rate-limiting.limits.auth')));
+    }
+}

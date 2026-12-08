@@ -1,0 +1,1400 @@
+openapi: 3.1.0
+info:
+  title: Security Patrol Management System API
+  version: 1.1.0
+  description: |
+    Shared REST API contract for Flutter Android, Laravel Server, and Vue 3 Dashboard.
+
+    Authentication has two channels:
+    - Mobile guard: `POST /auth/login` returns a Sanctum personal access token.
+    - Dashboard supervisor: `GET /sanctum/csrf-cookie`, then `POST /auth/session-login`
+      with the session cookie and `X-XSRF-TOKEN` header.
+servers:
+  - url: http://localhost:8000/api/v1
+    description: Local development server
+tags:
+  - name: Auth
+  - name: Device
+  - name: Mobile
+  - name: Admin
+security:
+  - bearerAuth: []
+  - cookieAuth: []
+paths:
+  /setup/status:
+    get:
+      tags: [Auth]
+      summary: Whether the one-time first-supervisor setup is still required
+      security: []
+      responses:
+        '200':
+          description: Setup status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  requires_setup:
+                    type: boolean
+  /setup:
+    post:
+      tags: [Auth]
+      summary: Create the first supervisor account (one-time)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, username, password, password_confirmation]
+              properties:
+                name: { type: string, maxLength: 150 }
+                username: { type: string, maxLength: 80 }
+                email: { type: string, format: email, nullable: true }
+                phone: { type: string, maxLength: 30, nullable: true }
+                password: { type: string, minLength: 8 }
+                password_confirmation: { type: string }
+      responses:
+        '201':
+          description: Supervisor created and signed in by token
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: '#/components/schemas/User' }
+                  token: { type: string }
+        '423':
+          description: Setup already completed
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Guard or supervisor token login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [login, password]
+              properties:
+                login: { type: string, description: Username or email }
+                password: { type: string }
+                device_name: { type: string, nullable: true }
+                device:
+                  type: object
+                  nullable: true
+                  properties:
+                    device_uuid: { type: string, format: uuid }
+                    device_name: { type: string }
+                    platform: { type: string, default: android }
+                    manufacturer: { type: string, nullable: true }
+                    model: { type: string, nullable: true }
+                    app_version: { type: string, nullable: true }
+      responses:
+        '200':
+          description: Token issued
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token: { type: string }
+                  abilities:
+                    type: array
+                    items: { type: string }
+                  device: { $ref: '#/components/schemas/Device' }
+                  user: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409':
+          description: Another device is already bound (DEVICE_ALREADY_BOUND)
+  /auth/session-login:
+    post:
+      tags: [Auth]
+      summary: Supervisor dashboard login using a session cookie and CSRF token
+      security: []
+      description: |
+        Call `GET /sanctum/csrf-cookie` first, then send the `X-XSRF-TOKEN`
+        header. This route is intentionally outside the stateless API group.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [login, password]
+              properties:
+                login: { type: string }
+                password: { type: string }
+      responses:
+        '200':
+          description: Session created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Revoke the current token or session
+      responses:
+        '200': { description: Logged out }
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Current profile, guard profile, and devices
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/User' }
+  /auth/password:
+    patch:
+      tags: [Auth]
+      summary: Change own password and revoke other personal access tokens
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, password, password_confirmation]
+              properties:
+                current_password: { type: string }
+                password: { type: string, minLength: 8 }
+                password_confirmation: { type: string }
+      responses:
+        '200': { description: Password changed }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /devices/register:
+    post:
+      tags: [Device]
+      summary: Bind the current guard account to one active Android device
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeviceRegistration' }
+      responses:
+        '201': { description: Device bound }
+        '409': { description: Another active device already exists }
+        '403': { description: Only guards can bind devices }
+  /devices/fcm-token:
+    post:
+      tags: [Device]
+      summary: Update the FCM token for the active device
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [device_uuid, fcm_token]
+              properties:
+                device_uuid: { type: string, format: uuid }
+                fcm_token: { type: string }
+      responses:
+        '200': { description: Token updated }
+  /bootstrap:
+    get:
+      tags: [Mobile]
+      summary: Initial operational data, assignments, checkpoints, routes, and public QR keys
+      responses:
+        '200':
+          description: Bootstrap snapshot
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /my/schedules:
+    get:
+      tags: [Mobile]
+      summary: List schedules assigned to the authenticated guard
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+      responses:
+        '200': { description: Guard assignments }
+  /checkpoints:
+    get:
+      tags: [Mobile]
+      summary: List active checkpoints with checklist items
+      responses:
+        '200': { description: Checkpoints }
+  /checkpoints/qr-keys:
+    get:
+      tags: [Mobile]
+      summary: List public QR signing keys (private key is never exposed)
+      responses:
+        '200':
+          description: Public keys
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/QrSigningKey' }
+  /routes/{id}:
+    get:
+      tags: [Mobile]
+      summary: Get an active route with ordered checkpoints
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Route detail }
+        '404': { description: Route not found }
+  /admin/guards:
+    get:
+      tags: [Admin]
+      summary: List guard accounts
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string, enum: [active, inactive, suspended] } }
+        - { name: per_page, in: query, schema: { type: integer, default: 25 } }
+      responses:
+        '200': { description: Paginated guards }
+    post:
+      tags: [Admin]
+      summary: Create a guard account with a supervisor-set password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, username, password, password_confirmation, employee_number]
+              properties:
+                name: { type: string }
+                username: { type: string }
+                email: { type: string, format: email, nullable: true }
+                phone: { type: string, nullable: true }
+                password: { type: string, minLength: 8 }
+                password_confirmation: { type: string }
+                employee_number: { type: string }
+                hired_at: { type: string, format: date, nullable: true }
+                notes: { type: string, nullable: true }
+                status: { type: string, enum: [active, inactive, suspended] }
+      responses:
+        '201': { description: Guard created }
+  /admin/guards/{id}:
+    get:
+      tags: [Admin]
+      summary: Get a guard account
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Guard detail }
+    patch:
+      tags: [Admin]
+      summary: Update a guard account. Deactivation revokes tokens and devices.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Guard updated }
+    delete:
+      tags: [Admin]
+      summary: Deactivate a guard account (non-destructive)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Guard deactivated }
+  /admin/guards/{id}/reset-password:
+    post:
+      tags: [Admin]
+      summary: Set a guard password directly and revoke all of that guard's sessions
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password, password_confirmation]
+              properties:
+                password: { type: string, minLength: 8 }
+                password_confirmation: { type: string }
+      responses:
+        '200': { description: Password reset and sessions revoked }
+  /admin/devices:
+    get:
+      tags: [Admin]
+      summary: List devices, optionally filtered by account or status
+      parameters:
+        - { name: user_id, in: query, schema: { type: string, format: uuid } }
+        - { name: status, in: query, schema: { type: string, enum: [pending, active, revoked] } }
+      responses:
+        '200': { description: Paginated devices }
+  /admin/devices/{id}:
+    delete:
+      tags: [Admin]
+      summary: Revoke a device immediately
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string, maxLength: 500 }
+      responses:
+        '200': { description: Device revoked }
+  /admin/buildings:
+    get:
+      tags: [Admin]
+      summary: List buildings
+      responses:
+        '200': { description: Paginated buildings }
+    post:
+      tags: [Admin]
+      summary: Create a building
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BuildingInput' }
+      responses:
+        '201': { description: Building created }
+  /admin/buildings/{id}:
+    get:
+      tags: [Admin]
+      summary: Get a building
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Building }
+    patch:
+      tags: [Admin]
+      summary: Update a building
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Building updated }
+    delete:
+      tags: [Admin]
+      summary: Delete a building when it has no references
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Building deleted }
+        '422': { description: Building is in use (RESOURCE_IN_USE) }
+  /admin/zones:
+    get:
+      tags: [Admin]
+      summary: List zones
+      parameters:
+        - { name: building_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Paginated zones }
+    post:
+      tags: [Admin]
+      summary: Create a zone
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ZoneInput' }
+      responses:
+        '201': { description: Zone created }
+  /admin/zones/{id}:
+    get:
+      tags: [Admin]
+      summary: Get a zone
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Zone }
+    patch:
+      tags: [Admin]
+      summary: Update a zone
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Zone updated }
+    delete:
+      tags: [Admin]
+      summary: Delete a zone when it has no references
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Zone deleted }
+        '422': { description: Zone is in use (RESOURCE_IN_USE) }
+  /admin/checkpoints:
+    get:
+      tags: [Admin]
+      summary: List checkpoints with zone, building, and active QR
+      parameters:
+        - { name: zone_id, in: query, schema: { type: string, format: uuid } }
+        - { name: building_id, in: query, schema: { type: string, format: uuid } }
+        - { name: q, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Paginated checkpoints }
+    post:
+      tags: [Admin]
+      summary: Create a checkpoint with optional checklist items
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CheckpointInput' }
+      responses:
+        '201': { description: Checkpoint created }
+  /admin/checkpoints/{id}:
+    get:
+      tags: [Admin]
+      summary: Get a checkpoint
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Checkpoint }
+    patch:
+      tags: [Admin]
+      summary: Update a checkpoint
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Checkpoint updated }
+    delete:
+      tags: [Admin]
+      summary: Delete a checkpoint when it has no references
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Checkpoint deleted }
+        '422': { description: Checkpoint is in use (RESOURCE_IN_USE) }
+  /admin/checkpoints/{id}/qr-codes:
+    get:
+      tags: [Admin]
+      summary: List QR versions for a checkpoint
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: QR code history }
+    post:
+      tags: [Admin]
+      summary: Issue or rotate a signed QR code
+      description: |
+        The previous active QR becomes `superseded` and keeps a grace window.
+        `validity_days` controls when rotation starts; `grace_days` extends the
+        acceptance window and is signed into the payload as `not_after`.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                validity_days: { type: integer, minimum: 1, maximum: 3650, nullable: true }
+                grace_days: { type: integer, minimum: 0, maximum: 365 }
+      responses:
+        '201':
+          description: QR issued. `qr` is the JSON string to encode into the QR image.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/CheckpointQrCode' }
+                  qr: { type: string }
+                  print:
+                    type: object
+                    properties:
+                      checkpoint_code: { type: string }
+                      checkpoint_name: { type: string }
+                      version: { type: integer }
+  /admin/qr-codes/{id}/revoke:
+    post:
+      tags: [Admin]
+      summary: Revoke a QR code immediately
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: QR revoked }
+  /admin/routes:
+    get:
+      tags: [Admin]
+      summary: List patrol routes with ordered checkpoints
+      responses:
+        '200': { description: Paginated routes }
+    post:
+      tags: [Admin]
+      summary: Create a patrol route
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RouteInput' }
+      responses:
+        '201': { description: Route created }
+  /admin/routes/{id}:
+    get:
+      tags: [Admin]
+      summary: Get a patrol route
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Route }
+    patch:
+      tags: [Admin]
+      summary: Update a route; every edit increments the route version
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Route updated }
+        '422': { $ref: '#/components/responses/ValidationError' }
+    delete:
+      tags: [Admin]
+      summary: Delete a route when it has no references
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Route deleted }
+        '422': { description: Route is in use (RESOURCE_IN_USE) }
+  /admin/shifts:
+    get:
+      tags: [Admin]
+      summary: List shift templates
+      responses:
+        '200': { description: Shifts }
+    post:
+      tags: [Admin]
+      summary: Create a shift template
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ShiftInput' }
+      responses:
+        '201': { description: Shift created }
+  /admin/shifts/{id}:
+    get:
+      tags: [Admin]
+      summary: Get a shift template
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Shift }
+    patch:
+      tags: [Admin]
+      summary: Update a shift template
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Shift updated }
+    delete:
+      tags: [Admin]
+      summary: Delete a shift when it has no schedules
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Shift deleted }
+        '422': { description: Shift is in use (RESOURCE_IN_USE) }
+  /admin/schedules:
+    get:
+      tags: [Admin]
+      summary: List daily schedules
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: status, in: query, schema: { type: string, enum: [draft, published, cancelled, completed] } }
+        - { name: shift_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Paginated schedules with assignments }
+    post:
+      tags: [Admin]
+      summary: Create a daily schedule. Window is derived from the shift when omitted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [shift_id, duty_date]
+              properties:
+                shift_id: { type: string, format: uuid }
+                duty_date: { type: string, format: date }
+                starts_at: { type: string, format: date-time, nullable: true }
+                ends_at: { type: string, format: date-time, nullable: true }
+                early_start_minutes: { type: integer, minimum: 0, default: 0 }
+                late_grace_minutes: { type: integer, minimum: 0, default: 0 }
+                notes: { type: string, nullable: true }
+                status: { type: string, enum: [draft, published] }
+      responses:
+        '201': { description: Schedule created }
+  /admin/schedules/{id}:
+    get:
+      tags: [Admin]
+      summary: Get a schedule with assignments
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Schedule }
+    patch:
+      tags: [Admin]
+      summary: Update a schedule window, notes, or status
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Schedule updated }
+    delete:
+      tags: [Admin]
+      summary: Delete a schedule that has no assignments
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Schedule deleted }
+        '422': { description: Schedule has assignments (RESOURCE_IN_USE) }
+  /admin/schedules/{id}/publish:
+    post:
+      tags: [Admin]
+      summary: Publish a schedule that has at least one assignment
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Schedule published }
+        '422': { description: Schedule is empty or cancelled }
+  /admin/assignments:
+    get:
+      tags: [Admin]
+      summary: List assignments
+      parameters:
+        - { name: schedule_id, in: query, schema: { type: string, format: uuid } }
+        - { name: guard_user_id, in: query, schema: { type: string, format: uuid } }
+        - { name: route_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Paginated assignments }
+    post:
+      tags: [Admin]
+      summary: Assign one guard to one schedule and route
+      description: Rejects any overlap with that guard's other non-cancelled assignments.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [schedule_id, guard_user_id, route_id]
+              properties:
+                schedule_id: { type: string, format: uuid }
+                guard_user_id: { type: string, format: uuid }
+                route_id: { type: string, format: uuid }
+                expected_patrol_count: { type: integer, minimum: 1, default: 1 }
+      responses:
+        '201': { description: Assignment created }
+        '422':
+          description: Overlap or invalid guard/route (GUARD_SCHEDULE_OVERLAP, INVALID_GUARD, ROUTE_INACTIVE)
+  /admin/assignments/{id}:
+    patch:
+      tags: [Admin]
+      summary: Update a route, expected patrol count, or status
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Assignment updated }
+    delete:
+      tags: [Admin]
+      summary: Cancel an assignment, freeing its window for reassignment
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Assignment cancelled }
+  /admin/audit-logs:
+    get:
+      tags: [Admin]
+      summary: Read the audit trail
+      parameters:
+        - { name: action, in: query, schema: { type: string } }
+        - { name: actor_user_id, in: query, schema: { type: string, format: uuid } }
+        - { name: subject_type, in: query, schema: { type: string } }
+        - { name: subject_id, in: query, schema: { type: string, format: uuid } }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+      responses:
+        '200': { description: Paginated audit logs }
+  /duty-sessions/start:
+    post:
+      tags: [Mobile]
+      summary: Start a duty session for a published assignment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [assignment_id]
+              properties:
+                assignment_id: { type: string, format: uuid }
+                check_in_device_at: { type: string, format: date-time, nullable: true }
+                start_location:
+                  type: object
+                  nullable: true
+                  properties:
+                    latitude: { type: number }
+                    longitude: { type: number }
+                    accuracy_meters: { type: number }
+      responses:
+        '201': { description: Duty session started }
+        '409': { description: DUTY_SESSION_ALREADY_ACTIVE }
+        '422': { description: OUTSIDE_DUTY_WINDOW / SCHEDULE_NOT_PUBLISHED / ASSIGNMENT_CANCELLED }
+  /duty-sessions/{id}/end:
+    post:
+      tags: [Mobile]
+      summary: End a duty session
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                check_out_device_at: { type: string, format: date-time, nullable: true }
+      responses:
+        '200': { description: Duty session completed }
+        '409': { description: PATROL_SESSION_IN_PROGRESS }
+  /patrol-sessions:
+    post:
+      tags: [Mobile]
+      summary: Start a patrol session with an immutable route snapshot
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [duty_session_id]
+              properties:
+                duty_session_id: { type: string, format: uuid }
+                route_id: { type: string, format: uuid, nullable: true }
+                started_at_device: { type: string, format: date-time, nullable: true }
+      responses:
+        '201': { description: Patrol session started }
+        '409': { description: PATROL_SESSION_ALREADY_IN_PROGRESS }
+  /patrol-sessions/{id}:
+    get:
+      tags: [Mobile]
+      summary: Show a patrol session with snapshot checkpoints and events
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Patrol session }
+  /patrol-sessions/{id}/events:
+    post:
+      tags: [Mobile]
+      summary: Ingest a patrol event (idempotent)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [event_id, event_type, local_sequence, data]
+              properties:
+                event_id: { type: string, format: uuid }
+                event_type: { type: string, example: patrol.checkpoint_scanned }
+                schema_version: { type: integer, default: 1 }
+                local_sequence: { type: integer, minimum: 1 }
+                occurred_at: { type: string, format: date-time }
+                recorded_at_device: { type: string, format: date-time }
+                device_timezone: { type: string }
+                context:
+                  type: object
+                  properties:
+                    patrol_session_id: { type: string, format: uuid }
+                    checkpoint_id: { type: string, format: uuid }
+                data: { type: object }
+                payload_hash: { type: string, maxLength: 64 }
+      responses:
+        '201': { description: accepted }
+        '200': { description: duplicate }
+        '422': { description: rejected with error_code }
+  /patrol-sessions/{id}/complete:
+    post:
+      tags: [Mobile]
+      summary: Complete a patrol session
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                completed_at_device: { type: string, format: date-time, nullable: true }
+      responses:
+        '200': { description: completed }
+        '422': { description: PATROL_INCOMPLETE with missing_checkpoint_ids }
+  /sync/push:
+    post:
+      tags: [Mobile]
+      summary: Push a batch of events (per-event results, idempotent)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sync_batch_id, device_id, events]
+              properties:
+                sync_batch_id: { type: string, format: uuid }
+                device_id: { type: string, format: uuid }
+                installation_id: { type: string, format: uuid, nullable: true }
+                client_version: { type: string, nullable: true }
+                events: { type: array, maxItems: 100, items: { type: object } }
+      responses:
+        '200': { description: per-event results + next_pull_cursor }
+        '403': { description: DEVICE_MISMATCH / DEVICE_NOT_BOUND / DEVICE_REVOKED }
+  /sync/pull:
+    get:
+      tags: [Mobile]
+      summary: Pull changes after a monotonic cursor
+      parameters:
+        - { name: cursor, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 200 } }
+      responses:
+        '200': { description: changes + next_cursor + has_more }
+        '422': { description: CURSOR_EXPIRED }
+  /sync/status:
+    get:
+      tags: [Mobile]
+      summary: Sync cursor status for the bound device
+      responses:
+        '200': { description: last_pull_cursor + latest_cursor + server_time }
+  /media/upload-sessions:
+    post:
+      tags: [Mobile]
+      summary: Create a media upload session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [media_role, mime_type, size_bytes, sha256]
+              properties:
+                media_id: { type: string, format: uuid, nullable: true }
+                owner_event_id: { type: string, format: uuid, nullable: true }
+                media_role: { type: string, enum: [checkpoint_photo, random_selfie, incident_photo, resolution_photo] }
+                mime_type: { type: string, enum: [image/jpeg, image/png, application/pdf] }
+                size_bytes: { type: integer, minimum: 1 }
+                sha256: { type: string, maxLength: 64, minLength: 64 }
+                original_filename: { type: string, nullable: true }
+                captured_at_device: { type: string, format: date-time, nullable: true }
+                gps:
+                  type: object
+                  nullable: true
+                  properties:
+                    latitude: { type: number }
+                    longitude: { type: number }
+                    accuracy_meters: { type: number }
+      responses:
+        '201': { description: upload_id + upload_url }
+        '422': { description: MEDIA_MIME_NOT_ALLOWED / MEDIA_ROLE_NOT_ALLOWED }
+  /media/{id}/content:
+    put:
+      tags: [Mobile]
+      summary: Upload raw media content (local fallback)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          image/jpeg: { schema: { type: string, format: binary } }
+          image/png: { schema: { type: string, format: binary } }
+          application/pdf: { schema: { type: string, format: binary } }
+      responses:
+        '200': { description: content staged }
+  /media/{id}/complete:
+    post:
+      tags: [Mobile]
+      summary: Complete a media upload; verify size + sha256
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                media_id: { type: string, format: uuid }
+                sha256: { type: string, maxLength: 64 }
+                size_bytes: { type: integer, minimum: 1 }
+      responses:
+        '200': { description: uploaded }
+        '422': { description: MEDIA_INTEGRITY_MISMATCH }
+  /media/{id}/download:
+    get:
+      tags: [Mobile]
+      summary: Authorized media download
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: media bytes }
+        '403': { description: forbidden }
+        '404': { description: MEDIA_NOT_AVAILABLE }
+  /evidences/{id}/download:
+    get:
+      tags: [Mobile]
+      summary: Authorized evidence download (alias)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: media bytes }
+  /incidents:
+    post:
+      tags: [Mobile]
+      summary: Create an incident; server issues INS/YYYY/MM/NNN
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, description]
+              properties:
+                title: { type: string, maxLength: 180 }
+                description: { type: string }
+                category_id: { type: string, format: uuid, nullable: true }
+                priority_id: { type: string, format: uuid, nullable: true }
+                priority: { type: string, nullable: true }
+                duty_session_id: { type: string, format: uuid, nullable: true }
+                patrol_session_id: { type: string, format: uuid, nullable: true }
+                building_id: { type: string, format: uuid, nullable: true }
+                zone_id: { type: string, format: uuid, nullable: true }
+                checkpoint_id: { type: string, format: uuid, nullable: true }
+                occurred_at_device: { type: string, format: date-time, nullable: true }
+                reported_at_device: { type: string, format: date-time, nullable: true }
+                latitude: { type: number, nullable: true }
+                longitude: { type: number, nullable: true }
+                gps_accuracy_m: { type: number, nullable: true }
+                media_ids: { type: array, items: { type: string, format: uuid }, nullable: true }
+      responses:
+        '201': { description: incident created }
+    get:
+      tags: [Mobile]
+      summary: "List incidents (guard: own; supervisor: all)"
+      responses:
+        '200': { description: incidents }
+  /incidents/urgent:
+    get:
+      tags: [Mobile]
+      summary: Urgent inbox for the current user
+      responses:
+        '200': { description: urgent incidents }
+  /incidents/{id}:
+    get:
+      tags: [Mobile]
+      summary: Show an incident
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: incident }
+        '403': { description: forbidden }
+  /incidents/{id}/acknowledge:
+    post:
+      tags: [Mobile]
+      summary: Acknowledge an urgent incident (does not change status)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note: { type: string, nullable: true }
+      responses:
+        '200': { description: recipient acknowledged }
+        '403': { description: NOT_A_RECIPIENT }
+  /face-verifications:
+    post:
+      tags: [Mobile]
+      summary: Record on-device face verification result (guard + bound device). No embedding/template accepted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [purpose, result]
+              properties:
+                purpose: { type: string, maxLength: 30 }
+                result: { type: string, enum: [passed, failed, manual_review, unavailable] }
+                liveness_result: { type: string, nullable: true, enum: [passed, failed, inconclusive, not_checked] }
+                model_version: { type: string, maxLength: 80, nullable: true }
+                threshold_profile: { type: string, maxLength: 40, nullable: true }
+                similarity_score: { type: number, minimum: 0, maximum: 1, nullable: true }
+                performed_at_device: { type: string, format: date-time, nullable: true }
+                duty_session_id: { type: string, format: uuid, nullable: true }
+                patrol_session_id: { type: string, format: uuid, nullable: true }
+                patrol_event_id: { type: string, format: uuid, nullable: true }
+                event_type: { type: string, maxLength: 60, nullable: true }
+      responses:
+        '201': { description: Face verification recorded }
+        '422': { description: EMBEDDING_NOT_ALLOWED / INVALID_RESULT / INVALID_LIVENESS_RESULT / out-of-range score }
+    get:
+      tags: [Mobile]
+      summary: "List face verifications (guard: own; supervisor: all). Optional review_status filter."
+      parameters:
+        - { name: review_status, in: query, required: false, schema: { type: string } }
+      responses:
+        '200': { description: Face verifications }
+  /face-verifications/{id}:
+    get:
+      tags: [Mobile]
+      summary: Show a face verification (owner or supervisor). similarity_score excluded from sync.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Face verification }
+        '403': { description: FORBIDDEN }
+  /admin/incidents/{id}/priority:
+    patch:
+      tags: [Admin]
+      summary: Change incident priority (reason required)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                priority_id: { type: string, format: uuid }
+                priority: { type: string }
+                reason: { type: string }
+      responses:
+        '200': { description: priority changed + incident_actions }
+        '422': { description: PRIORITY_REASON_REQUIRED }
+  /admin/incidents/{id}/status:
+    patch:
+      tags: [Admin]
+      summary: Change incident status
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [submitted, verified, in_progress, resolved, closed, rejected] }
+                note: { type: string, nullable: true }
+      responses:
+        '200': { description: status changed }
+        '422': { description: INVALID_STATUS }
+  /admin/incidents/{id}/assignments:
+    post:
+      tags: [Admin]
+      summary: Assign a guard to an incident
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [assigned_to_user_id]
+              properties:
+                assigned_to_user_id: { type: string, format: uuid }
+      responses:
+        '201': { description: assignment created }
+  /admin/incidents/{id}/actions:
+    post:
+      tags: [Admin]
+      summary: Add an incident action
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action_type]
+              properties:
+                action_type: { type: string }
+                note: { type: string, nullable: true }
+                metadata: { type: object, nullable: true }
+                media_ids: { type: array, items: { type: string, format: uuid }, nullable: true }
+      responses:
+        '201': { description: action created }
+  /admin/incidents/{id}/documents:
+    get:
+      tags: [Admin]
+      summary: List immutable incident PDF versions
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: PDF versions }
+    post:
+      tags: [Admin]
+      summary: Generate a new immutable incident PDF version
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '201': { description: PDF document generated }
+  /admin/documents/{id}/download:
+    get:
+      tags: [Admin]
+      summary: Download an incident PDF by version
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: PDF file
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+  /admin/face-verifications/review-queue:
+    get:
+      tags: [Admin]
+      summary: List face verification attempts requiring manual review
+      responses:
+        '200': { description: Pending manual review items }
+  /admin/face-verifications/{id}/review:
+    patch:
+      tags: [Admin]
+      summary: Mark a face verification as manually reviewed
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [review_note]
+              properties:
+                review_note: { type: string, maxLength: 2000 }
+      responses:
+        '200': { description: Verification marked as reviewed }
+        '409': { description: Verification was already reviewed }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: Sanctum personal access token
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: laravel_session
+  responses:
+    Error:
+      description: Error envelope
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message: { type: string }
+              code: { type: string }
+    ValidationError:
+      description: Validation failed
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message: { type: string }
+              errors:
+                type: object
+                additionalProperties:
+                  type: array
+                  items: { type: string }
+  schemas:
+    User:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        username: { type: string }
+        email: { type: string, nullable: true }
+        phone: { type: string, nullable: true }
+        role: { type: string, enum: [guard, supervisor] }
+        status: { type: string, enum: [active, inactive, suspended] }
+        last_login_at: { type: string, format: date-time, nullable: true }
+        guard_profile: { $ref: '#/components/schemas/GuardProfile' }
+        devices:
+          type: array
+          items: { $ref: '#/components/schemas/Device' }
+    GuardProfile:
+      type: object
+      nullable: true
+      properties:
+        id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
+        employee_number: { type: string }
+        hired_at: { type: string, format: date, nullable: true }
+        notes: { type: string, nullable: true }
+    Device:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
+        device_uuid: { type: string, format: uuid }
+        device_name: { type: string }
+        platform: { type: string }
+        manufacturer: { type: string, nullable: true }
+        model: { type: string, nullable: true }
+        app_version: { type: string, nullable: true }
+        status: { type: string, enum: [pending, active, revoked] }
+        last_seen_at: { type: string, format: date-time, nullable: true }
+        registered_at: { type: string, format: date-time, nullable: true }
+        revoked_at: { type: string, format: date-time, nullable: true }
+    DeviceRegistration:
+      type: object
+      required: [device_uuid, device_name]
+      properties:
+        device_uuid: { type: string, format: uuid }
+        device_name: { type: string }
+        platform: { type: string }
+        manufacturer: { type: string }
+        model: { type: string }
+        app_version: { type: string }
+        public_key: { type: string }
+        key_fingerprint: { type: string }
+    BuildingInput:
+      type: object
+      required: [code, name]
+      properties:
+        code: { type: string, maxLength: 30 }
+        name: { type: string, maxLength: 120 }
+        description: { type: string, nullable: true }
+        is_active: { type: boolean }
+    ZoneInput:
+      type: object
+      required: [building_id, code, name]
+      properties:
+        building_id: { type: string, format: uuid }
+        code: { type: string, maxLength: 30 }
+        name: { type: string, maxLength: 120 }
+        floor_label: { type: string, nullable: true }
+        description: { type: string, nullable: true }
+        is_active: { type: boolean }
+    CheckpointInput:
+      type: object
+      required: [zone_id, code, name]
+      properties:
+        zone_id: { type: string, format: uuid }
+        code: { type: string, maxLength: 40 }
+        name: { type: string, maxLength: 150 }
+        location_description: { type: string, nullable: true }
+        latitude: { type: number, minimum: -90, maximum: 90, nullable: true }
+        longitude: { type: number, minimum: -180, maximum: 180, nullable: true }
+        gps_radius_m: { type: number, nullable: true }
+        gps_required: { type: boolean }
+        requires_photo: { type: boolean }
+        selfie_eligible: { type: boolean }
+        checklist_schema: { type: object, nullable: true }
+        is_active: { type: boolean }
+        checklist_items:
+          type: array
+          items:
+            type: object
+            required: [item_key, label]
+            properties:
+              item_key: { type: string }
+              label: { type: string }
+              description: { type: string, nullable: true }
+              is_required: { type: boolean }
+              sort_order: { type: integer, minimum: 0 }
+              is_active: { type: boolean }
+    QrSigningKey:
+      type: object
+      properties:
+        key_id: { type: string }
+        algorithm: { type: string, example: Ed25519 }
+        public_key: { type: string }
+        valid_from: { type: string, format: date-time }
+        valid_until: { type: string, format: date-time, nullable: true }
+    QrPayload:
+      type: object
+      description: |
+        Canonical JSON is signed with Ed25519. Sort keys, JSON-encode with
+        unescaped slashes/unicode, then verify the base64 `signature` over that
+        exact encoding. Mobile uses `not_after` as the offline validity limit.
+      required: [v, site_id, checkpoint_id, checkpoint_code, key_id, signature]
+      properties:
+        v: { type: integer, example: 2 }
+        site_id: { type: string, description: Building code }
+        checkpoint_id: { type: string, format: uuid }
+        checkpoint_code: { type: string }
+        key_id: { type: string }
+        not_after: { type: string, format: date-time, nullable: true }
+        signature: { type: string, description: Base64 Ed25519 signature }
+    CheckpointQrCode:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        checkpoint_id: { type: string, format: uuid }
+        issued_by_user_id: { type: string, format: uuid }
+        public_id: { type: string, format: uuid }
+        key_id: { type: string }
+        version: { type: integer }
+        status: { type: string, enum: [active, superseded, revoked] }
+        activated_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time, nullable: true }
+        grace_until: { type: string, format: date-time, nullable: true }
+        revoked_at: { type: string, format: date-time, nullable: true }
+        payload: { $ref: '#/components/schemas/QrPayload' }
+    RouteInput:
+      type: object
+      required: [code, name, sequence_mode]
+      properties:
+        code: { type: string, maxLength: 40 }
+        name: { type: string, maxLength: 150 }
+        description: { type: string, nullable: true }
+        sequence_mode: { type: string, enum: [fixed, flexible] }
+        estimated_duration_minutes: { type: integer, nullable: true }
+        selfie_min: { type: integer, minimum: 0 }
+        selfie_max: { type: integer, minimum: 0 }
+        is_active: { type: boolean }
+        checkpoints:
+          type: array
+          items:
+            type: object
+            required: [checkpoint_id, sequence_order]
+            properties:
+              checkpoint_id: { type: string, format: uuid }
+              sequence_order: { type: integer, minimum: 1 }
+              is_required: { type: boolean }
+              photo_required: { type: boolean, nullable: true }
+              minimum_dwell_seconds: { type: integer, minimum: 0 }
+              notes: { type: string, nullable: true }
+    ShiftInput:
+      type: object
+      required: [code, name, starts_at, ends_at]
+      properties:
+        code: { type: string, maxLength: 30 }
+        name: { type: string, maxLength: 100 }
+        starts_at: { type: string, example: '08:00' }
+        ends_at: { type: string, example: '16:00' }
+        crosses_midnight: { type: boolean }
+        is_active: { type: boolean }

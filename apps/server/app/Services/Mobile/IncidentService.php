@@ -1,0 +1,427 @@
+<?php
+
+namespace App\Services\Mobile;
+
+use App\Enums\DeviceStatus;
+use App\Exceptions\ApiException;
+use App\Jobs\DispatchUrgentIncidentPush;
+use App\Models\Device;
+use App\Models\DutySession;
+use App\Models\Incident;
+use App\Models\IncidentAction;
+use App\Models\IncidentActionMedia;
+use App\Models\IncidentAssignment;
+use App\Models\IncidentAttachment;
+use App\Models\IncidentCategory;
+use App\Models\IncidentPriority;
+use App\Models\IncidentRecipient;
+use App\Models\MediaAsset;
+use App\Models\User;
+use App\Support\AuditLogger;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+class IncidentService
+{
+    public const STATUSES = ['submitted', 'verified', 'in_progress', 'resolved', 'closed', 'rejected'];
+
+    public function __construct(private readonly SyncChangeRecorder $changes) {}
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function create(User $reporter, array $data): Incident
+    {
+        $priority = $this->resolvePriority($data['priority'] ?? $data['priority_id'] ?? null);
+        $category = $this->resolveCategory($data['category'] ?? $data['category_id'] ?? null);
+
+        $receivedAt = now();
+
+        $incident = DB::transaction(function () use ($reporter, $data, $priority, $category, $receivedAt) {
+            $reportNumber = $this->nextReportNumber($receivedAt->format('Y'), $receivedAt->format('m'));
+
+            $incident = Incident::create([
+                'report_number' => $reportNumber,
+                'reporter_user_id' => $reporter->id,
+                'duty_session_id' => $data['duty_session_id'] ?? null,
+                'patrol_session_id' => $data['patrol_session_id'] ?? null,
+                'category_id' => $category?->id,
+                'priority_id' => $priority?->id,
+                'building_id' => $data['building_id'] ?? null,
+                'zone_id' => $data['zone_id'] ?? null,
+                'checkpoint_id' => $data['checkpoint_id'] ?? null,
+                'title' => $data['title'],
+                'description' => $data['description'],
+                'status' => 'submitted',
+                'occurred_at_device' => $data['occurred_at_device'] ?? null,
+                'reported_at_device' => $data['reported_at_device'] ?? $data['occurred_at_device'] ?? null,
+                'received_at_server' => $receivedAt,
+                'latitude' => $data['latitude'] ?? null,
+                'longitude' => $data['longitude'] ?? null,
+                'gps_accuracy_m' => $data['gps_accuracy_m'] ?? null,
+            ]);
+
+            foreach ($data['media_ids'] ?? [] as $mediaId) {
+                $media = MediaAsset::find($mediaId);
+
+                if ($media !== null
+                    && $media->uploaded_by_user_id === $reporter->id
+                    && $media->storage_status === 'stored') {
+                    IncidentAttachment::create([
+                        'incident_id' => $incident->id,
+                        'media_asset_id' => $media->id,
+                        'attachment_type' => 'incident_photo',
+                    ]);
+                }
+            }
+
+            // Server-authoritative urgent broadcast snapshot.
+            if ($priority?->broadcast_to_on_duty) {
+                $this->snapshotUrgentRecipients($incident, $receivedAt);
+                DispatchUrgentIncidentPush::dispatch($incident->id);
+            }
+
+            $this->recordIncidentChange($incident);
+
+            return $incident;
+        });
+
+        AuditLogger::log('incident.created', $incident, [], [
+            'report_number' => $incident->report_number,
+            'priority' => $priority?->code,
+        ], $reporter);
+
+        return $incident->fresh(['category', 'priority', 'recipients']);
+    }
+
+    /**
+     * @return Collection<int, Incident>
+     */
+    public function list(User $user)
+    {
+        $query = Incident::query()->with(['category', 'priority', 'reporter:id,name'])->orderByDesc('received_at_server');
+
+        if ($user->isGuard()) {
+            $query->where('reporter_user_id', $user->id);
+        }
+
+        return $query->get();
+    }
+
+    public function urgent(User $user)
+    {
+        $urgentCodes = IncidentPriority::where('broadcast_to_on_duty', true)->pluck('id');
+
+        $query = Incident::query()
+            ->with(['category', 'priority', 'reporter:id,name'])
+            ->whereIn('priority_id', $urgentCodes)
+            ->whereNotIn('status', ['closed', 'rejected'])
+            ->orderByDesc('received_at_server');
+
+        if ($user->isGuard()) {
+            $query->whereHas('recipients', function ($q) use ($user) {
+                $q->where('user_id', $user->id)->whereNull('acknowledged_at');
+            });
+        }
+
+        return $query->get();
+    }
+
+    public function show(User $user, Incident $incident): Incident
+    {
+        $this->authorizeView($user, $incident);
+
+        return $incident->load(['category', 'priority', 'recipients', 'attachments', 'actions', 'assignments']);
+    }
+
+    public function acknowledge(User $user, Incident $incident, ?string $note = null): IncidentRecipient
+    {
+        $recipient = IncidentRecipient::query()
+            ->where('incident_id', $incident->id)
+            ->where('user_id', $user->id)
+            ->first();
+
+        if ($recipient === null) {
+            throw new ApiException('NOT_A_RECIPIENT', 403);
+        }
+
+        $recipient->forceFill([
+            'acknowledged_at' => $recipient->acknowledged_at ?? now(),
+            'acknowledgement_note' => $note,
+        ])->save();
+
+        AuditLogger::log('incident.acknowledged', $incident, [], ['user_id' => $user->id], $user);
+
+        $this->recordIncidentChange($incident->fresh());
+
+        return $recipient;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function changePriority(User $actor, Incident $incident, array $data): Incident
+    {
+        $reason = $data['reason'] ?? null;
+
+        if ($reason === null || $reason === '') {
+            throw new ApiException('PRIORITY_REASON_REQUIRED', 422);
+        }
+
+        $priority = $this->resolvePriority($data['priority_id'] ?? $data['priority'] ?? null);
+
+        if ($priority === null) {
+            throw new ApiException('INVALID_PRIORITY', 422);
+        }
+
+        $before = $incident->priority_id;
+
+        $incident->forceFill(['priority_id' => $priority->id])->save();
+
+        if ($priority->broadcast_to_on_duty
+            && ! IncidentRecipient::where('incident_id', $incident->id)->exists()) {
+            $this->snapshotUrgentRecipients($incident, now());
+            DispatchUrgentIncidentPush::dispatch($incident->id);
+        }
+
+        IncidentAction::create([
+            'incident_id' => $incident->id,
+            'actor_user_id' => $actor->id,
+            'action_type' => 'priority_changed',
+            'note' => $reason,
+            'metadata' => ['before_priority_id' => $before, 'after_priority_id' => $priority->id],
+            'created_at' => now(),
+        ]);
+
+        AuditLogger::log('incident.priority_changed', $incident, ['priority_id' => $before], ['priority_id' => $priority->id, 'reason' => $reason], $actor);
+
+        $this->recordIncidentChange($incident->fresh());
+
+        return $incident->fresh(['priority']);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function changeStatus(User $actor, Incident $incident, array $data): Incident
+    {
+        $status = $data['status'] ?? null;
+
+        if (! in_array($status, self::STATUSES, true)) {
+            throw new ApiException('INVALID_STATUS', 422);
+        }
+
+        $before = $incident->status;
+
+        $attributes = ['status' => $status];
+        if ($status === 'resolved') {
+            $attributes['resolved_at'] = now();
+        }
+        if ($status === 'closed') {
+            $attributes['closed_at'] = now();
+        }
+
+        $incident->forceFill($attributes)->save();
+
+        IncidentAction::create([
+            'incident_id' => $incident->id,
+            'actor_user_id' => $actor->id,
+            'action_type' => 'status_changed',
+            'note' => $data['note'] ?? null,
+            'metadata' => ['before' => $before, 'after' => $status],
+            'created_at' => now(),
+        ]);
+
+        AuditLogger::log('incident.status_changed', $incident, ['status' => $before], ['status' => $status], $actor);
+
+        $this->recordIncidentChange($incident->fresh());
+
+        return $incident->fresh();
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function assign(User $actor, Incident $incident, array $data): IncidentAssignment
+    {
+        $assignedTo = $data['assigned_to_user_id'] ?? null;
+
+        if ($assignedTo === null) {
+            throw new ApiException('ASSIGNED_TO_REQUIRED', 422);
+        }
+
+        $assignment = IncidentAssignment::create([
+            'incident_id' => $incident->id,
+            'assigned_to_user_id' => $assignedTo,
+            'assigned_by_user_id' => $actor->id,
+            'status' => 'assigned',
+            'assigned_at' => now(),
+        ]);
+
+        IncidentAction::create([
+            'incident_id' => $incident->id,
+            'actor_user_id' => $actor->id,
+            'action_type' => 'assigned',
+            'metadata' => ['assigned_to_user_id' => $assignedTo],
+            'created_at' => now(),
+        ]);
+
+        AuditLogger::log('incident.assigned', $incident, [], ['assigned_to_user_id' => $assignedTo], $actor);
+
+        return $assignment;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function addAction(User $actor, Incident $incident, array $data): IncidentAction
+    {
+        $action = IncidentAction::create([
+            'incident_id' => $incident->id,
+            'actor_user_id' => $actor->id,
+            'action_type' => $data['action_type'],
+            'note' => $data['note'] ?? null,
+            'metadata' => $data['metadata'] ?? null,
+            'created_at' => now(),
+        ]);
+
+        foreach ($data['media_ids'] ?? [] as $mediaId) {
+            $media = MediaAsset::find($mediaId);
+
+            if ($media !== null
+                && $media->uploaded_by_user_id === $actor->id
+                && $media->storage_status === 'stored') {
+                IncidentActionMedia::create([
+                    'incident_action_id' => $action->id,
+                    'media_asset_id' => $media->id,
+                    'media_role' => 'resolution_photo',
+                ]);
+            }
+        }
+
+        return $action;
+    }
+
+    public function nextReportNumber(string $year, string $month): string
+    {
+        $period = $year.'-'.$month;
+
+        $seq = DB::table('document_sequences')->where('sequence_key', 'INS')->lockForUpdate()->first();
+
+        if ($seq === null) {
+            DB::table('document_sequences')->insert([
+                'id' => (string) Str::uuid(),
+                'sequence_key' => 'INS',
+                'period_key' => $period,
+                'last_number' => 0,
+                'updated_at' => now(),
+            ]);
+
+            $lastNumber = 0;
+        } else {
+            // Reset when the period rolls over.
+            $lastNumber = ($seq->period_key === $period) ? (int) $seq->last_number : 0;
+        }
+
+        $next = $lastNumber + 1;
+
+        DB::table('document_sequences')
+            ->where('sequence_key', 'INS')
+            ->update(['period_key' => $period, 'last_number' => $next, 'updated_at' => now()]);
+
+        return sprintf('INS/%s/%s/%03d', $year, $month, $next);
+    }
+
+    private function snapshotUrgentRecipients(Incident $incident, Carbon $at): void
+    {
+        $activeDuties = DutySession::query()
+            ->where('status', 'active')
+            ->where('check_in_server_at', '<=', $at)
+            ->get();
+
+        $queuedAt = now();
+
+        foreach ($activeDuties as $duty) {
+            // Never notify the reporter.
+            if ($duty->guard_user_id === $incident->reporter_user_id) {
+                continue;
+            }
+
+            $device = Device::query()
+                ->where('user_id', $duty->guard_user_id)
+                ->where('status', DeviceStatus::Active->value)
+                ->first();
+
+            IncidentRecipient::updateOrCreate(
+                ['incident_id' => $incident->id, 'user_id' => $duty->guard_user_id],
+                [
+                    'duty_session_id' => $duty->id,
+                    'device_id' => $device?->id,
+                    'notification_status' => 'queued',
+                    'queued_at' => $queuedAt,
+                ],
+            );
+        }
+    }
+
+    private function recordIncidentChange(Incident $incident): void
+    {
+        $recipientIds = IncidentRecipient::where('incident_id', $incident->id)->pluck('user_id')->all();
+
+        $this->changes->record('incident', $incident->id, [
+            'id' => $incident->id,
+            'report_number' => $incident->report_number,
+            'title' => $incident->title,
+            'priority_id' => $incident->priority_id,
+            'status' => $incident->status,
+            'reporter_user_id' => $incident->reporter_user_id,
+            'recipient_user_ids' => $recipientIds,
+            'received_at_server' => $incident->received_at_server?->toIso8601ZuluString(),
+        ]);
+    }
+
+    private function authorizeView(User $user, Incident $incident): void
+    {
+        if ($user->isSupervisor()) {
+            return;
+        }
+
+        if ($incident->reporter_user_id === $user->id) {
+            return;
+        }
+
+        if (IncidentRecipient::where('incident_id', $incident->id)->where('user_id', $user->id)->exists()) {
+            return;
+        }
+
+        throw new ApiException('FORBIDDEN', 403);
+    }
+
+    private function resolvePriority(?string $value): ?IncidentPriority
+    {
+        if ($value === null || $value === '') {
+            return IncidentPriority::where('code', 'medium')->first();
+        }
+
+        if (Str::isUuid($value)) {
+            return IncidentPriority::find($value);
+        }
+
+        return IncidentPriority::where('code', $value)->first();
+    }
+
+    private function resolveCategory(?string $value): ?IncidentCategory
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        if (Str::isUuid($value)) {
+            return IncidentCategory::find($value);
+        }
+
+        return IncidentCategory::where('code', $value)->first();
+    }
+}

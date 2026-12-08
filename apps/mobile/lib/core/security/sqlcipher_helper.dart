@@ -1,0 +1,56 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:drift/drift.dart';
+import 'package:drift/native.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:secpat_mobile/core/security/secure_storage.dart';
+
+const _encryptionKeyLengthBytes = 32;
+const _databaseFileName = 'secpat.db';
+
+/// Returns the SQLCipher key stored in [storage], generating and persisting a
+/// new random 256-bit key on first launch.
+Future<String> getOrCreateEncryptionKey(SecureStorage storage) async {
+  final existing = await storage.getEncryptionKey();
+  if (existing != null && existing.isNotEmpty) {
+    return existing;
+  }
+
+  final random = Random.secure();
+  final bytes = List<int>.generate(
+    _encryptionKeyLengthBytes,
+    (_) => random.nextInt(256),
+  );
+  final key = base64.encode(bytes);
+  await storage.setEncryptionKey(key);
+  return key;
+}
+
+/// Opens a SQLCipher encrypted database at [file] using [key].
+QueryExecutor openEncryptedDatabase({
+  required File file,
+  required String key,
+}) {
+  return NativeDatabase(
+    file,
+    setup: (database) {
+      database.execute("PRAGMA key = '$key'");
+      database.execute('PRAGMA foreign_keys = ON');
+    },
+  );
+}
+
+/// Lazily opens the app database in the application documents directory,
+/// fetching or creating the SQLCipher key from [storage] on first use.
+QueryExecutor encryptedDatabaseFromSecureStorage(SecureStorage storage) {
+  return LazyDatabase(() async {
+    final key = await getOrCreateEncryptionKey(storage);
+    final directory = await getApplicationDocumentsDirectory();
+    final file = File(p.join(directory.path, _databaseFileName));
+
+    return openEncryptedDatabase(file: file, key: key);
+  });
+}

@@ -1,0 +1,2 @@
+<script setup lang="ts">import AdminCrudPage from '../../components/admin/AdminCrudPage.vue';</script>
+<template><AdminCrudPage endpoint="/admin/checkpoints" title="Checkpoint" :fields="[{key:'zone_id',label:'Zone ID',required:true},{key:'code',label:'Kode',required:true},{key:'name',label:'Nama',required:true},{key:'location_description',label:'Lokasi'},{key:'latitude',label:'Latitude',type:'number'},{key:'longitude',label:'Longitude',type:'number'},{key:'gps_radius_m',label:'Radius GPS',type:'number'}]" :columns="['code','name','zone_id']" allow-delete /></template>

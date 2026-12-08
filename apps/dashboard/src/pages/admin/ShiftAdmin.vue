@@ -1,0 +1,2 @@
+<script setup lang="ts">import AdminCrudPage from '../../components/admin/AdminCrudPage.vue';</script>
+<template><AdminCrudPage endpoint="/admin/shifts" title="Shift" :fields="[{key:'code',label:'Kode',required:true},{key:'name',label:'Nama',required:true},{key:'starts_at',label:'Mulai',required:true},{key:'ends_at',label:'Selesai',required:true}]" :columns="['code','name','starts_at','ends_at']" allow-delete /></template>

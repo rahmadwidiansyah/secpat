@@ -1,0 +1,131 @@
+<?php
+
+namespace Tests\Feature\Admin;
+
+use App\Models\Building;
+use App\Models\Checkpoint;
+use App\Models\CheckpointQrCode;
+use App\Models\QrSigningKey;
+use App\Models\Zone;
+use App\Services\QrSigningService;
+use Tests\Feature\ApiTestCase;
+
+class QrCodeTest extends ApiTestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config([
+            'qr.key_id' => 'test-key',
+            'qr.private_key_path' => storage_path('framework/testing/qr/private.pem'),
+            'qr.public_key_set_path' => storage_path('framework/testing/qr/public-keys.json'),
+        ]);
+
+        app(QrSigningService::class)->generateKeyPair('test-key');
+    }
+
+    public function test_supervisor_can_issue_and_rotate_signed_qr_codes(): void
+    {
+        [$supervisor, $token] = $this->supervisorWithToken();
+        $checkpoint = $this->checkpoint();
+
+        $first = $this->withToken($token)
+            ->postJson("/api/v1/admin/checkpoints/{$checkpoint->id}/qr-codes", [
+                'validity_days' => 30,
+                'grace_days' => 5,
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.status', 'active')
+            ->assertJsonPath('data.version', 1)
+            ->assertJsonPath('print.checkpoint_code', 'CP-001');
+
+        $this->assertStringNotContainsString('PRIVATE KEY', $first->getContent());
+
+        $payload = $first->json('data.payload');
+        $key = QrSigningKey::where('key_id', 'test-key')->firstOrFail();
+
+        $this->assertSame('test-key', $payload['key_id']);
+        $this->assertSame($checkpoint->id, $payload['checkpoint_id']);
+        $this->assertArrayHasKey('signature', $payload);
+        $this->assertTrue(app(QrSigningService::class)->verify($payload, $key));
+
+        $second = $this->withToken($token)
+            ->postJson("/api/v1/admin/checkpoints/{$checkpoint->id}/qr-codes", [
+                'validity_days' => 10,
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.version', 2)
+            ->assertJsonPath('data.status', 'active');
+
+        $this->assertNotSame($first->json('data.public_id'), $second->json('data.public_id'));
+
+        $old = CheckpointQrCode::where('id', $first->json('data.id'))->firstOrFail();
+        $this->assertSame('superseded', $old->status);
+        $this->assertNotNull($old->grace_until);
+        $this->assertTrue($old->grace_until->isFuture());
+
+        $this->withToken($token)
+            ->postJson("/api/v1/admin/qr-codes/{$second->json('data.id')}/revoke")
+            ->assertOk();
+
+        $this->assertDatabaseHas('checkpoint_qr_codes', [
+            'id' => $second->json('data.id'),
+            'status' => 'revoked',
+        ]);
+
+        $this->assertDatabaseHas('checkpoints', [
+            'id' => $checkpoint->id,
+            'qr_version' => 2,
+        ]);
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'qr.issued',
+            'actor_user_id' => $supervisor->id,
+        ]);
+    }
+
+    public function test_qr_public_keys_endpoint_never_exposes_private_key(): void
+    {
+        [, $token] = $this->supervisorWithToken();
+
+        $response = $this->withToken($token)
+            ->getJson('/api/v1/checkpoints/qr-keys')
+            ->assertOk()
+            ->assertJsonPath('data.0.key_id', 'test-key');
+
+        $this->assertStringContainsString('BEGIN PUBLIC KEY', $response->json('data.0.public_key'));
+        $this->assertStringNotContainsString('PRIVATE KEY', $response->getContent());
+    }
+
+    public function test_guard_cannot_issue_qr_codes(): void
+    {
+        [, $token] = $this->guardWithToken();
+        $checkpoint = $this->checkpoint();
+
+        $this->withToken($token)
+            ->postJson("/api/v1/admin/checkpoints/{$checkpoint->id}/qr-codes")
+            ->assertStatus(403);
+    }
+
+    private function checkpoint(): Checkpoint
+    {
+        $building = Building::create([
+            'code' => 'BLD-A',
+            'name' => 'Gedung A',
+        ]);
+
+        $zone = Zone::create([
+            'building_id' => $building->id,
+            'code' => 'Z-1',
+            'name' => 'Lantai 1',
+        ]);
+
+        return Checkpoint::create([
+            'zone_id' => $zone->id,
+            'code' => 'CP-001',
+            'name' => 'Lobby',
+            'requires_photo' => true,
+        ]);
+    }
+}

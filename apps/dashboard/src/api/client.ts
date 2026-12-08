@@ -1,0 +1,55 @@
+import axios, { type AxiosInstance } from 'axios';
+
+export function resolveApiBaseUrl(raw?: string | null): string {
+  const fallback = 'http://localhost:8000/api/v1';
+  if (!raw || raw.trim() === '') return fallback;
+  let base = raw.trim().replace(/\/+$/, '');
+  // .env.example historically set http://localhost:8000; code must add /api/v1
+  if (!/\/api\/v1$/i.test(base)) base = `${base}/api/v1`;
+  return base;
+}
+
+export function apiBaseUrl(): string {
+  const env = (import.meta as { env?: { VITE_API_BASE_URL?: string } }).env;
+  return resolveApiBaseUrl(env?.VITE_API_BASE_URL);
+}
+
+export function sanctumCsrfUrl(base = apiBaseUrl()): string {
+  try {
+    const u = new URL(base);
+    return `${u.origin}/sanctum/csrf-cookie`;
+  } catch {
+    return '/sanctum/csrf-cookie';
+  }
+}
+
+export function readXsrfToken(cookieString: string): string | null {
+  const parts = cookieString.split(';');
+  for (const part of parts) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith('XSRF-TOKEN=')) {
+      try {
+        return decodeURIComponent(trimmed.slice('XSRF-TOKEN='.length));
+      } catch {
+        return trimmed.slice('XSRF-TOKEN='.length);
+      }
+    }
+  }
+  return null;
+}
+
+export const api: AxiosInstance = axios.create({
+  baseURL: apiBaseUrl(),
+  withCredentials: true,
+  headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+});
+
+api.interceptors.request.use((config) => {
+  const token = readXsrfToken(document.cookie);
+  if (token) config.headers['X-XSRF-TOKEN'] = token;
+  return config;
+});
+
+export async function ensureCsrfCookie(): Promise<void> {
+  await axios.get(sanctumCsrfUrl(apiBaseUrl()), { withCredentials: true });
+}

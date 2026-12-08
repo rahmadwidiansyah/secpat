@@ -1,0 +1,2 @@
+<script setup lang="ts">import AdminCrudPage from '../../components/admin/AdminCrudPage.vue';</script>
+<template><AdminCrudPage endpoint="/admin/routes" title="Rute" :fields="[{key:'code',label:'Kode',required:true},{key:'name',label:'Nama',required:true},{key:'sequence_mode',label:'Mode fixed/flexible'},{key:'selfie_min',label:'Selfie min',type:'number'},{key:'selfie_max',label:'Selfie max',type:'number'}]" :columns="['code','name','sequence_mode','version']" allow-delete /></template>

@@ -1,0 +1,64 @@
+import '../entities/checkpoint.dart';
+import '../entities/patrol_event.dart';
+import '../entities/patrol_session.dart';
+import '../entities/route.dart';
+import '../entities/route_checkpoint.dart';
+
+abstract class PatrolRepository {
+  // Patrol Session
+  Future<PatrolSession?> getActivePatrolSession(String guardUserId);
+  Future<PatrolSession> startPatrolSession({
+    required String dutySessionId,
+    required String guardUserId,
+    required String assignmentId,
+    required String routeId,
+    required int routeVersion,
+    required String sequenceMode,
+  });
+  Future<PatrolSession> completePatrolSession(String patrolSessionId);
+  Future<void> savePatrolSession(PatrolSession session);
+  Stream<PatrolSession?> watchActivePatrolSession(String guardUserId);
+
+  // Patrol Events
+  Future<PatrolEvent> recordPatrolEvent({
+    required String patrolSessionId,
+    required String checkpointId,
+    required String guardUserId,
+    required int sequenceNumber,
+    required DateTime scannedAt,
+    required bool photoRequired,
+    String? photoMediaAssetId,
+    String? photoPath,
+    String? photoSha256,
+    int? photoFileSize,
+    String? selfiePath,
+    String? selfieSha256,
+    int? selfieFileSize,
+    String? qrSignature,
+    String? qrPublicKeyUsed,
+    double? gpsLatitude,
+    double? gpsLongitude,
+    double? gpsAccuracyM,
+  });
+  Future<List<PatrolEvent>> getPatrolEvents(String patrolSessionId);
+  Future<void> savePatrolEvent(PatrolEvent event);
+
+  // Checkpoints
+  Future<Checkpoint?> getCheckpoint(String id);
+  Future<List<Checkpoint>> getCheckpointsByRoute(String routeId);
+  Future<void> saveCheckpoint(Checkpoint checkpoint);
+
+  // Routes
+  Future<Route?> getRoute(String id);
+  Future<List<RouteCheckpoint>> getRouteCheckpoints(String routeId);
+  Future<void> saveRoute(Route route);
+  Future<void> saveRouteCheckpoints(List<RouteCheckpoint> checkpoints);
+
+  // QR Validation
+  Future<bool> validateQrSignature({
+    required String checkpointId,
+    required String payload,
+    required String signature,
+    required String publicKey,
+  });
+}

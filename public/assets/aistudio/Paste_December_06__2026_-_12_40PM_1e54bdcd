@@ -1,0 +1,1250 @@
+# **PRD — Security Patrol Management System**
+
+Draft v1.0
+
+Android first
+
+Offline-first
+
+**Tujuan produk:** Membangun sistem pengelolaan patroli keamanan yang dapat mencatat, memverifikasi, memonitor, dan mendokumentasikan seluruh aktivitas satpam dalam satu kompleks kantor.
+
+## **1. Product overview**
+
+### **1.1 Keputusan operasional final**
+
+| Aspek                | Spesifikasi                             |
+| -------------------- | --------------------------------------- |
+| Lingkup              | Satu kompleks kantor                    |
+| Gedung               | 2–3 gedung                              |
+| Pengguna lapangan    | Satpam                                  |
+| Pengelola            | Satu supervisor pusat                   |
+| Model patroli        | Individu                                |
+| Jenis rute           | Fixed dan Flexible                      |
+| Checkpoint           | QR Code                                 |
+| Identitas            | Face verification lokal                 |
+| Bukti patroli        | Foto lokasi + selfie acak               |
+| Perangkat            | Android pribadi                         |
+| Koneksi              | Online dan offline                      |
+| Laporan urgent       | Seluruh satpam yang sedang bertugas     |
+| Dokumen laporan      | Dibuat supervisor                       |
+| Penyelesaian laporan | Supervisor dapat menyelesaikan langsung |
+
+### **1.2 Tujuan bisnis**
+
+Sistem harus mencapai lima tujuan:
+
+1. Memastikan setiap patroli memiliki catatan aktivitas yang dapat diverifikasi.
+2. Mengurangi kemungkinan checkpoint dilewati atau diklaim tanpa bukti.
+3. Mempermudah supervisor memonitor seluruh petugas tanpa harus menghubungi mereka satu per satu.
+4. Mempercepat distribusi informasi kejadian penting kepada satpam lain.
+5. Menghasilkan dokumentasi dan laporan operasional yang dapat dijadikan arsip.
+
+### **1.3 Batasan MVP**
+
+Versi pertama difokuskan pada satu lokasi operasional. Belum perlu multi-perusahaan, multi-cabang, payroll, manajemen inventaris, atau integrasi sistem eksternal.
+
+Aplikasi mempunyai dua antarmuka utama:
+
+- Mobile Android untuk satpam.
+- Web dashboard untuk supervisor.
+
+## **2. User roles dan permission**
+
+Untuk versi pertama, cukup dua role utama.
+
+| Permission                 | Satpam   | Supervisor |
+| -------------------------- | -------- | ---------- |
+| Login                      | ✓        | ✓          |
+| Melihat jadwal sendiri     | ✓        | ✓          |
+| Memulai patroli            | ✓        | -          |
+| Scan checkpoint            | ✓        | -          |
+| Melihat laporan urgent     | ✓        | ✓          |
+| Membuat laporan insiden    | ✓        | ✓          |
+| Melihat seluruh laporan    | Terbatas | ✓          |
+| Mengelola checkpoint       | -        | ✓          |
+| Mengelola rute             | -        | ✓          |
+| Mengelola jadwal           | -        | ✓          |
+| Mengelola satpam           | -        | ✓          |
+| Mengubah prioritas laporan | -        | ✓          |
+| Menugaskan tindak lanjut   | -        | ✓          |
+| Menyelesaikan laporan      | -        | ✓          |
+| Membuat dokumen PDF        | -        | ✓          |
+| Melihat audit log          | -        | ✓          |
+
+Catatan: supervisor pusat juga berfungsi sebagai administrator operasional. Hak akses teknis untuk mengubah konfigurasi keamanan dan menghapus data sensitif sebaiknya dipisahkan atau dibatasi lebih ketat.
+
+## **3. Modul fungsional**
+
+[Guard Patrol System – Basic Plan – Guard Patrol | Guard Tour Patrol System | QR Code & NFC](https://images.openai.com/static-rsc-4/JDgWPzulq7k2oz7TN0n200ZODYZiE6Ke8DRIxwVEQ7cla6C_QSnCumfyyZmsAxoLR8c8xUnUhKpwfykrWphvezxkgeGY3a2uoqvxX7gyinRu8r3EQ6Gq2Z_BEpu9-_-TLZnvHosiF5q2cf3pNlZpIvKqQvx8Mu0HakPcrZx0TkU?purpose=inline)
+
+**M01 — Authentication & Device Management**
+
+Akun satpam, pendaftaran perangkat pribadi, sesi login, registrasi wajah, dan pencabutan akses perangkat.
+
+[Guard Patrolling System—Guard Tour System in India—MLAI Solution](https://images.openai.com/static-rsc-4/_8guZ_Dmtxn8sbUnOETtiH5oGw2kRh-Kh8J00zM_ShGqmmpNT3ZezeRD3nloqKzHHVVjRxiQZRcCLxCz89_D_434ko7TbbzLdJnxmvHEQW1n5i3E7vg-dQ5ixvrnUR1etRribhTC4hIxgtexuutzUyqokHxLnRBV0YT2b-D61BI?purpose=inline)
+
+**M02 — Patrol Management**
+
+Sesi patroli individu, jadwal, rute fixed/flexible, scan QR, checklist, dan penyelesaian patroli.
+
+[Accident & Incident Investigation | Trainex QHSE](https://images.openai.com/static-rsc-4/wgac24i-6QUkdBA2QjYI1zvZwrDG-u7-i4-LTVRoYsNozr5Zww7KpPRxVFBANtitoblZ43Dh94jbj4TLHgzRpavWar5xvWoz5MKaShhdHPk20gYi_cCn40F2-ZAXw7Vi3g2OSINv6sxldTYV0L5BUuV10gfD8Ge8KbpRMCVf530?purpose=inline)
+
+**M03 — Evidence & Verification**
+
+Foto lokasi, selfie acak, face matching, lokasi GPS, timestamp dan metadata bukti.
+
+[MobileSOC Security Operations App | Critical Start](https://images.openai.com/static-rsc-4/P5h2thM8o2Qyo4UDtNcpv3cfU2XyFHGjA8aDaxKShAYMOBpouHG36ZkoDI6CKgiOYGZDKcdRTE9ZgPKHUvIMN51Et9CabLzs0f_rpKvOsAfxroDr5PldOCYgoPpkKKQUqKeWzQoY62a72p6CjhpfMbgiH3r6v8mIwsuk0NnSAp0?purpose=inline)
+
+**M04 — Incident Management**
+
+Pembuatan laporan, klasifikasi prioritas, broadcast urgent, acknowledgement dan tindak lanjut.
+
+[Security Guard Management Software for Southern Africa | MyProtektor](https://images.openai.com/static-rsc-4/5Av4DQ4_Mv9iuzK5mU5Ir36juecyg4fP9H2rprqohe-utLj9heTHUfwxIFjOeOhdTnY1KBy_JkvBM8zgbXVmk66IQxLvnJGx6OCw63wyhWKnj4IfsF--g7EX-4oYk0tXu6Wja8WsgqQyW-47haPUWz_ulzhCtaNBKxHC59s4hGw?purpose=inline)
+
+**M05 — Supervisor Dashboard**
+
+Monitoring petugas, konfigurasi operasional, laporan, histori, dan analitik.
+
+[Content + AI: Transforming intelligent workflows and user experiences | Box Blog](https://images.openai.com/static-rsc-4/dEvx80hoN7et4n0A85E9SWyf5IdKQRyIlz_biorDOqznlPkvkUeMuESWZuX29Zqmy2-xnVCJdNOyHB79-BgNwQFO5g-qmGWBdMCkhnbM9rxFNqF6SoP3lR3VumMdBtMNLuvk_uWJ-RfWXUb3QN1eVl0Eyd8TXRd07neAukWFwu8?purpose=inline)
+
+**M06 — Reporting & Document Generation**
+
+Rekap patroli dan pembuatan dokumen laporan insiden PDF.
+
+[Offline Mode & Mobile App - Connected Safety Net](https://images.openai.com/static-rsc-4/K2qvJGoep9edCP58BwCT0Hxji-S0ZVBEQlv6uZlskxAulL4Eh44L_h2011TVkvqi1f8izwl44wfXYdaZRUzpqlz0lEC0zQdN6FJr-oOOU_H6XWQscQIVKHQ5MHPhJUwav3OnkFe-L0cx0Lf6npjzWpXKpOY5moPdRMpqnmCUZ9E?purpose=inline)
+
+**M07 — Offline & Synchronization**
+
+Database lokal, antrean aktivitas, upload foto, retry, dan rekonsiliasi data server.
+
+## **4. Functional requirements**
+
+Berikut kebutuhan yang nantinya bisa digunakan sebagai dasar pembuatan issue development dan pengujian.
+
+### **FR-01 — Authentication dan device registration**
+
+- FR-001: Satpam login dengan username/email dan password.
+- FR-002: Setiap akun satpam memiliki identitas unik.
+- FR-003: Setiap perangkat harus didaftarkan sebelum digunakan.
+- FR-004: Supervisor dapat mencabut akses perangkat.
+- FR-005: Aplikasi bisa membuka sesi offline setelah sebelumnya berhasil login dan memiliki sesi lokal yang masih valid.
+- FR-006: Akun yang belum memiliki data jadwal lokal tidak dapat memulai patroli offline.
+
+### **FR-02 — Patrol scheduling**
+
+Supervisor dapat:
+
+- Membuat jadwal berdasarkan tanggal dan shift.
+- Menentukan satpam yang bertugas.
+- Menentukan rute patroli.
+- Menentukan waktu mulai dan batas penyelesaian.
+- Mengatur interval patroli.
+- Mengatur toleransi keterlambatan.
+- Mengaktifkan atau menonaktifkan jadwal.
+
+Contoh:
+
+| Jadwal  | Petugas  | Rute       | Waktu |
+| ------- | -------- | ---------- | ----- |
+| Shift 1 | Satpam A | Fixed A    | 07.00 |
+| Shift 1 | Satpam B | Flexible B | 08.00 |
+| Shift 2 | Satpam C | Fixed C    | 15.00 |
+
+Satu jadwal dapat memiliki lebih dari satu putaran patroli apabila operasional mengharuskannya.
+
+### **FR-03 — Patrol execution**
+
+- FR-010: Satpam melihat jadwal pribadi.
+- FR-011: Satpam memulai sesi patroli.
+- FR-012: Sistem memastikan jadwal sesuai dengan periode yang berlaku.
+- FR-013: Sistem memuat checkpoint berdasarkan rute.
+- FR-014: Satpam wajib scan QR untuk merekam kunjungan.
+- FR-015: Sistem merekam waktu kunjungan dan koordinat.
+- FR-016: Sistem meminta dokumentasi sesuai konfigurasi checkpoint.
+- FR-017: Sistem mencatat checkpoint yang terlewat.
+- FR-018: Satpam dapat menyelesaikan sesi dan melihat ringkasan patroli.
+
+### **FR-04 — Evidence**
+
+- FR-020: Foto dokumentasi patroli diambil melalui kamera dalam aplikasi.
+- FR-021: Foto memiliki metadata GPS dan timestamp.
+- FR-022: Foto terhubung dengan sesi patroli dan checkpoint.
+- FR-023: Sistem dapat meminta selfie secara acak.
+- FR-024: Sistem melakukan verifikasi identitas menggunakan model lokal.
+- FR-025: Semua aktivitas verifikasi tercatat.
+- FR-026: Foto belum tersinkron harus tetap tersedia lokal.
+- FR-027: Foto yang di-upload tidak boleh diam-diam diganti tanpa jejak audit.
+
+### **FR-05 — Incident reporting**
+
+- FR-030: Satpam dapat membuat laporan tanpa harus memulai patroli.
+- FR-031: Laporan berisi judul, kategori, tingkat kepentingan, deskripsi, waktu dan lokasi.
+- FR-032: Laporan dapat memiliki beberapa lampiran foto.
+- FR-033: Laporan urgent masuk antrean broadcast.
+- FR-034: Seluruh satpam dengan status tugas aktif menjadi penerima broadcast urgent.
+- FR-035: Penerima dapat mengonfirmasi bahwa laporan sudah dibaca.
+- FR-036: Supervisor bisa mengubah prioritas dan menambahkan alasan.
+- FR-037: Supervisor bisa menugaskan tindak lanjut.
+- FR-038: Supervisor dapat menyelesaikan laporan tanpa penugasan tambahan.
+- FR-039: Riwayat perubahan status harus tercatat.
+
+### **FR-06 — Supervisor dashboard**
+
+- FR-040: Melihat ringkasan aktivitas harian.
+- FR-041: Melihat jadwal dan status penugasan.
+- FR-042: Melihat histori patroli per satpam.
+- FR-043: Melihat checkpoint yang belum dikunjungi.
+- FR-044: Melihat laporan baru dan urgent.
+- FR-045: Melihat foto bukti dan metadata.
+- FR-046: Mengelola data checkpoint dan rute.
+- FR-047: Mengelola akun dan perangkat satpam.
+- FR-048: Menghasilkan rekap laporan.
+
+### **FR-07 — Offline synchronization**
+
+- FR-050: Data operasional yang diperlukan tersedia di lokal.
+- FR-051: Satpam bisa menjalankan patroli tanpa internet.
+- FR-052: Aktivitas lokal dimasukkan ke antrean sinkronisasi.
+- FR-053: Sinkronisasi berlangsung ketika koneksi tersedia.
+- FR-054: Sistem melakukan retry jika gagal.
+- FR-055: Server tidak membuat aktivitas duplikat akibat retry.
+- FR-056: Foto hanya dihapus dari antrean lokal setelah mendapat konfirmasi penyimpanan server.
+
+## **5. Alur operasional utama**
+
+### **5.1 Aktivitas satu shift**
+
+Karena penerima broadcast ditentukan berdasarkan petugas yang sedang bertugas, sistem harus membedakan *shift duty* dan *patrol session*.
+
+Keduanya bukan hal yang sama.
+
+**Duty session — aktivitas selama satu shift**
+
+1. Satpam melakukan check-in shift.
+2. Aplikasi menandai akun sebagai sedang bertugas.
+3. Jadwal dan rute patroli aktif tersedia.
+4. Satpam dapat menerima laporan urgent.
+5. Satpam melakukan satu atau beberapa sesi patroli.
+6. Satpam melakukan check-out shift.
+
+**Patrol session — satu pelaksanaan patroli**
+
+1. Mulai patroli.
+2. Scan QR dan dokumentasi setiap checkpoint.
+3. Selfie acak jika diminta.
+4. Selesaikan rute.
+5. Rekap hasil patroli.
+
+Dengan pemisahan ini, satpam yang sedang istirahat tetap bisa memiliki status shift aktif jika memang masih dalam tugas. Namun, kebijakan penerimaan notifikasi selama istirahat perlu ditetapkan oleh operasional.
+
+### **5.2 Fixed dan Flexible Route**
+
+Setiap route mempunyai konfigurasi `sequence_mode`.
+
+**Fixed route**
+
+CP-01
+
+1
+
+CP-02
+
+2
+
+CP-03
+
+3
+
+CP-04
+
+4
+
+Urutan wajib. Jika checkpoint terlewat, satpam harus memilih alasan pengecualian. Sistem mencatat pelanggaran urutan untuk ditinjau supervisor.
+
+**Flexible route**
+
+CP-01
+
+CP-03
+
+CP-02
+
+CP-04
+
+Bebas urutan, tetapi semua checkpoint wajib harus dikunjungi sebelum sesi dapat dinyatakan lengkap.
+
+Rekomendasi tambahan: setiap checkpoint memiliki toleransi pengulangan scan, agar scan berulang akibat QR terbaca dua kali tidak menggandakan kunjungan.
+
+### **5.3 Broadcast laporan urgent**
+
+Daftar penerima harus dihitung oleh server, bukan disusun secara bebas oleh aplikasi satpam.
+
+Contoh:
+
+| Satpam | Status shift   | Menerima urgent |
+| ------ | -------------- | --------------- |
+| A      | Active         | Ya              |
+| B      | Active         | Ya              |
+| C      | Active         | Ya              |
+| D      | Checked-out    | Tidak           |
+| E      | Belum check-in | Tidak           |
+
+Saat laporan urgent dibuat:
+
+1. Backend menyimpan laporan.
+2. Backend mengambil semua penerima dengan duty session aktif.
+3. Backend mencatat daftar penerima.
+4. Backend mengirim push notification melalui FCM.
+5. Aplikasi menampilkan notifikasi.
+6. Petugas mengonfirmasi telah membaca.
+7. Supervisor dapat memonitor siapa yang sudah mengakui laporan.
+
+FCM high priority digunakan hanya untuk notifikasi urgent yang membutuhkan perhatian segera. Pesan sebaiknya tetap memiliki catatan permanen di server, karena penerimaan notifikasi bukan bukti bahwa petugas sudah membaca atau bertindak. Google juga mendokumentasikan bahwa pesan dapat tertunda atau tidak diterima dalam kondisi perangkat tertentu.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://firebase.google.com\&sz=32)
+
+Firebase+2
+
+
+
+**Aturan penting:** satpam yang sedang offline saat kejadian tidak akan menerima broadcast seketika. Begitu kembali online, dia harus mendapatkan daftar laporan urgent aktif yang belum dibaca, bukan hanya mengandalkan push yang tertunda.
+
+## **6. Sistem verifikasi dan bukti digital**
+
+Ini bagian yang perlu mendapat perhatian khusus karena berhubungan dengan validitas catatan patroli.
+
+### **6.1 Verifikasi QR**
+
+Gunakan QR statis yang ditandatangani secara digital.
+
+Contoh payload konseptual:
+
+```
+{
+  "v": 1,
+  "site_id": "SITE-001",
+  "checkpoint_id": "CP-001",
+  "key_id": "KEY-01",
+  "signature": "DIGITAL_SIGNATURE"
+}
+```
+
+Private key hanya berada di backend. Aplikasi Flutter menyimpan public key untuk validasi offline.
+
+Penting: signature memastikan keaslian data QR, tetapi tidak mencegah orang menyalin gambar QR. Karena itu QR harus dikombinasikan dengan metadata lokasi, dokumentasi kamera, urutan patroli, dan histori aktivitas.
+
+### **6.2 Verifikasi wajah**
+
+Aku menetapkan model berikut sebagai target desain:
+
+**Face verification local-only**
+
+Data biometrik
+
+Tidak dikirim ke server secara default
+
+**Enrollment**
+
+- Dilaksanakan pada perangkat satpam yang sudah terdaftar.
+- Dilakukan dengan pendampingan supervisor.
+- Menghasilkan template wajah lokal.
+- Template disimpan terenkripsi.
+
+  **Patrol verification**
+- Kamera menangkap wajah.
+- Sistem melakukan face detection.
+- Model LiteRT menghasilkan embedding.
+- Embedding dibandingkan dengan template.
+- Liveness diperiksa.
+- Hasil dicatat dalam event patroli.
+
+LiteRT mendukung inference on-device sehingga model visi dan embedding bisa dijalankan tanpa mengirim gambar ke layanan AI online.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://developers.google.com\&sz=32)
+
+Google for Developers
+
+
+
+Keputusan desain penting:
+
+- Jangan menyimpan foto wajah mentah sebagai template.
+- Jangan mengirim embedding ke server secara default.
+- Jangan menganggap hasil gagal sebagai bukti pelanggaran.
+- Sediakan verifikasi ulang atau pemeriksaan supervisor jika wajah tidak terdeteksi dengan baik.
+- Simpan versi model, threshold, hasil dan waktu pemeriksaan.
+- Siapkan prosedur enrollment ulang ketika perangkat diganti atau aplikasi kehilangan data.
+
+Karena perangkat milik pribadi, aku juga merekomendasikan supaya model wajah tidak bisa diakses aplikasi lain. Kunci enkripsi sebaiknya dilindungi melalui Android Keystore. Penggunaan template biometrik tetap perlu dilengkapi pemberitahuan dan persetujuan atau dasar pemrosesan yang sesuai, kontrol akses, retensi, serta mekanisme penghapusan. UU PDP secara eksplisit mengategorikan data biometrik sebagai data pribadi spesifik.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://peraturan.bpk.go.id\&sz=32)
+
+Database Peraturan | JDIH BPK+1
+
+
+
+**Batas kepercayaan:** jika seluruh face matching terjadi di aplikasi milik perangkat pribadi, server tidak dapat membuktikan secara mutlak bahwa aplikasi tidak dimodifikasi dan melaporkan hasil palsu. Untuk mengurangi risiko, gunakan device binding, validasi integritas perangkat sebagai sinyal tambahan, versi aplikasi yang didukung, dan audit aktivitas. Tidak perlu langsung memblokir semua HP yang sudah dimodifikasi, tetapi perangkat berisiko harus ditandai dan prosedur verifikasi alternatif disediakan.
+
+### **6.3 Evidence metadata**
+
+Aku menetapkan struktur metadata bukti foto seperti ini:
+
+```
+{
+  "id": "uuid",
+  "patrol_session_id": "uuid",
+  "checkpoint_id": "CP-001",
+  "type": "checkpoint_photo",
+  "latitude": -6.000000,
+  "longitude": 110.000000,
+  "accuracy_meters": 8.5,
+  "captured_at_device": "2026-12-06T08:30:00+07:00",
+  "server_received_at": null,
+  "sha256": "file_hash",
+  "sync_status": "pending"
+}
+```
+
+Gunakan jenis bukti:
+
+| Jenis              | Tujuan                     |
+| ------------------ | -------------------------- |
+| `checkpoint_photo` | Dokumentasi kondisi lokasi |
+| `random_selfie`    | Verifikasi identitas       |
+| `incident_photo`   | Dokumentasi kejadian       |
+| `resolution_photo` | Bukti penyelesaian         |
+
+Lokasi dicatat ketika foto diambil. GPS accuracy juga dicatat, dan jika tidak tersedia, jangan mengarang koordinat. Foto yang diambil dari galeri tidak diterima sebagai bukti checkpoint rutin.
+
+## **7. Arsitektur teknis**
+
+Aku merekomendasikan **modular monolith**, bukan microservices.
+
+Alasannya: sistem hanya melayani satu kompleks kantor dan satu supervisor pusat. Memecah API, notification service, user service, patrol service, dan report service menjadi banyak container justru menambah kompleksitas deployment, monitoring, dan backup.
+
+**Flutter Android**
+
+Patrol UI, camera, QR, GPS, local face inference, notifications
+
+**Riverpod**
+
+State management
+
+**GoRouter**
+
+Navigation
+
+**Drift**
+
+Local database
+
+**LiteRT**
+
+Face inference
+
+REST API dan sync engine
+
+**Backend — Laravel 13**
+
+**Auth**
+
+Sanctum
+
+**Patrol**
+
+Route dan checkpoint
+
+**Incident**
+
+Urgent dan tindak lanjut
+
+**Evidence**
+
+Foto dan metadata
+
+**PostgreSQL**
+
+Operasional dan audit
+
+**Object Storage**
+
+Foto dan dokumen
+
+**FCM**
+
+Notifikasi urgent
+
+**Queue**
+
+PDF dan proses latar belakang
+
+**Web Supervisor Dashboard**
+
+Laravel + Inertia + Vue 3
+
+Flutter menyarankan repository menjadi sumber akses data yang konsisten, dengan local data source dan remote data source di belakangnya. Ini cocok untuk kasus ini karena tampilan aplikasi tidak perlu mengetahui apakah aktivitas sedang berjalan online atau offline.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://docs.flutter.dev\&sz=32)
+
+docs.flutter.dev
+
+
+
+### **7.1 Struktur Flutter project**
+
+Aku menyarankan struktur feature-first:
+
+```
+lib/
+├── app/
+│   ├── app.dart
+│   ├── router.dart
+│   └── bootstrap.dart
+│
+├── core/
+│   ├── database/
+│   ├── network/
+│   ├── sync/
+│   ├── security/
+│   ├── location/
+│   ├── camera/
+│   ├── notifications/
+│   ├── storage/
+│   └── utils/
+│
+├── features/
+│   ├── authentication/
+│   ├── device/
+│   ├── dashboard/
+│   ├── duty/
+│   ├── patrol/
+│   ├── checkpoint/
+│   ├── evidence/
+│   ├── face_verification/
+│   ├── incident/
+│   ├── schedule/
+│   └── profile/
+│
+└── shared/
+    ├── widgets/
+    ├── models/
+    └── constants/
+```
+
+Setiap feature dibagi menjadi:
+
+```
+feature/
+├── data/
+│   ├── datasources/
+│   ├── models/
+│   └── repositories/
+├── domain/
+│   ├── entities/
+│   ├── repositories/
+│   └── usecases/
+└── presentation/
+    ├── providers/
+    ├── screens/
+    └── widgets/
+```
+
+Jangan membuat semua logic patroli berada dalam satu file atau satu Riverpod provider besar. Modul patrol dan sync merupakan dua bagian yang paling penting untuk dipisahkan.
+
+### **7.2 Stack Flutter**
+
+| Kebutuhan           | Pilihan                     |
+| ------------------- | --------------------------- |
+| State               | Riverpod                    |
+| Routing             | GoRouter                    |
+| HTTP                | Dio                         |
+| Database            | Drift + SQLite              |
+| Secure storage      | flutter_secure_storage      |
+| Database encryption | SQLite dengan SQLCipher     |
+| QR scanner          | mobile_scanner              |
+| Kamera              | camera                      |
+| GPS                 | geolocator                  |
+| AI inference        | LiteRT                      |
+| Push                | firebase_messaging          |
+| Local notification  | flutter_local_notifications |
+| Background tasks    | Workmanager                 |
+
+`mobile_scanner` dan `geolocator` memiliki dukungan Flutter untuk QR scanning dan lokasi perangkat.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://pub.dev\&sz=32)
+
+Dart API docs+1
+
+
+
+Untuk penyimpanan, gunakan internal app storage, bukan folder publik Downloads atau DCIM. Android menyediakan direktori privat aplikasi untuk data yang tidak boleh diakses aplikasi lain.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://developer.android.com\&sz=32)
+
+Android Developers
+
+
+
+### **7.3 Backend**
+
+Untuk sisi server:
+
+- Laravel 13 sebagai REST API dan web dashboard.
+- PostgreSQL untuk database utama.
+- Laravel Sanctum untuk autentikasi aplikasi mobile dengan token per perangkat.
+- Laravel Queue untuk generate PDF dan mengirim notifikasi.
+- S3-compatible storage untuk foto dan file PDF.
+- Vue 3 + Inertia untuk supervisor dashboard.
+
+Laravel Sanctum memang mendukung token API untuk aplikasi mobile, termasuk token dengan abilities dan pencabutan token perangkat. Untuk dashboard web milik sendiri, gunakan autentikasi session Laravel, bukan token mobile.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://laravel.com\&sz=32)
+
+Laravel PHP 13.x+1
+
+
+
+Aku tidak menyarankan Redis, Kafka, Elasticsearch, atau Kubernetes untuk versi pertama. Gunakan database queue terlebih dahulu. Laravel mendukung beberapa driver antrean, termasuk database dan Redis, sehingga backend bisa ditingkatkan kemudian tanpa mengganti domain logic.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://laravel.com\&sz=32)
+
+Laravel PHP 12.x
+
+
+
+## **8. Database design (ERD konseptual)**
+
+Berikut rancangan relasi data yang aku sarankan.
+
+**USERS**
+
+Satpam dan supervisor pusat
+
+**GUARDS**
+
+Profil satpam
+
+**DEVICES**
+
+HP terdaftar
+
+**LOCATION MASTER**
+
+Buildings → Zones → Checkpoints
+
+**PATROL CONFIGURATION**
+
+Routes → Route Checkpoints → Schedules → Assignments
+
+**DUTY SESSIONS**
+
+Sesi tugas individu per shift
+
+**PATROL SESSIONS**
+
+Pelaksanaan rute patroli oleh satu satpam
+
+**PATROL EVENTS**
+
+Aktivitas checkpoint dan verifikasi
+
+**EVIDENCES**
+
+Foto dan metadata GPS
+
+**INCIDENTS**
+
+Laporan kejadian dan klasifikasi kepentingan
+
+**ACKNOWLEDGEMENTS**
+
+Konfirmasi penerimaan satpam
+
+**INCIDENT ACTIONS**
+
+Tindak lanjut supervisor
+
+**INCIDENT DOCUMENTS**
+
+Dokumen PDF dan versi laporan
+
+**SYNC RECEIPTS**
+
+Deduplication dan sinkronisasi
+
+**AUDIT LOGS**
+
+Riwayat perubahan
+
+### **8.1 Daftar tabel database**
+
+Rancangan awal PostgreSQL:
+
+| Tabel                       | Fungsi                                  |
+| --------------------------- | --------------------------------------- |
+| `users`                     | Akun pengguna dan role                  |
+| `guards`                    | Profil satpam                           |
+| `devices`                   | Perangkat terdaftar dan token FCM       |
+| `buildings`                 | Gedung                                  |
+| `zones`                     | Area dalam gedung                       |
+| `checkpoints`               | Lokasi QR                               |
+| `patrol_routes`             | Definisi rute                           |
+| `patrol_route_checkpoints`  | Checkpoint dalam rute                   |
+| `shifts`                    | Definisi shift                          |
+| `patrol_schedules`          | Jadwal pelaksanaan                      |
+| `schedule_assignments`      | Penugasan individu                      |
+| `duty_sessions`             | Kehadiran dalam shift                   |
+| `patrol_sessions`           | Satu sesi patroli                       |
+| `patrol_events`             | Aktivitas selama patroli                |
+| `evidences`                 | Metadata foto dan file                  |
+| `face_verifications`        | Hasil verifikasi wajah, tanpa embedding |
+| `incidents`                 | Laporan kejadian                        |
+| `incident_attachments`      | Lampiran laporan                        |
+| `incident_acknowledgements` | Status telah membaca                    |
+| `incident_actions`          | Catatan tindak lanjut                   |
+| `incident_documents`        | Metadata dokumen PDF                    |
+| `sync_receipts`             | Pencegahan data duplikat                |
+| `audit_logs`                | Riwayat perubahan penting               |
+
+**Beberapa constraint yang harus diterapkan:**
+
+- Satu satpam hanya boleh memiliki satu duty session aktif.
+- Satu satpam hanya boleh memiliki satu patrol session aktif.
+- Satu assignment memiliki satu petugas.
+- Satu QR mengacu pada satu checkpoint aktif.
+- Satu satpam hanya memiliki satu acknowledgement per laporan.
+- Satu event UUID tidak boleh diterima dua kali.
+- Dokumen PDF yang sudah diterbitkan tidak boleh ditimpa tanpa membuat versi baru.
+
+Untuk menjaga histori, event patroli sebaiknya bersifat append-only. Kesalahan pencatatan diperbaiki melalui event koreksi yang memiliki alasan dan identitas pengubah, bukan menghapus riwayat asli.
+
+## **9. API specification**
+
+API menggunakan versioning:
+
+`/api/v1`
+
+### **9.1 Authentication dan perangkat**
+
+| Method | Endpoint                 | Fungsi           |
+| ------ | ------------------------ | ---------------- |
+| POST   | `/auth/login`            | Login            |
+| POST   | `/auth/logout`           | Logout           |
+| GET    | `/auth/me`               | Profil pengguna  |
+| POST   | `/devices/register`      | Daftarkan HP     |
+| POST   | `/devices/refresh-token` | Perbarui token   |
+| DELETE | `/devices/{id}`          | Cabut perangkat  |
+| POST   | `/devices/fcm-token`     | Simpan token FCM |
+
+### **9.2 Data operasional**
+
+| Method | Endpoint               | Fungsi                   |
+| ------ | ---------------------- | ------------------------ |
+| GET    | `/bootstrap`           | Ambil data awal aplikasi |
+| GET    | `/schedules`           | Jadwal satpam            |
+| GET    | `/routes/{id}`         | Detail rute              |
+| GET    | `/checkpoints`         | Data checkpoint          |
+| GET    | `/checkpoints/qr-keys` | Public key QR            |
+
+### **9.3 Duty dan patrol**
+
+| Method | Endpoint                         | Fungsi                   |
+| ------ | -------------------------------- | ------------------------ |
+| POST   | `/duty-sessions/start`           | Mulai shift              |
+| POST   | `/duty-sessions/{id}/end`        | Akhiri shift             |
+| POST   | `/patrol-sessions`               | Mulai patroli            |
+| GET    | `/patrol-sessions/{id}`          | Detail patroli           |
+| POST   | `/patrol-sessions/{id}/events`   | Rekam scan dan aktivitas |
+| POST   | `/patrol-sessions/{id}/complete` | Selesaikan patroli       |
+
+### **9.4 Evidence**
+
+| Method | Endpoint                   | Fungsi            |
+| ------ | -------------------------- | ----------------- |
+| POST   | `/media/upload-url`        | Minta URL upload  |
+| POST   | `/media/complete`          | Konfirmasi upload |
+| GET    | `/evidences/{id}`          | Detail bukti      |
+| GET    | `/evidences/{id}/download` | Akses bukti       |
+
+### **9.5 Incident**
+
+| Method | Endpoint                      | Fungsi                |
+| ------ | ----------------------------- | --------------------- |
+| POST   | `/incidents`                  | Buat laporan          |
+| GET    | `/incidents`                  | Daftar laporan        |
+| GET    | `/incidents/urgent`           | Daftar laporan urgent |
+| GET    | `/incidents/{id}`             | Detail laporan        |
+| POST   | `/incidents/{id}/acknowledge` | Konfirmasi membaca    |
+| PATCH  | `/incidents/{id}/priority`    | Ubah prioritas        |
+| PATCH  | `/incidents/{id}/status`      | Ubah status           |
+| POST   | `/incidents/{id}/actions`     | Catatan tindak lanjut |
+| POST   | `/incidents/{id}/documents`   | Generate dokumen      |
+
+### **9.6 Synchronization**
+
+| Method | Endpoint       | Fungsi                  |
+| ------ | -------------- | ----------------------- |
+| POST   | `/sync/push`   | Kirim aktivitas lokal   |
+| GET    | `/sync/pull`   | Ambil perubahan terbaru |
+| GET    | `/sync/status` | Status sinkronisasi     |
+
+API ini merupakan rancangan kontrak, belum implementasi. Detail request dan response JSON akan ditentukan pada tahap API specification.
+
+## **10. Offline-first synchronization**
+
+Ini adalah bagian paling kritis dari keseluruhan sistem.
+
+Aku ingin menghindari pola sederhana seperti:
+
+```
+Scan QR → POST API → Selesai
+```
+
+Pola itu akan gagal ketika jaringan kantor tidak stabil.
+
+Gunakan pola:
+
+```
+Scan QR
+   ↓
+Validasi lokal
+   ↓
+SQLite transaction
+   ↓
+Aktivitas tersimpan
+   ↓
+Masuk Sync Outbox
+   ↓
+Internet tersedia?
+   ├── Tidak → Tunggu
+   └── Ya
+        ↓
+     Kirim ke server
+        ↓
+     Server menerima
+        ↓
+     Server mengirim ACK
+        ↓
+     Tandai Synced
+```
+
+### **10.1 Struktur data lokal**
+
+Database lokal memiliki beberapa tabel khusus:
+
+| Tabel                   | Kegunaan                       |
+| ----------------------- | ------------------------------ |
+| `cached_schedules`      | Jadwal yang sudah diunduh      |
+| `cached_routes`         | Rute                           |
+| `cached_checkpoints`    | Data QR dan lokasi             |
+| `local_patrol_sessions` | Sesi patroli                   |
+| `local_patrol_events`   | Aktivitas lokal                |
+| `local_evidences`       | Referensi file foto            |
+| `outbox_events`         | Antrean sinkronisasi           |
+| `sync_state`            | Cursor dan status sinkronisasi |
+| `local_face_templates`  | Template wajah terenkripsi     |
+
+Template wajah berada di penyimpanan lokal terlindungi, bukan sebagai field biasa dalam database sinkronisasi.
+
+### **10.2 Strategi sinkronisasi**
+
+Aku menyarankan dua arah:
+
+**Push:**
+
+Aplikasi mengirim aktivitas lokal ke server.
+
+**Pull:**
+
+Aplikasi mengambil jadwal, perubahan konfigurasi, laporan urgent dan perubahan status yang dibuat supervisor.
+
+Setiap event minimal mempunyai:
+
+```
+{
+  "event_id": "uuid",
+  "device_id": "device-uuid",
+  "local_sequence": 104,
+  "event_type": "checkpoint_scanned",
+  "patrol_session_id": "patrol-uuid",
+  "created_at_device": "2026-12-06T08:30:00+07:00",
+  "payload": {},
+  "sync_status": "pending"
+}
+```
+
+`event_id` digunakan untuk idempotency. `local_sequence` menjaga urutan aktivitas dalam satu perangkat. Waktu perangkat disimpan sebagai informasi, bukan satu-satunya sumber kebenaran.
+
+Server menyimpan:
+
+- `received_at_server`
+- `device_created_at`
+- `device_id`
+- `local_sequence`
+
+Dengan demikian, supervisor bisa membedakan kapan aktivitas dicatat oleh HP dan kapan data sampai ke server.
+
+### **10.3 Urutan sync**
+
+Aku menyarankan prioritas berikut:
+
+1. Autentikasi dan validasi perangkat.
+2. Duty session dan patrol session.
+3. Event checkpoint dan hasil verifikasi.
+4. Metadata laporan insiden.
+5. Foto bukti dan attachment.
+6. Pull laporan urgent dan perubahan konfigurasi.
+
+Dalam implementasi nyata, metadata laporan urgent harus langsung dikirim dan diproses begitu koneksi tersedia, tanpa menunggu seluruh foto selesai di-upload.
+
+### **10.4 Penanganan konflik**
+
+| Kondisi                             | Kebijakan                                                   |
+| ----------------------------------- | ----------------------------------------------------------- |
+| Event dikirim dua kali              | Terima satu saja                                            |
+| Foto gagal upload                   | Retry tanpa membuat laporan baru                            |
+| Rute berubah saat offline           | Sesi yang berjalan mempertahankan snapshot rute lama        |
+| Jadwal dibatalkan ketika HP offline | Tandai sebagai konflik setelah sync, jangan hapus aktivitas |
+| Status laporan berubah di server    | Server menjadi sumber status akhir                          |
+| Perangkat mengubah jam              | Simpan timestamp asli dan waktu penerimaan server           |
+| Aplikasi ditutup saat upload        | Lanjutkan dari antrean yang tersimpan                       |
+
+Dokumentasi Flutter menekankan bahwa desain offline-first perlu menentukan strategi baca, tulis, dan sinkronisasi untuk setiap fitur, bukan sekadar menambahkan cache.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://docs.flutter.dev\&sz=32)
+
+docs.flutter.dev
+
+
+
+### **10.5 Background sync**
+
+Gunakan Android WorkManager dengan kondisi network available, retry exponential backoff, dan unique work agar satu antrean sinkronisasi tidak dijalankan secara bertumpuk.
+
+Tetap sediakan tiga pemicu tambahan:
+
+- Aplikasi dibuka.
+- Ada aktivitas baru yang siap dikirim.
+- Koneksi terdeteksi kembali.
+
+WorkManager menyimpan pekerjaan secara persisten dan mendukung retry serta constraints. Namun pekerjaan dapat tertunda oleh kebijakan baterai, Doze, dan kondisi perangkat.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://developer.android.com\&sz=32)
+
+Android Developers+1
+
+
+
+**Catatan penting:** ketika offline, laporan urgent tetap tersimpan lokal tetapi belum bisa diberitahukan ke satpam lain. Untuk keadaan darurat yang tidak boleh menunggu internet, sediakan tombol telepon langsung ke nomor kontak operasional yang ditentukan kantor.
+
+## **11. Incident management dan dokumen PDF**
+
+### **11.1 Klasifikasi prioritas**
+
+Aku menetapkan empat kategori sebagai konfigurasi awal:
+
+| Kode        | Prioritas | Distribusi                                       |
+| ----------- | --------- | ------------------------------------------------ |
+| `INFO`      | Informasi | Supervisor                                       |
+| `NORMAL`    | Normal    | Supervisor                                       |
+| `IMPORTANT` | Penting   | Supervisor dan petugas terkait                   |
+| `URGENT`    | Mendesak  | Semua satpam yang sedang bertugas dan supervisor |
+
+Prioritas dapat ditentukan satpam ketika membuat laporan, kemudian dikoreksi supervisor dengan menyimpan alasan perubahan.
+
+### **11.2 Status laporan**
+
+1. **Submitted**
+
+   Satpam mengirim laporan.
+2. **Verified**
+
+   Supervisor memeriksa kebenaran laporan.
+3. **In Progress**
+
+   Ada tindak lanjut yang sedang dikerjakan.
+4. **Resolved**
+
+   Masalah sudah ditangani.
+5. **Closed**
+
+   Supervisor menutup dan mengarsipkan laporan.
+
+Supervisor boleh langsung menyelesaikan laporan baru tanpa harus melewati semua status.
+
+Acknowledgement dari satpam penerima broadcast disimpan terpisah dari status laporan. Jadi, seseorang dapat membaca laporan sementara laporan tersebut masih dalam status `In Progress`.
+
+### **11.3 Dokumen laporan**
+
+Setiap laporan yang diputuskan untuk diarsipkan dapat menghasilkan dokumen PDF.
+
+Contoh struktur:
+
+## **LAPORAN KEJADIAN KEAMANAN**
+
+SECURITY PATROL MANAGEMENT
+
+### **INS/2026/12/001**
+
+**A. Identitas Kejadian**
+
+| Field          | Isi              |
+| -------------- | ---------------- |
+| Nomor laporan  | INS/2026/12/001  |
+| Waktu kejadian | 06 Desember 2026 |
+| Pelapor        | Satpam A         |
+| Lokasi         | Gedung A         |
+| Prioritas      | Urgent           |
+
+**B. Deskripsi Kejadian**
+
+Deskripsi lengkap kejadian berdasarkan laporan satpam.
+
+**C. Dokumentasi**
+
+Foto kejadian dan dokumentasi pendukung
+
+**D. Tindak Lanjut**
+
+Catatan supervisor, petugas yang ditugaskan, tindakan penyelesaian, dan hasil pemeriksaan.
+
+**E. Penyelesaian**
+
+Waktu penyelesaian, nama supervisor, serta status akhir.
+
+Pelapor
+
+**Satpam A**
+
+Supervisor
+
+**Supervisor Pusat**
+
+Nomor laporan sebaiknya dihasilkan server melalui nomor urut transaksi yang aman, bukan tanggal dan counter lokal HP.
+
+Dokumen PDF memiliki versi dan hash. Jika supervisor mengoreksi laporan setelah dokumen diterbitkan, sistem membuat versi revisi baru sehingga dokumen sebelumnya tetap dapat diaudit.
+
+## **12. Security dan privacy requirements**
+
+Karena aplikasi ini mencatat aktivitas petugas, foto, lokasi, dan biometrik, keamanan harus menjadi bagian dari desain dasar.
+
+| Area           | Ketentuan                          |
+| -------------- | ---------------------------------- |
+| Komunikasi     | HTTPS                              |
+| Authentication | Sanctum token                      |
+| Authorization  | Role-based access control          |
+| Device         | Device binding dan revocation      |
+| Local database | Encryption at rest                 |
+| Biometrik      | Template terenkripsi, lokal        |
+| Foto           | Private object storage             |
+| API            | Rate limiting dan validation       |
+| QR             | Digital signature                  |
+| Audit          | Append-only audit log              |
+| Backup         | Backup database dan object storage |
+| Session        | Token rotation dan expiration      |
+
+Ada beberapa tambahan yang menurutku wajib:
+
+**A. Perlindungan HP pribadi**
+
+- Jangan menyimpan password dalam plaintext.
+- Simpan token melalui secure storage.
+- Simpan encryption key melalui mekanisme Android Keystore.
+- Jangan memberikan akses file bukti ke aplikasi lain.
+- Terapkan PIN atau autentikasi perangkat untuk membuka fitur sensitif.
+
+**B. Perlindungan data biometrik**
+
+- Enrollment wajah harus mempunyai dasar pemrosesan yang jelas.
+- Supervisor tidak boleh bisa mengambil template wajah secara sembarangan.
+- Data wajah tidak disimpan dalam tabel database operasional umum.
+- Atur masa retensi berdasarkan kebutuhan dan ketentuan perlindungan data.
+- Sediakan proses penghapusan dan enrollment ulang.
+
+**C. Audit**
+
+Rekam perubahan:
+
+- Jadwal patroli.
+- Penugasan satpam.
+- Status laporan.
+- Prioritas insiden.
+- Hasil verifikasi.
+- Pembatalan atau koreksi aktivitas.
+
+Aku menyarankan melakukan pengujian keamanan berdasarkan kontrol OWASP MASVS sebelum aplikasi digunakan secara operasional.
+
+## **13. Non-functional requirements dan acceptance criteria**
+
+Ini adalah kriteria yang perlu dipenuhi sebelum dinyatakan siap digunakan.
+
+| ID     | Pengujian                          | Hasil yang diharapkan                                                    |
+| ------ | ---------------------------------- | ------------------------------------------------------------------------ |
+| NFR-01 | Internet dimatikan sebelum patroli | Satpam tetap bisa patroli                                                |
+| NFR-02 | Scan QR secara offline             | Event tersimpan lokal                                                    |
+| NFR-03 | Foto ketika offline                | Foto tersimpan lokal                                                     |
+| NFR-04 | Aplikasi ditutup paksa             | Aktivitas yang sudah disimpan tetap ada                                  |
+| NFR-05 | Internet kembali                   | Antrean mulai sinkronisasi                                               |
+| NFR-06 | Upload dikirim ulang               | Tidak membuat data ganda                                                 |
+| NFR-07 | Scan QR checkpoint salah           | Sistem menolak atau menandai sebagai di luar rute                        |
+| NFR-08 | Fixed route tidak berurutan        | Tidak otomatis dianggap lengkap                                          |
+| NFR-09 | Flexible route berubah urutan      | Tetap valid jika semua titik wajib terpenuhi                             |
+| NFR-10 | Laporan urgent dibuat online       | Semua perangkat yang terdaftar dalam duty session aktif menjadi penerima |
+| NFR-11 | Petugas menerima laporan           | Bisa melakukan acknowledgement                                           |
+| NFR-12 | Supervisor menyelesaikan laporan   | Status berubah dan PDF dapat dihasilkan                                  |
+| NFR-13 | Wajah tidak dikenali               | Meminta verifikasi ulang atau pemeriksaan alternatif                     |
+| NFR-14 | HP dicabut dari sistem             | Akses API ditolak                                                        |
+| NFR-15 | Foto gagal dikirim                 | Antrean foto tetap tersimpan dan dapat dicoba ulang                      |
+
+### **Skenario pengujian yang wajib dilakukan**
+
+Aku menyarankan pengujian langsung menggunakan minimal tiga HP Android dengan karakteristik berbeda:
+
+1. HP kelas entry-level.
+2. HP kelas menengah.
+3. HP dengan performa dan kamera lebih baik.
+
+Lakukan simulasi:
+
+- Tiga satpam sedang bertugas.
+- Satu satpam offline.
+- Satpam lain membuat laporan urgent.
+- Dua satpam menerima notifikasi.
+- Satpam offline kembali online dan mengambil laporan urgent yang belum dibaca.
+- Seluruh aktivitas patroli akhirnya tersinkron.
+
+Ini akan menguji apakah sistem bekerja sesuai kebutuhan, bukan hanya berhasil pada emulator.
+
+## **14. Roadmap implementasi**
+
+Aku menyarankan pengembangan berikut.
+
+1. **Phase 0 — Technical validation**
+
+   Wajib sebelum implementasi penuh
+   - Uji QR scanner pada berbagai HP.
+   - Uji kualitas GPS di dalam gedung.
+   - Uji kamera dan ukuran file.
+   - Proof of concept face embedding dan liveness.
+   - Pengujian SQLite offline dan sinkronisasi.
+
+   Hasil: keputusan teknis yang telah diuji pada perangkat nyata.
+2. **Phase 1 — Backend foundation**
+   - Authentication.
+   - Pengelolaan satpam dan perangkat.
+   - Gedung, zona dan checkpoint.
+   - Route fixed/flexible.
+   - Shift dan penjadwalan.
+   - Supervisor dashboard dasar.
+
+   Hasil: master data dan jadwal operasional.
+3. **Phase 2 — Flutter patrol application**
+   - Login dan registrasi perangkat.
+   - Database lokal terenkripsi.
+   - Check-in shift.
+   - Mulai patroli.
+   - QR scanner.
+   - Foto GPS.
+   - Checklist checkpoint.
+   - Sync outbox dan retry.
+
+   Hasil: sistem patroli offline-first.
+4. **Phase 3 — Incident management**
+   - Form laporan.
+   - Prioritas.
+   - Broadcast FCM.
+   - Acknowledgement.
+   - Dashboard supervisor.
+   - Tindak lanjut.
+   - PDF laporan.
+
+   Hasil: sistem pelaporan operasional.
+5. **Phase 4 — Biometric verification**
+   - Enrollment wajah.
+   - Model face embedding.
+   - Face matching offline.
+   - Liveness detection.
+   - Selfie random.
+   - Device binding dan audit verifikasi.
+
+   Hasil: verifikasi identitas petugas.
+6. **Phase 5 — Pilot dan hardening**
+   - Simulasi patroli sebenarnya.
+   - Pengujian offline berkepanjangan.
+   - Pengujian notifikasi urgent.
+   - Uji pemulihan database.
+   - Uji keamanan.
+   - Pelatihan satpam dan supervisor.
+
+   Hasil: aplikasi siap dipakai dalam operasional terbatas.
+
+Face verification sebaiknya sudah dibuat proof of concept pada Phase 0, walaupun integrasinya baru dilakukan setelah alur patroli stabil. Alasannya, kualitas pengenalan wajah sangat bergantung pada variasi HP dan kondisi lingkungan.
+
+# **15. Keputusan teknis final**
+
+Berikut baseline yang aku rekomendasikan untuk dijadikan acuan implementasi.
+
+**Architecture baseline**
+
+Recommended
+
+| Komponen           | Keputusan                       |
+| ------------------ | ------------------------------- |
+| Architecture       | Modular monolith                |
+| Mobile             | Flutter Android                 |
+| State management   | Riverpod                        |
+| Local database     | Drift + SQLCipher               |
+| AI inference       | LiteRT                          |
+| QR verification    | Signed QR                       |
+| GPS                | Geolocator                      |
+| Backend            | Laravel 13                      |
+| Database server    | PostgreSQL                      |
+| Web dashboard      | Vue 3 + Inertia                 |
+| API authentication | Sanctum                         |
+| File storage       | S3-compatible                   |
+| Push notification  | Firebase Cloud Messaging        |
+| Queue              | Laravel database queue          |
+| Background sync    | Android WorkManager             |
+| Biometric storage  | Encrypted device-local template |
+| Deployment         | Single backend deployment       |
+
+### **Keputusan tambahan yang aku tetapkan sebagai default awal**
+
+| Area                   | Default                                                                                |
+| ---------------------- | -------------------------------------------------------------------------------------- |
+| Device binding         | Satu HP aktif per satpam                                                               |
+| Offline authentication | Hanya perangkat yang pernah login dan terdaftar                                        |
+| Offline authorization  | Tiket offline bertanda tangan server, masa berlaku awal 24 jam dan dapat dikonfigurasi |
+| Foto checkpoint        | Wajib pada checkpoint yang dikonfigurasi                                               |
+| Selfie                 | Frekuensi acak yang diatur supervisor                                                  |
+| Face template          | Tidak disimpan di server                                                               |
+| GPS                    | Diambil saat aktivitas, bukan tracking 24 jam                                          |
+| QR                     | Statis, signed, dapat diperbarui                                                       |
+| Urgent offline         | Disimpan dan dibroadcast setelah koneksi tersedia                                      |
+| Live dashboard         | Polling berkala pada MVP                                                               |
+| Laporan PDF            | Dibuat setelah tindakan atau penyelesaian oleh supervisor                              |
+
+Polling dashboard cukup untuk tahap awal. Tidak perlu langsung memasang WebSocket, terutama karena backend hanya melayani satu lokasi dan satu supervisor pusat. Fitur real-time bisa ditambahkan setelah kebutuhan operasionalnya terbukti.
+
+**Satu catatan yang tidak boleh diabaikan:** sekalipun semua data biometrik disimpan lokal, hasil verifikasi dari aplikasi pribadi tetap merupakan klaim yang diterima server. Jadi, laporan hasil verifikasi, bukti foto, validasi perangkat, dan pemeriksaan supervisor perlu dipandang sebagai beberapa lapisan bukti, bukan jaminan mutlak bahwa tidak ada kecurangan.
+
+## **16. Kesimpulan rancangan**
+
+Menurutku, fondasi paling penting untuk produk ini bukan face recognition atau dashboard yang canggih. Justru tiga hal berikut:
+
+1. **Patrol integrity:** setiap kunjungan mempunyai bukti dan urutan aktivitas yang bisa diperiksa.
+2. **Offline reliability:** satpam tidak kehilangan aktivitas meskipun internet terputus.
+3. **Incident accountability:** laporan urgent tersebar kepada petugas yang tepat, diakui penerima, ditindaklanjuti, dan diarsipkan supervisor.
+
+Ketiga hal itu harus stabil terlebih dahulu sebelum menambahkan fitur lanjutan.
+
+**Acuan teknis resmi:**
+
+- [Flutter — Offline-first architecture](https://docs.flutter.dev/app-architecture/design-patterns/offline-first?utm_source=chatgpt.com).
+- [Laravel 13 — Sanctum](https://laravel.com/php/docs/13.x/sanctum?utm_source=chatgpt.com).
+- [Google — LiteRT](https://developers.google.com/edge/litert/overview?utm_source=chatgpt.com).
+- [Android — WorkManager](https://developer.android.com/develop/background-work/background-tasks/persistent?utm_source=chatgpt.com).
+- [Firebase — Android message priority](https://firebase.google.com/docs/cloud-messaging/android-message-priority?utm_source=chatgpt.com).
+- [UU No. 27 Tahun 2022 — Pelindungan Data Pribadi](https://jdih.komdigi.go.id/produk_hukum/view/id/832/t/undangundang%2Bnomor%2B27%2Btahun%2B?utm_source=chatgpt.com).
+
+Tahap pengembangan berikutnya yang paling tepat adalah menurunkan PRD ini menjadi **ERD PostgreSQL yang lebih rinci, migration plan Laravel, kontrak API JSON, dan spesifikasi local database Drift**, sehingga implementasi Flutter dan backend bisa berjalan berdasarkan satu kontrak yang sama.

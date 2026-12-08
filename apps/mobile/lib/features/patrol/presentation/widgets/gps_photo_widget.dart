@@ -1,0 +1,357 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:camera/camera.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_image_compress/flutter_image_compress.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:secpat_mobile/features/patrol/domain/entities/patrol_session.dart';
+import 'package:secpat_mobile/features/patrol/domain/entities/scan_result.dart';
+import 'package:secpat_mobile/features/patrol/presentation/bloc/patrol_bloc.dart';
+import 'package:secpat_mobile/features/patrol/presentation/bloc/patrol_event.dart';
+import 'package:secpat_mobile/features/patrol/presentation/bloc/patrol_state.dart';
+
+class GpsPhotoScreen extends StatefulWidget {
+  final PatrolSession session;
+  final ScanValid scan;
+  final String qrSignature;
+  final String qrPublicKeyUsed;
+
+  const GpsPhotoScreen({
+    super.key,
+    required this.session,
+    required this.scan,
+    required this.qrSignature,
+    required this.qrPublicKeyUsed,
+  });
+
+  @override
+  State<GpsPhotoScreen> createState() => _GpsPhotoScreenState();
+}
+
+class _GpsPhotoScreenState extends State<GpsPhotoScreen> {
+  CameraController? _photoController;
+  CameraController? _selfieController;
+  bool _photoReady = false;
+  bool _isCapturing = false;
+  bool _isSaving = false;
+  Position? _currentPosition;
+  Uint8List? _photoBytes;
+  Uint8List? _selfieBytes;
+
+  bool get _needsPhoto => widget.scan.routeCheckpoint.photoRequired;
+  bool get _needsSelfie => widget.scan.selfieRequired;
+
+  @override
+  void initState() {
+    super.initState();
+    _initializeCameras();
+    _getCurrentLocation();
+  }
+
+  Future<void> _initializeCameras() async {
+    try {
+      final cameras = await availableCameras();
+      if (cameras.isEmpty) return;
+
+      final back = cameras.firstWhere(
+        (camera) => camera.lensDirection == CameraLensDirection.back,
+        orElse: () => cameras.first,
+      );
+      _photoController = CameraController(
+        back,
+        ResolutionPreset.medium,
+        enableAudio: false,
+      );
+      await _photoController!.initialize();
+
+      if (_needsSelfie) {
+        final front = cameras.firstWhere(
+          (camera) => camera.lensDirection == CameraLensDirection.front,
+          orElse: () => cameras.first,
+        );
+        _selfieController = CameraController(
+          front,
+          ResolutionPreset.medium,
+          enableAudio: false,
+        );
+        await _selfieController!.initialize();
+      }
+
+      if (mounted) {
+        setState(() {
+          _photoReady = true;
+        });
+      }
+    } catch (e) {
+      debugPrint('Camera initialization error: $e');
+    }
+  }
+
+  Future<void> _getCurrentLocation() async {
+    try {
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 10),
+        ),
+      );
+      if (mounted) {
+        setState(() {
+          _currentPosition = position;
+        });
+      }
+    } catch (e) {
+      debugPrint('Location error: $e');
+    }
+  }
+
+  Future<Uint8List?> _capture(CameraController? controller) async {
+    if (controller == null ||
+        !controller.value.isInitialized ||
+        _isCapturing) {
+      return null;
+    }
+
+    setState(() {
+      _isCapturing = true;
+    });
+
+    try {
+      final photo = await controller.takePicture();
+      return await _compress(File(photo.path));
+    } catch (e) {
+      debugPrint('Capture error: $e');
+      _showError('Gagal mengambil foto: $e');
+      return null;
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isCapturing = false;
+        });
+      }
+    }
+  }
+
+  Future<Uint8List?> _compress(File file) async {
+    final dir = await getTemporaryDirectory();
+    final targetPath =
+        '${dir.path}/patrol_${DateTime.now().microsecondsSinceEpoch}.jpg';
+
+    var result = await FlutterImageCompress.compressAndGetFile(
+      file.absolute.path,
+      targetPath,
+      quality: 80,
+      minWidth: 1920,
+      minHeight: 1080,
+      format: CompressFormat.jpeg,
+    );
+    if (result == null) return null;
+
+    var compressed = File(result.path);
+    if (await compressed.length() > 1024 * 1024) {
+      final result2 = await FlutterImageCompress.compressAndGetFile(
+        compressed.absolute.path,
+        '${dir.path}/patrol_${DateTime.now().microsecondsSinceEpoch}_v2.jpg',
+        quality: 55,
+        minWidth: 1280,
+        minHeight: 720,
+        format: CompressFormat.jpeg,
+      );
+      if (result2 != null) compressed = File(result2.path);
+    }
+
+    return compressed.readAsBytes();
+  }
+
+  Future<void> _capturePhoto() async {
+    final bytes = await _capture(_photoController);
+    if (bytes != null && mounted) {
+      setState(() {
+        _photoBytes = bytes;
+      });
+    }
+  }
+
+  Future<void> _captureSelfie() async {
+    final bytes = await _capture(_selfieController);
+    if (bytes != null && mounted) {
+      setState(() {
+        _selfieBytes = bytes;
+      });
+    }
+  }
+
+  bool get _canSave {
+    if (_isSaving || _currentPosition == null) return false;
+    if (_needsPhoto && _photoBytes == null) return false;
+    if (_needsSelfie && _selfieBytes == null) return false;
+    return _photoBytes != null || _selfieBytes != null;
+  }
+
+  void _save() {
+    if (!_canSave) {
+      _showError('Foto, selfie, dan lokasi GPS diperlukan');
+      return;
+    }
+
+    setState(() {
+      _isSaving = true;
+    });
+
+    context.read<PatrolBloc>().add(CaptureCheckpointMediaRequested(
+          session: widget.session,
+          scan: widget.scan,
+          photoBytes: _needsPhoto ? _photoBytes : null,
+          selfieBytes: _needsSelfie ? _selfieBytes : null,
+          latitude: _currentPosition!.latitude,
+          longitude: _currentPosition!.longitude,
+          accuracy: _currentPosition!.accuracy,
+          qrSignature: widget.qrSignature,
+          qrPublicKeyUsed: widget.qrPublicKeyUsed,
+        ));
+  }
+
+  void _showError(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  @override
+  void dispose() {
+    _photoController?.dispose();
+    _selfieController?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocListener<PatrolBloc, PatrolState>(
+      listenWhen: (previous, current) =>
+          current is PatrolActive || current is PatrolError,
+      listener: (context, state) {
+        if (state is PatrolActive) {
+          if (mounted) Navigator.pop(context);
+        } else if (state is PatrolError) {
+          setState(() {
+            _isSaving = false;
+          });
+          _showError(state.message);
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(_needsSelfie ? 'Foto & Selfie Checkpoint' : 'Foto Checkpoint'),
+          leading: IconButton(
+            icon: const Icon(Icons.close),
+            onPressed: () => Navigator.pop(context),
+          ),
+        ),
+        body: !_photoReady || _photoController == null
+            ? const Center(child: CircularProgressIndicator())
+            : ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  _buildGpsCard(),
+                  const SizedBox(height: 16),
+                  if (_needsPhoto) _buildPhotoSection(),
+                  if (_needsSelfie) _buildSelfieSection(),
+                  const SizedBox(height: 24),
+                  FilledButton.icon(
+                    onPressed: _canSave ? _save : null,
+                    icon: _isSaving
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.save),
+                    label: const Text('Simpan & Lanjutkan'),
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
+
+  Widget _buildGpsCard() {
+    return Card(
+      child: ListTile(
+        leading: Icon(
+          _currentPosition != null ? Icons.gps_fixed : Icons.gps_off,
+          color: _currentPosition != null ? Colors.green : Colors.orange,
+        ),
+        title: Text(
+          _currentPosition != null
+              ? 'GPS: ${_currentPosition!.latitude.toStringAsFixed(6)}, '
+                  '${_currentPosition!.longitude.toStringAsFixed(6)}'
+              : 'Mencari lokasi GPS...',
+        ),
+        subtitle: _currentPosition != null
+            ? Text('Akurasi: ${_currentPosition!.accuracy.toStringAsFixed(1)}m')
+            : null,
+      ),
+    );
+  }
+
+  Widget _buildPhotoSection() {
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AspectRatio(
+            aspectRatio: 3 / 4,
+            child: _photoBytes == null
+                ? CameraPreview(_photoController!)
+                : Image.memory(_photoBytes!, fit: BoxFit.cover),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: FilledButton.tonalIcon(
+              onPressed: _isCapturing ? null : _capturePhoto,
+              icon: const Icon(Icons.camera_alt),
+              label: Text(
+                _photoBytes == null ? 'Ambil Foto Checkpoint' : 'Ulangi Foto',
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSelfieSection() {
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AspectRatio(
+            aspectRatio: 3 / 4,
+            child: _selfieBytes == null
+                ? (_selfieController != null
+                    ? CameraPreview(_selfieController!)
+                    : const Center(child: Text('Kamera depan tidak tersedia')))
+                : Image.memory(_selfieBytes!, fit: BoxFit.cover),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: FilledButton.tonalIcon(
+              onPressed:
+                  _isCapturing || _selfieController == null ? null : _captureSelfie,
+              icon: const Icon(Icons.person),
+              label: Text(
+                _selfieBytes == null ? 'Ambil Selfie' : 'Ulangi Selfie',
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
