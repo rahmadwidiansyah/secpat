@@ -3,17 +3,38 @@ import type { IncidentPriorityCode, IncidentStatus } from '../types/api';
 export type { IncidentPriorityCode, IncidentStatus };
 
 export interface IncidentPriority { id: string; code: IncidentPriorityCode; name: string; severity_order?: number }
+export interface IncidentMedia {
+  id: string;
+  mime_type: string;
+  sha256?: string | null;
+  captured_at_device?: string | null;
+  download_path?: string | null;
+}
+export interface IncidentRecipient {
+  id: string;
+  user_id: string;
+  user?: { id: string; name: string; username: string } | null;
+  notification_status: string;
+  queued_at?: string | null;
+  sent_at?: string | null;
+  acknowledged_at: string | null;
+  acknowledgement_note?: string | null;
+}
+export interface IncidentActionMedia { id: string; media_role: string; media?: IncidentMedia | null }
 export interface Incident {
   id: string; report_number: string|null; title: string; description: string; status: IncidentStatus;
   priority?: IncidentPriority|null; priority_id?: string|null; category?: {id:string;name:string}|null;
+  room?: { id:string; room_code:string; name:string; floor?: { name?:string }|null }|null;
   reporter?: { id: string; name: string }|null; received_at_server: string; occurred_at_device?: string|null;
   duty_session_id?: string|null; patrol_session_id?: string|null; checkpoint_id?: string|null;
-  recipients?: Array<{ user_id: string; acknowledged_at: string|null }>;
-  attachments?: Array<{ id:string; media_asset_id:string; attachment_type:string; caption?:string|null }>;
-  actions?: Array<{ id:string; action_type:string; note?:string|null; actor?:{name?:string}|null; created_at:string }>;
+  recipients?: IncidentRecipient[];
+  attachments?: Array<{ id:string; media_asset_id:string; attachment_type:string; caption?:string|null; media?: IncidentMedia|null }>;
+  actions?: Array<{ id:string; action_type:string; note?:string|null; actor?:{name?:string}|null; created_at:string; media?: IncidentActionMedia[] }>;
   assignments?: Array<{ id:string; assigned_to_user_id:string; status:string; assigned_at:string }>;
 }
 export interface IncidentDocument { id:string; version:number; document_number:string; status:string; generated_at?:string }
+
+export { apiUrl as evidenceUrl } from './client';
 
 export async function listIncidents(status?: string): Promise<Incident[]> {
   const { data } = await api.get('/incidents', { params: status ? { status } : undefined });
@@ -34,3 +55,25 @@ export async function listDocuments(id: string): Promise<IncidentDocument[]> { c
 export async function generatePdf(id: string): Promise<IncidentDocument> { const { data } = await api.post(`/admin/incidents/${id}/documents`); return data.data; }
 export function documentDownloadUrl(id: string): string { return `${api.defaults.baseURL}/admin/documents/${id}/download`; }
 export async function listAuditLogs(params?: Record<string,string>): Promise<unknown[]> { const { data } = await api.get('/admin/audit-logs', { params }); return data.data ?? data ?? []; }
+
+/** Ambil riwayat aksi satu insiden secara eksplisit (fallback kalau getIncident tidak include actions). */
+export async function listIncidentActions(id: string): Promise<Incident['actions']> {
+  const { data } = await api.get(`/admin/incidents/${id}/actions`);
+  return data.data ?? [];
+}
+
+/** Ambil daftar penugasan satu insiden secara eksplisit. */
+export async function listIncidentAssignments(id: string): Promise<Incident['assignments']> {
+  const { data } = await api.get(`/admin/incidents/${id}/assignments`);
+  return data.data ?? [];
+}
+
+/** Update status penugasan insiden (misalnya: completed, cancelled). */
+export async function updateIncidentAssignment(
+  incident_id: string,
+  assignment_id: string,
+  status: string,
+): Promise<unknown> {
+  const { data } = await api.patch(`/admin/incidents/${incident_id}/assignments/${assignment_id}`, { status });
+  return data;
+}

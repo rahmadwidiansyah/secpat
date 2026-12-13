@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref, watch, onMounted, onBeforeUnmount, nextTick } from 'vue';
-const props = defineProps<{ open: boolean; title: string; message: string; confirmLabel?: string; danger?: boolean }>();
+import { AlertTriangle, X } from '@lucide/vue';
+
+const props = defineProps<{ open: boolean; title: string; message: string; confirmLabel?: string; danger?: boolean; confirmDisabled?: boolean }>();
 const emit = defineEmits<{ 'update:open': [boolean]; confirm: [] }>();
 const dialogRef = ref<HTMLElement|null>(null);
 const confirmRef = ref<HTMLButtonElement|null>(null);
@@ -23,13 +25,28 @@ watch(()=>props.open, async (open)=>{
 onMounted(()=>{}); onBeforeUnmount(()=>{ previouslyFocused=null; });
 </script>
 <template>
-  <div v-if="open" class="dialog-backdrop" @click.self="cancel" @keydown="onKeydown">
-    <div ref="dialogRef" class="dialog" role="dialog" aria-modal="true" :aria-label="title">
-      <h2>{{ title }}</h2><p>{{ message }}</p>
-      <p class="notice"><strong>Tindakan ini tercatat di audit log.</strong><span>Konfirmasi eksplisit. Batalkan kalau ragu.</span></p>
+  <div v-if="open" class="dialog-backdrop modal-overlay open" @click.self="cancel" @keydown="onKeydown">
+    <div ref="dialogRef" class="dialog modal-box modal-box-sm" role="dialog" aria-modal="true" :aria-label="title">
+      <div class="modal-header">
+        <div class="dialog-title-row">
+          <span class="dialog-icon" :class="{ danger }" aria-hidden="true">
+            <AlertTriangle class="icon-sm" />
+          </span>
+          <h2>{{ title }}</h2>
+        </div>
+        <button type="button" class="secondary modal-close-btn" aria-label="Tutup dialog" @click="cancel">
+          <X class="icon-sm" aria-hidden="true" />
+        </button>
+      </div>
+      <p class="dialog-message">{{ message }}</p>
+      <div class="dialog-slot"><slot /></div>
+      <p class="notice" :class="{ error: danger }">
+        <strong>Tindakan ini tercatat di audit log.</strong>
+        <span>Konfirmasi eksplisit. Batalkan kalau ragu.</span>
+      </p>
       <div class="actions">
         <button type="button" class="secondary" @click="cancel">Batal</button>
-        <button ref="confirmRef" type="button" :class="danger ? 'danger' : 'primary'" @click="confirm">{{ confirmLabel || 'Konfirmasi' }}</button>
+        <button ref="confirmRef" type="button" :class="danger ? 'danger' : 'primary'" :disabled="confirmDisabled" @click="confirm">{{ confirmLabel || 'Konfirmasi' }}</button>
       </div>
     </div>
   </div>

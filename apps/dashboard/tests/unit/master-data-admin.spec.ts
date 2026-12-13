@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const read = (file: string) => readFileSync(resolve(process.cwd(), 'src/pages/admin', file), 'utf8');
+const building = read('BuildingAdmin.vue');
+const zone = read('ZoneAdmin.vue');
+const shift = read('ShiftAdmin.vue');
+
+describe('master data admin pages', () => {
+  it('buildings expose description and active state', () => {
+    for (const token of ["key: 'description'", "key: 'is_active'", "type: 'textarea'", "type: 'checkbox'"]) {
+      expect(building).toContain(token);
+    }
+  });
+
+  it('zones choose a building by dropdown and show its label', () => {
+    expect(zone).toContain("key: 'building_id'");
+    expect(zone).toContain("type: 'select'");
+    expect(zone).toContain("admin.list('/admin/buildings'");
+    expect(zone).toContain('floor_label');
+    expect(zone).toContain('building?.name');
+    expect(zone).not.toContain('Building ID');
+  });
+
+  it('shifts use time inputs and expose midnight crossing', () => {
+    expect(shift).toContain("type: 'time'");
+    expect(shift).toContain('crosses_midnight');
+    expect(shift).toContain('is_active');
+    expect(shift).not.toContain('Starts At');
+  });
+});

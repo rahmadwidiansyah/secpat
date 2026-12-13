@@ -24,4 +24,16 @@ describe('dashboard UI contracts', () => {
   it('does not keep a document navigation item mapped to incidents', () => {
     expect(shell).not.toContain('to="/admin/documents"');
   });
+
+  it('styles warning chips, evidence thumbnails and filter rows', () => {
+    expect(styles).toContain('.status-chip.warn');
+    expect(styles).toContain('.evidence-thumb');
+    expect(styles).toContain('.filters');
+  });
+
+  it('styles relational forms, row actions, and schedule status chips', () => {
+    for (const token of ['.row-actions', '.inline-form', '.field-help', '.st-published', '.st-cancelled']) {
+      expect(styles).toContain(token);
+    }
+  });
 });

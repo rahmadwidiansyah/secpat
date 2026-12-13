@@ -16,4 +16,10 @@ describe('ConfirmDialog accessibility contract', () => {
     expect(source).toContain('previouslyFocused?.focus?.()');
     expect(source).toContain('confirmRef.value?.focus()');
   });
+
+  it('supports custom dialog content and a disabled confirm action', () => {
+    expect(source).toContain('<slot />');
+    expect(source).toContain('confirmDisabled');
+    expect(source).toContain(':disabled="confirmDisabled"');
+  });
 });

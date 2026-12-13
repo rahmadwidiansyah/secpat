@@ -21,7 +21,7 @@ export async function setupSupervisor(input: {
 
 export async function sessionLogin(username: string, password: string): Promise<User> {
   await ensureCsrfCookie();
-  const { data } = await api.post('/auth/session-login', { username, password });
+  const { data } = await api.post('/auth/session-login', { login: username, password });
   // response shape: { data: { user } } or { user }
   return (data?.data?.user ?? data?.user ?? data) as User;
 }

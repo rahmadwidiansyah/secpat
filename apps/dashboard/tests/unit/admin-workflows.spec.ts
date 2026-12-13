@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { api } from '../../src/api/client';
-import { publishSchedule, resetGuardPassword } from '../../src/api/admin';
+import { publishSchedule, resetGuardPassword, createGuard, updateGuard, createSchedule, updateSchedule, cancelSchedule, createAssignment, updateAssignment, cancelAssignment, purgeAssignment, purgeSchedule } from '../../src/api/admin';
 import { changePriority } from '../../src/api/incidents';
 
 describe('admin workflow API contracts', () => {
@@ -37,5 +37,69 @@ describe('admin workflow API contracts', () => {
       reason: 'Escalation is confirmed.',
     });
     request.mockRestore();
+  });
+
+  it('creates a guard with the supplied fields', async () => {
+    const request = vi.spyOn(api, 'post').mockResolvedValue({ data: { data: { id: 'guard-1' } } } as never);
+    const payload = { name: 'Ayu', username: 'ayu', password: 'password1', password_confirmation: 'password1', employee_number: 'EMP-1' };
+
+    await createGuard(payload);
+
+    expect(request).toHaveBeenCalledWith('/admin/guards', payload);
+    request.mockRestore();
+  });
+
+  it('patches only the changed guard fields', async () => {
+    const request = vi.spyOn(api, 'patch').mockResolvedValue({ data: { data: { id: 'guard-1' } } } as never);
+
+    await updateGuard('guard-1', { status: 'inactive' });
+
+    expect(request).toHaveBeenCalledWith('/admin/guards/guard-1', { status: 'inactive' });
+    request.mockRestore();
+  });
+});
+
+describe('schedule and assignment API helpers', () => {
+  it('creates and patches a schedule', async () => {
+    const post = vi.spyOn(api, 'post').mockResolvedValue({ data: { data: { id: 's1' } } } as never);
+    const patch = vi.spyOn(api, 'patch').mockResolvedValue({ data: { data: { id: 's1' } } } as never);
+
+    await createSchedule({ shift_id: 'sh1', duty_date: '2030-01-01' });
+    await updateSchedule('s1', { notes: 'ubah' });
+    await cancelSchedule('s1');
+
+    expect(post).toHaveBeenCalledWith('/admin/schedules', { shift_id: 'sh1', duty_date: '2030-01-01' });
+    expect(patch).toHaveBeenCalledWith('/admin/schedules/s1', { notes: 'ubah' });
+    expect(patch).toHaveBeenCalledWith('/admin/schedules/s1', { status: 'cancelled' });
+    post.mockRestore();
+    patch.mockRestore();
+  });
+
+  it('creates, patches, and cancels an assignment', async () => {
+    const post = vi.spyOn(api, 'post').mockResolvedValue({ data: { data: { id: 'a1' } } } as never);
+    const patch = vi.spyOn(api, 'patch').mockResolvedValue({ data: { data: { id: 'a1' } } } as never);
+    const del = vi.spyOn(api, 'delete').mockResolvedValue({ data: {} } as never);
+
+    await createAssignment({ schedule_id: 's1', guard_user_id: 'g1', route_id: 'r1', expected_patrol_count: 1 });
+    await updateAssignment('a1', { route_id: 'r2' });
+    await cancelAssignment('a1');
+
+    expect(post).toHaveBeenCalledWith('/admin/assignments', { schedule_id: 's1', guard_user_id: 'g1', route_id: 'r1', expected_patrol_count: 1 });
+    expect(patch).toHaveBeenCalledWith('/admin/assignments/a1', { route_id: 'r2' });
+    expect(del).toHaveBeenCalledWith('/admin/assignments/a1');
+    post.mockRestore();
+    patch.mockRestore();
+    del.mockRestore();
+  });
+
+  it('purges cancelled records permanently', async () => {
+    const del = vi.spyOn(api, 'delete').mockResolvedValue({ data: {} } as never);
+
+    await purgeAssignment('a1');
+    await purgeSchedule('s1');
+
+    expect(del).toHaveBeenCalledWith('/admin/assignments/a1/purge');
+    expect(del).toHaveBeenCalledWith('/admin/schedules/s1/purge');
+    del.mockRestore();
   });
 });

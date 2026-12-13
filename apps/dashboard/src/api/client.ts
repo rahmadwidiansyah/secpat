@@ -44,6 +44,18 @@ export const api: AxiosInstance = axios.create({
   headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
 });
 
+export function apiUrl(path: string | null | undefined): string {
+  if (!path) return '';
+  const base = api.defaults.baseURL;
+  if (!base) return path;
+  try {
+    return new URL(path, new URL(base).origin).toString();
+  } catch {
+    // Relative API base (same-origin deployment): keep the API path as-is.
+    return path;
+  }
+}
+
 api.interceptors.request.use((config) => {
   const token = readXsrfToken(document.cookie);
   if (token) config.headers['X-XSRF-TOKEN'] = token;
