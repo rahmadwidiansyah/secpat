@@ -156,4 +156,21 @@ class AssignmentController extends Controller
 
         return response()->json(['message' => 'Assignment cancelled.']);
     }
+
+    public function purge(ScheduleAssignment $assignment): JsonResponse
+    {
+        if ($assignment->status !== AssignmentStatus::Cancelled) {
+            return response()->json([
+                'message' => 'Only a cancelled assignment can be deleted permanently.',
+                'code' => 'ASSIGNMENT_NOT_CANCELLED',
+            ], 422);
+        }
+
+        $before = $assignment->toArray();
+        $assignment->delete();
+
+        AuditLogger::log('assignment.purged', $assignment, $before, []);
+
+        return response()->json(['message' => 'Assignment deleted.']);
+    }
 }

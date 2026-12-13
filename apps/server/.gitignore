@@ -5,6 +5,7 @@
 /storage/*.key
 /bootstrap/cache/*.php
 .env
+!.env.production.example
 .env.backup
 .phpunit.result.cache
 /storage/app/qr/

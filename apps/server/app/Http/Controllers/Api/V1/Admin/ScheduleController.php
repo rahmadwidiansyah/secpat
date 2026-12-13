@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1\Admin;
 
+use App\Enums\AssignmentStatus;
 use App\Enums\ScheduleStatus;
 use App\Http\Controllers\Controller;
 use App\Models\PatrolSchedule;
@@ -11,6 +12,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class ScheduleController extends Controller
@@ -101,6 +103,17 @@ class ScheduleController extends Controller
 
         $before = $schedule->only(['starts_at', 'ends_at', 'status', 'notes']);
 
+        if (array_key_exists('starts_at', $data) || array_key_exists('ends_at', $data)) {
+            $startsAt = CarbonImmutable::parse($data['starts_at'] ?? $schedule->starts_at);
+            $endsAt = CarbonImmutable::parse($data['ends_at'] ?? $schedule->ends_at);
+
+            if ($endsAt->lessThanOrEqualTo($startsAt)) {
+                throw ValidationException::withMessages([
+                    'ends_at' => ['Jam selesai harus setelah jam mulai.'],
+                ]);
+            }
+        }
+
         $schedule->update($data);
 
         AuditLogger::log('schedule.updated', $schedule, $before, $schedule->only([
@@ -131,6 +144,33 @@ class ScheduleController extends Controller
         AuditLogger::log('schedule.published', $schedule, [], ['status' => 'published']);
 
         return response()->json(['data' => $schedule->fresh(['shift', 'assignments.guardUser'])]);
+    }
+
+    public function purge(PatrolSchedule $schedule): JsonResponse
+    {
+        if ($schedule->status !== ScheduleStatus::Cancelled) {
+            return response()->json([
+                'message' => 'Only a cancelled schedule can be deleted permanently.',
+                'code' => 'SCHEDULE_NOT_CANCELLED',
+            ], 422);
+        }
+
+        if ($schedule->assignments()->where('status', '!=', AssignmentStatus::Cancelled->value)->exists()) {
+            return response()->json([
+                'message' => 'Schedule still has active assignments. Cancel or delete them first.',
+                'code' => 'RESOURCE_IN_USE',
+            ], 422);
+        }
+
+        $before = $schedule->toArray();
+        DB::transaction(function () use ($schedule) {
+            $schedule->assignments()->delete();
+            $schedule->delete();
+        });
+
+        AuditLogger::log('schedule.purged', $schedule, $before, []);
+
+        return response()->json(['message' => 'Schedule deleted.']);
     }
 
     public function destroy(PatrolSchedule $schedule): JsonResponse

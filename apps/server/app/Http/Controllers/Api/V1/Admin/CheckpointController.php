@@ -41,7 +41,7 @@ class CheckpointController extends Controller
     public function show(Checkpoint $checkpoint): JsonResponse
     {
         return response()->json([
-            'data' => $checkpoint->load(['zone.building', 'checklistItems', 'activeQrCode']),
+            'data' => $checkpoint->load(['zone.building', 'room.floor', 'checklistItems', 'activeQrCode']),
         ]);
     }
 
@@ -80,7 +80,7 @@ class CheckpointController extends Controller
         AuditLogger::log('checkpoint.updated', $checkpoint, $before, $checkpoint->toArray());
 
         return response()->json([
-            'data' => $checkpoint->fresh(['zone.building', 'checklistItems', 'activeQrCode']),
+            'data' => $checkpoint->fresh(['zone.building', 'room.floor', 'checklistItems', 'activeQrCode']),
         ]);
     }
 
@@ -131,6 +131,7 @@ class CheckpointController extends Controller
     {
         return [
             'zone_id' => ['required', 'uuid', 'exists:zones,id'],
+            'room_id' => ['nullable', 'uuid', 'exists:building_rooms,id'],
             'code' => ['required', 'string', 'max:40', Rule::unique('checkpoints', 'code')->ignore($checkpoint?->id)],
             'name' => ['required', 'string', 'max:150'],
             'location_description' => ['nullable', 'string'],

@@ -132,8 +132,32 @@ class GuardManagementTest extends ApiTestCase
         ]);
     }
 
-    public function test_only_one_active_device_per_guard(): void
+    public function test_guard_deactivation_revokes_tokens_and_devices_without_deleting_history(): void
     {
+        [, $supervisorToken] = $this->supervisorWithToken();
+        $guard = $this->guardUser(['username' => 'inactive-guard']);
+        $device = Device::create([
+            'user_id' => $guard->id,
+            'device_uuid' => (string) \Illuminate\Support\Str::uuid(),
+            'device_name' => 'Inactive test device',
+            'status' => 'active',
+            'registered_at' => now(),
+        ]);
+        $guardToken = $this->tokenFor($guard, ['role:guard', 'device:'.$device->id]);
+
+        $this->withToken($supervisorToken)
+            ->patchJson("/api/v1/admin/guards/{$guard->id}", ['status' => 'inactive'])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'inactive');
+
+        $this->assertDatabaseHas('users', ['id' => $guard->id, 'status' => 'inactive']);
+        $this->assertDatabaseHas('devices', ['id' => $device->id, 'status' => 'revoked']);
+        $this->withToken($guardToken)->getJson('/api/v1/auth/me')->assertUnauthorized();
+    }
+
+    public function test_only_one_active_device_per_guard_in_strict_mode(): void
+    {
+        \App\Models\AppSetting::setDeviceBindingPolicy(\App\Enums\DeviceBindingPolicy::Strict);
         $guard = $this->guardUser();
 
         Device::create([

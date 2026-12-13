@@ -52,6 +52,7 @@ class IncidentService
                 'building_id' => $data['building_id'] ?? null,
                 'zone_id' => $data['zone_id'] ?? null,
                 'checkpoint_id' => $data['checkpoint_id'] ?? null,
+                'room_id' => $data['room_id'] ?? null,
                 'title' => $data['title'],
                 'description' => $data['description'],
                 'status' => 'submitted',
@@ -99,15 +100,33 @@ class IncidentService
     /**
      * @return Collection<int, Incident>
      */
-    public function list(User $user)
+    /**
+     * @param  array<string, mixed>  $filters
+     */
+    public function list(User $user, array $filters = [])
     {
-        $query = Incident::query()->with(['category', 'priority', 'reporter:id,name'])->orderByDesc('received_at_server');
+        $query = Incident::query()
+            ->with(['category', 'priority', 'reporter:id,name'])
+            ->orderByDesc('received_at_server');
 
         if ($user->isGuard()) {
-            $query->where('reporter_user_id', $user->id);
+            // A guard sees what they reported plus urgent broadcasts sent to
+            // them; supervisors see everything.
+            $query->where(function ($query) use ($user) {
+                $query->where('reporter_user_id', $user->id)
+                    ->orWhereHas('recipients', fn ($recipients) => $recipients
+                        ->where('user_id', $user->id));
+            });
         }
 
-        return $query->get();
+        $query
+            ->when($filters['from'] ?? null, fn ($query, $from) => $query->whereDate('received_at_server', '>=', $from))
+            ->when($filters['to'] ?? null, fn ($query, $to) => $query->whereDate('received_at_server', '<=', $to))
+            ->when($filters['status'] ?? null, fn ($query, $status) => $query->where('status', $status))
+            ->when($filters['priority_id'] ?? null, fn ($query, $id) => $query->where('priority_id', $id))
+            ->when($filters['q'] ?? null, fn ($query, $term) => $query->where('title', 'ilike', "%{$term}%"));
+
+        return $query->limit(min(200, (int) ($filters['per_page'] ?? 100)))->get();
     }
 
     public function urgent(User $user)
@@ -133,7 +152,30 @@ class IncidentService
     {
         $this->authorizeView($user, $incident);
 
-        return $incident->load(['category', 'priority', 'recipients', 'attachments', 'actions', 'assignments']);
+        $incident->load([
+            'category', 'priority',
+            'reporter:id,name,username',
+            'recipients.user:id,name,username',
+            'attachments.mediaAsset',
+            'actions.actor:id,name,username',
+            'actions.media.mediaAsset',
+            'assignments',
+            'room.floor.building',
+        ]);
+
+        // Serialize media under `media` with a computed download path, keeping
+        // storage keys and binary content out of the response.
+        $incident->attachments->each(function (IncidentAttachment $attachment): void {
+            $attachment->setRelation('media', $attachment->mediaAsset?->forApiPayload())->unsetRelation('mediaAsset');
+        });
+
+        $incident->actions->each(function (IncidentAction $action): void {
+            $action->media->each(function (IncidentActionMedia $media): void {
+                $media->setRelation('media', $media->mediaAsset?->forApiPayload())->unsetRelation('mediaAsset');
+            });
+        });
+
+        return $incident;
     }
 
     public function acknowledge(User $user, Incident $incident, ?string $note = null): IncidentRecipient

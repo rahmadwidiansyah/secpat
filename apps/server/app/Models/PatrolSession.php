@@ -59,4 +59,9 @@ class PatrolSession extends Model
     {
         return $this->hasMany(PatrolEvent::class);
     }
+
+    public function faceVerifications(): HasMany
+    {
+        return $this->hasMany(FaceVerification::class);
+    }
 }

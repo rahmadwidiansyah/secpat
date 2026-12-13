@@ -12,15 +12,22 @@ class ApiException extends RuntimeException
         public readonly string $errorCode,
         public readonly int $status = 422,
         ?string $message = null,
+        public readonly ?array $details = null,
     ) {
         parent::__construct($message ?? $errorCode);
     }
 
     public function render(Request $request): JsonResponse
     {
-        return response()->json([
+        $body = [
             'message' => $this->getMessage(),
             'code' => $this->errorCode,
-        ], $this->status);
+        ];
+
+        if ($this->details !== null) {
+            $body['data'] = $this->details;
+        }
+
+        return response()->json($body, $this->status);
     }
 }

@@ -2,11 +2,11 @@
 
 namespace App\Http\Controllers\Api\V1\Auth;
 
-use App\Enums\DeviceStatus;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\Device;
 use App\Models\User;
+use App\Services\DeviceBinder;
 use App\Support\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -14,10 +14,11 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules\Password;
+use Laravel\Sanctum\PersonalAccessToken;
 
 class AuthController extends Controller
 {
-    public function login(Request $request): JsonResponse
+    public function login(Request $request, DeviceBinder $binder): JsonResponse
     {
         $data = $request->validate([
             'login' => ['required', 'string', 'max:190'],
@@ -52,13 +53,12 @@ class AuthController extends Controller
         }
 
         $device = null;
+        $replacedDeviceIds = [];
 
         if ($user->role === UserRole::Guard && isset($data['device'])) {
-            $device = DB::transaction(fn () => $this->bindDevice($user, $data['device']));
-
-            if ($device instanceof JsonResponse) {
-                return $device;
-            }
+            $binding = DB::transaction(fn () => $binder->bind($user, $data['device']));
+            $device = $binding->device;
+            $replacedDeviceIds = $binding->replacedDeviceIds;
         }
 
         $abilities = ['role:'.$user->role->value];
@@ -83,6 +83,7 @@ class AuthController extends Controller
             'token' => $token->plainTextToken,
             'abilities' => $abilities,
             'device' => $device ? $this->devicePayload($device) : null,
+            'replaced_device_ids' => $replacedDeviceIds,
             'user' => $this->userPayload($user),
         ]);
     }
@@ -132,7 +133,7 @@ class AuthController extends Controller
     {
         $token = $request->user()?->currentAccessToken();
 
-        if ($token !== null) {
+        if ($token instanceof PersonalAccessToken) {
             $token->delete();
         }
 
@@ -179,57 +180,6 @@ class AuthController extends Controller
         AuditLogger::log('auth.password_changed', $user, [], [], $user);
 
         return response()->json(['message' => 'Password updated. Other sessions were revoked.']);
-    }
-
-    /**
-     * @param  array<string, mixed>  $data
-     */
-    private function bindDevice(User $user, array $data): Device|JsonResponse
-    {
-        $device = Device::firstOrNew([
-            'user_id' => $user->id,
-            'device_uuid' => $data['device_uuid'],
-        ]);
-
-        if ($device->exists && $device->status === DeviceStatus::Revoked) {
-            return response()->json([
-                'message' => 'This device has been revoked.',
-                'code' => 'DEVICE_REVOKED',
-            ], 403);
-        }
-
-        $anotherActive = Device::query()
-            ->where('user_id', $user->id)
-            ->where('status', DeviceStatus::Active)
-            ->when($device->exists, fn ($query) => $query->whereKeyNot($device->id))
-            ->exists();
-
-        if ($anotherActive) {
-            return response()->json([
-                'message' => 'Another device is already bound to this account.',
-                'code' => 'DEVICE_ALREADY_BOUND',
-            ], 409);
-        }
-
-        $device->fill([
-            'device_name' => $data['device_name'],
-            'platform' => $data['platform'] ?? 'android',
-            'manufacturer' => $data['manufacturer'] ?? null,
-            'model' => $data['model'] ?? null,
-            'app_version' => $data['app_version'] ?? null,
-            'status' => DeviceStatus::Active,
-            'registered_at' => $device->registered_at ?? now(),
-            'last_seen_at' => now(),
-        ]);
-
-        $device->save();
-
-        DB::table('device_sessions')
-            ->where('device_id', $device->id)
-            ->whereNull('revoked_at')
-            ->update(['revoked_at' => now()]);
-
-        return $device;
     }
 
     /**

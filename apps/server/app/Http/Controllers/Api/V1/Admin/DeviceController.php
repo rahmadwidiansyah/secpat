@@ -34,7 +34,7 @@ class DeviceController extends Controller
     public function revoke(Request $request, Device $device): JsonResponse
     {
         $data = $request->validate([
-            'reason' => ['nullable', 'string', 'max:500'],
+            'reason' => ['required', 'string', 'max:500'],
         ]);
 
         $before = [
@@ -46,7 +46,7 @@ class DeviceController extends Controller
             $device->forceFill([
                 'status' => DeviceStatus::Revoked,
                 'revoked_at' => now(),
-                'revocation_reason' => $data['reason'] ?? 'Revoked by supervisor',
+                'revocation_reason' => $data['reason'],
             ])->save();
 
             // Tokens are kept so the middleware can answer DEVICE_REVOKED

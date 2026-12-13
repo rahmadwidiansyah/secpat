@@ -26,6 +26,8 @@ class PatrolSessionController extends Controller
         $data = $request->validate([
             'duty_session_id' => ['required', 'uuid', 'exists:duty_sessions,id'],
             'route_id' => ['nullable', 'uuid', 'exists:patrol_routes,id'],
+            'selfie_challenges' => ['nullable', 'array', 'max:50'],
+            'selfie_challenges.*' => ['uuid'],
             'started_at_device' => ['nullable', 'date'],
         ]);
 
@@ -67,6 +69,14 @@ class PatrolSessionController extends Controller
             'data.results.*.item_key' => ['required_with:data.results', 'string', 'max:60'],
             'data.results.*.result' => ['required_with:data.results', 'in:pass,fail,not_applicable'],
             'data.results.*.note' => ['nullable', 'string', 'max:1000'],
+            'data.photo_status' => ['nullable', 'string', 'in:captured,unavailable'],
+            'data.photo_unavailable_reason' => ['nullable', 'string', 'max:500'],
+            'data.photo_media_asset_id' => ['nullable', 'uuid'],
+            'data.photo_media_asset_ids' => ['nullable', 'array'],
+            'data.photo_media_asset_ids.*' => ['uuid'],
+            'data.selfie_status' => ['nullable', 'string', 'in:captured,unavailable'],
+            'data.selfie_unavailable_reason' => ['nullable', 'string', 'max:500'],
+            'data.selfie_media_asset_id' => ['nullable', 'uuid'],
             'data.purpose' => ['nullable', 'string', 'in:enrollment,random_selfie,manual_check'],
             'data.result' => ['nullable', 'string', 'in:passed,failed,manual_review,unavailable'],
             'data.liveness_result' => ['nullable', 'string', 'in:passed,failed,inconclusive,not_checked'],

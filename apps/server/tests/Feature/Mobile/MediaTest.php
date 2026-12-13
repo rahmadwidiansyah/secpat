@@ -3,11 +3,118 @@
 namespace Tests\Feature\Mobile;
 
 use App\Models\MediaAsset;
+use App\Models\PatrolEvent;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 
 class MediaTest extends MobileTestCase
 {
+    public function test_upload_session_links_media_to_the_owning_patrol_event(): void
+    {
+        [$guard, $device, $token] = $this->guardWithDevice();
+        $event = $this->patrolEventFor($guard->id, $device->id);
+
+        $bytes = $this->jpegBytes();
+        $sha = hash('sha256', $bytes);
+
+        $response = $this->withToken($token)
+            ->postJson('/api/v1/media/upload-sessions', [
+                'owner_event_id' => $event->id,
+                'media_role' => 'checkpoint_photo',
+                'mime_type' => 'image/jpeg',
+                'size_bytes' => strlen($bytes),
+                'sha256' => $sha,
+                'original_filename' => 'titik1.jpg',
+            ])
+            ->assertCreated();
+
+        $this->assertDatabaseHas('patrol_event_media', [
+            'patrol_event_id' => $event->id,
+            'media_asset_id' => $response->json('data.media_id'),
+            'media_role' => 'checkpoint_photo',
+        ]);
+    }
+
+    public function test_upload_session_rejects_an_event_owned_by_another_guard(): void
+    {
+        [, , $token] = $this->guardWithDevice();
+        [$other, $otherDevice] = $this->guardWithDevice();
+        $event = $this->patrolEventFor($other->id, $otherDevice->id);
+
+        $bytes = $this->jpegBytes();
+
+        $this->withToken($token)
+            ->postJson('/api/v1/media/upload-sessions', [
+                'owner_event_id' => $event->id,
+                'media_role' => 'checkpoint_photo',
+                'mime_type' => 'image/jpeg',
+                'size_bytes' => strlen($bytes),
+                'sha256' => hash('sha256', $bytes),
+            ])
+            ->assertStatus(403)
+            ->assertJsonPath('code', 'OWNER_EVENT_FORBIDDEN');
+
+        $this->assertDatabaseCount('patrol_event_media', 0);
+    }
+
+    public function test_admin_patrol_detail_lists_unlinked_guard_media(): void
+    {
+        [$guard, , $token] = $this->guardWithDevice();
+        ['assignment' => $assignment] = $this->publishedAssignment($guard);
+        $patrolId = $this->startPatrol($token, $assignment->id);
+
+        $bytes = $this->jpegBytes();
+        $sha = hash('sha256', $bytes);
+
+        $mediaId = $this->withToken($token)
+            ->postJson('/api/v1/media/upload-sessions', [
+                'media_role' => 'checkpoint_photo',
+                'mime_type' => 'image/jpeg',
+                'size_bytes' => strlen($bytes),
+                'sha256' => $sha,
+            ])
+            ->assertCreated()
+            ->json('data.media_id');
+
+        $this->putRaw($token, "/api/v1/media/{$mediaId}/content", $bytes)->assertOk();
+        $this->withToken($token)
+            ->postJson("/api/v1/media/{$mediaId}/complete", ['sha256' => $sha, 'size_bytes' => strlen($bytes)])
+            ->assertOk();
+
+        [, $supervisorToken] = $this->supervisorWithToken();
+
+        $this->withToken($supervisorToken)
+            ->getJson("/api/v1/admin/patrol-sessions/{$patrolId}")
+            ->assertOk()
+            ->assertJsonPath('data.unlinked_media.0.media_id', $mediaId)
+            ->assertJsonPath('data.unlinked_media.0.media_role', null);
+    }
+
+    private function patrolEventFor(string $userId, string $deviceId): PatrolEvent
+    {
+        return PatrolEvent::create([
+            'actor_user_id' => $userId,
+            'device_id' => $deviceId,
+            'event_type' => 'patrol.checkpoint_scanned',
+            'validation_status' => 'valid',
+            'received_at_server' => now(),
+            'occurred_at_device' => now(),
+        ]);
+    }
+
+    private function startPatrol(string $token, string $assignmentId): string
+    {
+        $dutyId = $this->withToken($token)
+            ->postJson('/api/v1/duty-sessions/start', ['assignment_id' => $assignmentId])
+            ->assertCreated()
+            ->json('data.id');
+
+        return $this->withToken($token)
+            ->postJson('/api/v1/patrol-sessions', ['duty_session_id' => $dutyId])
+            ->assertCreated()
+            ->json('data.id');
+    }
+
     public function test_guard_can_create_an_upload_session_and_upload_content_then_complete(): void
     {
         [, , $token] = $this->guardWithDevice();

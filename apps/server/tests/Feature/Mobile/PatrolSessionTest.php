@@ -6,7 +6,9 @@ use App\Models\Checkpoint;
 use App\Models\CheckpointChecklistItem;
 use App\Models\Device;
 use App\Models\FaceVerification;
+use App\Models\MediaAsset;
 use App\Models\PatrolEvent;
+use App\Models\PatrolEventMedia;
 use App\Models\PatrolSession;
 use App\Models\User;
 use App\Models\Zone;
@@ -44,20 +46,122 @@ class PatrolSessionTest extends MobileTestCase
             ->assertJsonPath('data.session_checkpoints.0.checkpoint_name_snapshot', 'Titik 1');
     }
 
-    public function test_patrol_start_rejects_a_second_in_progress_session_for_the_same_duty(): void
+    public function test_patrol_session_sync_payload_carries_the_server_selfie_challenge_plan(): void
     {
         [$guard, , $token] = $this->guardWithDevice();
-        ['assignment' => $assignment] = $this->publishedAssignment($guard);
+        ['assignment' => $assignment, 'route' => $route, 'checkpoints' => $checkpoints] = $this->publishedAssignment($guard, ['checkpoint_count' => 1]);
+        $checkpoints[0]->forceFill(['selfie_eligible' => true])->save();
+        $route->forceFill(['selfie_min' => 1, 'selfie_max' => 1])->save();
         $dutyId = $this->startDuty($token, $assignment->id);
 
         $this->withToken($token)
             ->postJson('/api/v1/patrol-sessions', ['duty_session_id' => $dutyId])
             ->assertCreated();
 
-        $this->withToken($token)
+        $change = \App\Models\SyncChange::where('entity_type', 'patrol_session')->latest('cursor')->firstOrFail();
+
+        $this->assertSame([$checkpoints[0]->id], $change->payload['selfie_challenges']);
+    }
+
+    public function test_client_selfie_plan_is_stored_verbatim_when_within_bounds(): void
+    {
+        [$guard, , $token] = $this->guardWithDevice();
+        ['assignment' => $assignment, 'route' => $route, 'checkpoints' => $checkpoints] = $this->publishedAssignment($guard);
+        $checkpoints[0]->forceFill(['selfie_eligible' => true])->save();
+        $checkpoints[1]->forceFill(['selfie_eligible' => true])->save();
+        $route->forceFill(['selfie_min' => 0, 'selfie_max' => 2])->save();
+        $dutyId = $this->startDuty($token, $assignment->id);
+
+        $response = $this->withToken($token)
+            ->postJson('/api/v1/patrol-sessions', [
+                'duty_session_id' => $dutyId,
+                'selfie_challenges' => [$checkpoints[1]->id],
+            ])
+            ->assertCreated();
+
+        $session = PatrolSession::findOrFail($response->json('data.id'));
+        $this->assertSame([$checkpoints[1]->id], $session->route_snapshot['selfie_challenges']);
+    }
+
+    public function test_client_selfie_plan_is_truncated_above_the_maximum(): void
+    {
+        [$guard, , $token] = $this->guardWithDevice();
+        ['assignment' => $assignment, 'route' => $route, 'checkpoints' => $checkpoints] = $this->publishedAssignment($guard);
+        $checkpoints[0]->forceFill(['selfie_eligible' => true])->save();
+        $checkpoints[1]->forceFill(['selfie_eligible' => true])->save();
+        $route->forceFill(['selfie_min' => 0, 'selfie_max' => 1])->save();
+        $dutyId = $this->startDuty($token, $assignment->id);
+
+        $response = $this->withToken($token)
+            ->postJson('/api/v1/patrol-sessions', [
+                'duty_session_id' => $dutyId,
+                'selfie_challenges' => [$checkpoints[0]->id, $checkpoints[1]->id],
+            ])
+            ->assertCreated();
+
+        $session = PatrolSession::findOrFail($response->json('data.id'));
+        $this->assertSame([$checkpoints[0]->id], $session->route_snapshot['selfie_challenges']);
+    }
+
+    public function test_client_selfie_plan_is_not_filled_up_by_the_server(): void
+    {
+        [$guard, , $token] = $this->guardWithDevice();
+        ['assignment' => $assignment, 'route' => $route, 'checkpoints' => $checkpoints] = $this->publishedAssignment($guard);
+        $checkpoints[0]->forceFill(['selfie_eligible' => true])->save();
+        $checkpoints[1]->forceFill(['selfie_eligible' => true])->save();
+        $route->forceFill(['selfie_min' => 2, 'selfie_max' => 2])->save();
+        $dutyId = $this->startDuty($token, $assignment->id);
+
+        $response = $this->withToken($token)
+            ->postJson('/api/v1/patrol-sessions', [
+                'duty_session_id' => $dutyId,
+                'selfie_challenges' => [$checkpoints[0]->id],
+            ])
+            ->assertCreated();
+
+        $session = PatrolSession::findOrFail($response->json('data.id'));
+        $this->assertSame([$checkpoints[0]->id], $session->route_snapshot['selfie_challenges']);
+    }
+
+    public function test_client_selfie_plan_drops_ineligible_checkpoints_without_replacing_them(): void
+    {
+        [$guard, , $token] = $this->guardWithDevice();
+        ['assignment' => $assignment, 'route' => $route, 'checkpoints' => $checkpoints] = $this->publishedAssignment($guard);
+        $checkpoints[0]->forceFill(['selfie_eligible' => true])->save();
+        $checkpoints[1]->forceFill(['selfie_eligible' => false])->save();
+        $route->forceFill(['selfie_min' => 1, 'selfie_max' => 1])->save();
+        $dutyId = $this->startDuty($token, $assignment->id);
+
+        $response = $this->withToken($token)
+            ->postJson('/api/v1/patrol-sessions', [
+                'duty_session_id' => $dutyId,
+                'selfie_challenges' => [$checkpoints[1]->id],
+            ])
+            ->assertCreated();
+
+        $session = PatrolSession::findOrFail($response->json('data.id'));
+        $this->assertSame([], $session->route_snapshot['selfie_challenges']);
+    }
+
+    public function test_patrol_start_is_idempotent_for_an_in_progress_session_on_the_same_duty(): void
+    {
+        [$guard, , $token] = $this->guardWithDevice();
+        ['assignment' => $assignment] = $this->publishedAssignment($guard);
+        $dutyId = $this->startDuty($token, $assignment->id);
+
+        $first = $this->withToken($token)
             ->postJson('/api/v1/patrol-sessions', ['duty_session_id' => $dutyId])
-            ->assertStatus(409)
-            ->assertJsonPath('code', 'PATROL_SESSION_ALREADY_IN_PROGRESS');
+            ->assertCreated();
+
+        // A retried start (lost response, app restart) must return the same
+        // session instead of a 409 that the client retries forever.
+        $second = $this->withToken($token)
+            ->postJson('/api/v1/patrol-sessions', ['duty_session_id' => $dutyId])
+            ->assertCreated()
+            ->assertJsonPath('data.id', $first->json('data.id'));
+
+        $this->assertDatabaseCount('patrol_sessions', 1);
+        $this->assertSame($first->json('data.id'), $second->json('data.id'));
     }
 
     public function test_patrol_start_requires_an_active_duty_session(): void
@@ -226,7 +330,7 @@ class PatrolSessionTest extends MobileTestCase
                 ->assertCreated();
         }
 
-        $this->withToken($token)
+        $first = $this->withToken($token)
             ->postJson("/api/v1/patrol-sessions/{$patrolId}/complete", [
                 'completed_at_device' => now()->toIso8601String(),
             ])
@@ -234,6 +338,14 @@ class PatrolSessionTest extends MobileTestCase
             ->assertJsonPath('data.status', 'completed')
             ->assertJsonPath('data.completion_summary.visited', 2)
             ->assertJsonPath('data.completion_summary.pending', 0);
+
+        // A lost response makes the client retry; completion must be idempotent
+        // instead of returning a 422 that is retried forever.
+        $this->withToken($token)
+            ->postJson("/api/v1/patrol-sessions/{$patrolId}/complete")
+            ->assertOk()
+            ->assertJsonPath('data.id', $first->json('data.id'))
+            ->assertJsonPath('data.status', 'completed');
     }
 
     public function test_completion_is_rejected_when_required_checkpoints_are_missing(): void
@@ -247,6 +359,145 @@ class PatrolSessionTest extends MobileTestCase
             ->assertStatus(422)
             ->assertJsonPath('code', 'PATROL_INCOMPLETE')
             ->assertJsonPath('missing_checkpoint_ids', [$checkpoints[0]->id, $checkpoints[1]->id]);
+    }
+
+    public function test_completion_rejects_a_visited_photo_required_checkpoint_without_evidence(): void
+    {
+        [$guard, , $token] = $this->guardWithDevice();
+        ['assignment' => $assignment, 'route' => $route, 'checkpoints' => $checkpoints] = $this->publishedAssignment($guard, ['checkpoint_count' => 1]);
+        $route->checkpoints()->update(['photo_required' => true]);
+        $patrolId = $this->startPatrol($token, $assignment->id);
+
+        $this->withToken($token)
+            ->postJson("/api/v1/patrol-sessions/{$patrolId}/events", $this->scanPayload($patrolId, $checkpoints[0]->id, 1))
+            ->assertCreated();
+
+        $this->withToken($token)
+            ->postJson("/api/v1/patrol-sessions/{$patrolId}/complete")
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'EVIDENCE_MISSING')
+            ->assertJsonPath('data.checkpoints.0.checkpoint_id', $checkpoints[0]->id)
+            ->assertJsonPath('data.checkpoints.0.missing', ['photo']);
+    }
+
+    public function test_completion_rejects_a_selfie_challenge_checkpoint_without_selfie(): void
+    {
+        [$guard, , $token] = $this->guardWithDevice();
+        ['assignment' => $assignment, 'route' => $route, 'checkpoints' => $checkpoints] = $this->publishedAssignment($guard, ['checkpoint_count' => 1]);
+        $checkpoints[0]->forceFill(['selfie_eligible' => true])->save();
+        $route->forceFill(['selfie_min' => 1, 'selfie_max' => 1])->save();
+        $patrolId = $this->startPatrol($token, $assignment->id);
+
+        $this->withToken($token)
+            ->postJson("/api/v1/patrol-sessions/{$patrolId}/events", $this->scanPayload($patrolId, $checkpoints[0]->id, 1))
+            ->assertCreated();
+
+        $this->withToken($token)
+            ->postJson("/api/v1/patrol-sessions/{$patrolId}/complete")
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'EVIDENCE_MISSING')
+            ->assertJsonPath('data.checkpoints.0.missing', ['selfie']);
+    }
+
+    public function test_completion_accepts_a_photo_exception_with_a_reason(): void
+    {
+        [$guard, , $token] = $this->guardWithDevice();
+        ['assignment' => $assignment, 'route' => $route, 'checkpoints' => $checkpoints] = $this->publishedAssignment($guard, ['checkpoint_count' => 1]);
+        $route->checkpoints()->update(['photo_required' => true]);
+        $patrolId = $this->startPatrol($token, $assignment->id);
+
+        $payload = $this->scanPayload($patrolId, $checkpoints[0]->id, 1);
+        $payload['data']['photo_status'] = 'unavailable';
+        $payload['data']['photo_unavailable_reason'] = 'Kamera perangkat rusak';
+
+        $this->withToken($token)
+            ->postJson("/api/v1/patrol-sessions/{$patrolId}/events", $payload)
+            ->assertCreated();
+
+        $this->withToken($token)
+            ->postJson("/api/v1/patrol-sessions/{$patrolId}/complete")
+            ->assertOk()
+            ->assertJsonPath('data.status', 'completed')
+            ->assertJsonPath('data.completion_summary.photo_exceptions', 1);
+    }
+
+    public function test_completion_accepts_linked_photo_and_selfie_media(): void
+    {
+        [$guard, $device, $token] = $this->guardWithDevice();
+        ['assignment' => $assignment, 'route' => $route, 'checkpoints' => $checkpoints] = $this->publishedAssignment($guard, ['checkpoint_count' => 1]);
+        $route->checkpoints()->update(['photo_required' => true]);
+        $checkpoints[0]->forceFill(['selfie_eligible' => true])->save();
+        $route->forceFill(['selfie_min' => 1, 'selfie_max' => 1])->save();
+        $patrolId = $this->startPatrol($token, $assignment->id);
+
+        $this->withToken($token)
+            ->postJson("/api/v1/patrol-sessions/{$patrolId}/events", $this->scanPayload($patrolId, $checkpoints[0]->id, 1))
+            ->assertCreated();
+
+        $event = PatrolEvent::query()->where('patrol_session_id', $patrolId)->firstOrFail();
+        $this->linkMedia($guard->id, $device->id, $event->id, 'checkpoint_photo');
+        $this->linkMedia($guard->id, $device->id, $event->id, 'random_selfie');
+
+        $this->withToken($token)
+            ->postJson("/api/v1/patrol-sessions/{$patrolId}/complete")
+            ->assertOk()
+            ->assertJsonPath('data.status', 'completed');
+    }
+
+    public function test_completion_does_not_require_a_selfie_for_a_skipped_challenge_checkpoint(): void
+    {
+        [$guard, , $token] = $this->guardWithDevice();
+        ['assignment' => $assignment, 'route' => $route, 'checkpoints' => $checkpoints] = $this->publishedAssignment($guard);
+        $checkpoints[0]->forceFill(['selfie_eligible' => false])->save();
+        $checkpoints[1]->forceFill(['selfie_eligible' => true])->save();
+        $route->forceFill(['selfie_min' => 1, 'selfie_max' => 1])->save();
+        $patrolId = $this->startPatrol($token, $assignment->id);
+
+        $this->withToken($token)
+            ->postJson("/api/v1/patrol-sessions/{$patrolId}/events", $this->scanPayload($patrolId, $checkpoints[0]->id, 1))
+            ->assertCreated();
+
+        $this->withToken($token)
+            ->postJson("/api/v1/patrol-sessions/{$patrolId}/events", [
+                'event_id' => (string) Str::uuid(),
+                'event_type' => 'patrol.checkpoint_skipped',
+                'schema_version' => 1,
+                'local_sequence' => 2,
+                'occurred_at' => now()->toIso8601String(),
+                'context' => [
+                    'patrol_session_id' => $patrolId,
+                    'checkpoint_id' => $checkpoints[1]->id,
+                ],
+                'data' => ['checkpoint_id' => $checkpoints[1]->id, 'reason' => 'Area terkunci'],
+            ])
+            ->assertCreated();
+
+        $this->withToken($token)
+            ->postJson("/api/v1/patrol-sessions/{$patrolId}/complete")
+            ->assertOk()
+            ->assertJsonPath('data.status', 'completed');
+    }
+
+    private function linkMedia(string $userId, string $deviceId, string $eventId, string $role): void
+    {
+        $asset = MediaAsset::create([
+            'uploaded_by_user_id' => $userId,
+            'device_id' => $deviceId,
+            'storage_disk' => 'local',
+            'storage_key' => 'media/'.Str::uuid().'/evidence.jpg',
+            'original_filename' => 'evidence.jpg',
+            'mime_type' => 'image/jpeg',
+            'size_bytes' => 16,
+            'sha256' => str_repeat('a', 64),
+            'storage_status' => 'stored',
+            'received_at_server' => now(),
+        ]);
+
+        PatrolEventMedia::create([
+            'patrol_event_id' => $eventId,
+            'media_asset_id' => $asset->id,
+            'media_role' => $role,
+        ]);
     }
 
     public function test_run_number_increments_for_successive_patrols_in_one_duty(): void

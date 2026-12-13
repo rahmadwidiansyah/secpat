@@ -65,6 +65,25 @@ class QrCodeTest extends ApiTestCase
         $this->assertNotNull($old->grace_until);
         $this->assertTrue($old->grace_until->isFuture());
 
+        $history = $this->withToken($token)
+            ->getJson("/api/v1/admin/checkpoints/{$checkpoint->id}/qr-codes")
+            ->assertOk()
+            ->assertJsonPath('data.0.print.checkpoint_code', 'CP-001')
+            ->assertJsonPath('data.0.print.checkpoint_name', 'Lobby')
+            ->assertJsonPath('data.0.print.version', 2);
+
+        $rows = collect($history->json('data'))->keyBy('version');
+        $key = QrSigningKey::where('key_id', 'test-key')->firstOrFail();
+        // jsonb does not preserve key order, so compare the decoded payload and
+        // prove the re-printed string still verifies against the signing key.
+        $this->assertEquals(json_decode($second->json('qr'), true), $rows[2]['payload']);
+        $this->assertTrue(app(QrSigningService::class)->verify($rows[2]['payload'], $key));
+        $this->assertSame(
+            app(QrSigningService::class)->payloadString($rows[2]['payload']),
+            $rows[2]['qr'],
+        );
+        $this->assertStringNotContainsString('PRIVATE KEY', $history->getContent());
+
         $this->withToken($token)
             ->postJson("/api/v1/admin/qr-codes/{$second->json('data.id')}/revoke")
             ->assertOk();

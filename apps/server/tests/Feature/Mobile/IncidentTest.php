@@ -2,6 +2,9 @@
 
 namespace Tests\Feature\Mobile;
 
+use App\Models\Building;
+use App\Models\BuildingFloor;
+use App\Models\BuildingRoom;
 use App\Models\Device;
 use App\Models\Incident;
 use App\Models\IncidentPriority;
@@ -40,6 +43,40 @@ class IncidentTest extends MobileTestCase
             'report_number' => $number,
             'reporter_user_id' => $guard->id,
         ]);
+    }
+
+    public function test_guard_can_reference_a_room_on_an_incident(): void
+    {
+        [, , $token] = $this->guardWithDevice();
+        $building = Building::create(['code' => 'GPO', 'name' => 'Gedung GPO']);
+        $floor = BuildingFloor::create([
+            'building_id' => $building->id,
+            'floor_code' => 'L1',
+            'floor_number' => 1,
+            'name' => 'Lantai 1',
+        ]);
+        $room = BuildingRoom::create([
+            'floor_id' => $floor->id,
+            'room_code' => 'TU',
+            'name' => 'Tata Usaha',
+        ]);
+
+        $response = $this->withToken($token)
+            ->postJson('/api/v1/incidents', [
+                ...$this->incidentPayload(),
+                'room_id' => $room->id,
+            ])
+            ->assertCreated();
+
+        $this->assertDatabaseHas('incidents', [
+            'id' => $response->json('data.id'),
+            'room_id' => $room->id,
+        ]);
+
+        $this->withToken($token)
+            ->getJson('/api/v1/incidents/'.$response->json('data.id'))
+            ->assertOk()
+            ->assertJsonPath('data.room.id', $room->id);
     }
 
     public function test_report_numbers_increment_transactionally(): void

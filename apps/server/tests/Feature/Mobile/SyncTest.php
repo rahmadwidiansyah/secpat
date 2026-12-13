@@ -23,6 +23,10 @@ class SyncTest extends MobileTestCase
         $this->assertIsInt($response->json('results.0.server_change_id'));
         $this->assertIsInt($response->json('next_pull_cursor'));
         $this->assertSame($event['event_id'], $response->json('results.0.event_id'));
+        $this->assertIsString($response->json('results.0.server_event_id'));
+        $this->assertDatabaseHas('patrol_events', [
+            'id' => $response->json('results.0.server_event_id'),
+        ]);
     }
 
     public function test_push_is_idempotent_for_identical_events(): void
@@ -32,12 +36,15 @@ class SyncTest extends MobileTestCase
         $patrolId = $this->startPatrol($token, $assignment->id);
         $event = $this->scanPayload($patrolId, $checkpoints[0]->id, 1);
 
-        $this->withToken($token)->postJson('/api/v1/sync/push', $this->pushBody($device->id, [$event]))->assertOk();
+        $accepted = $this->withToken($token)
+            ->postJson('/api/v1/sync/push', $this->pushBody($device->id, [$event]))
+            ->assertOk();
 
         $this->withToken($token)
             ->postJson('/api/v1/sync/push', $this->pushBody($device->id, [$event]))
             ->assertOk()
-            ->assertJsonPath('results.0.status', 'duplicate');
+            ->assertJsonPath('results.0.status', 'duplicate')
+            ->assertJsonPath('results.0.server_event_id', $accepted->json('results.0.server_event_id'));
 
         $this->assertDatabaseCount('patrol_events', 1);
     }

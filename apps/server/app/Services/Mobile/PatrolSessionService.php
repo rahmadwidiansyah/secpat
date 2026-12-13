@@ -63,18 +63,23 @@ class PatrolSessionService
             throw new ApiException('ROUTE_EMPTY', 422);
         }
 
-        if (PatrolSession::query()
+        $existing = PatrolSession::query()
             ->where('duty_session_id', $duty->id)
             ->where('status', 'in_progress')
-            ->exists()) {
-            throw new ApiException('PATROL_SESSION_ALREADY_IN_PROGRESS', 409);
+            ->latest('started_at_server')
+            ->first();
+
+        if ($existing !== null) {
+            // Idempotent retry: the client lost the response or restarted, and
+            // retrying must resume the same run instead of failing forever.
+            return $existing->load('sessionCheckpoints');
         }
 
         $runNumber = (int) PatrolSession::query()
             ->where('duty_session_id', $duty->id)
             ->max('run_number') + 1;
 
-        $snapshot = $this->buildSnapshot($route);
+        $snapshot = $this->buildSnapshot($route, $data['selfie_challenges'] ?? null);
 
         try {
             $session = DB::transaction(function () use ($guard, $duty, $assignment, $route, $runNumber, $snapshot, $data) {
@@ -101,6 +106,8 @@ class PatrolSessionService
                         'checkpoint_name_snapshot' => $checkpoint['name'],
                         'zone_name_snapshot' => $checkpoint['zone_name'],
                         'building_name_snapshot' => $checkpoint['building_name'],
+                        'floor_name_snapshot' => $checkpoint['floor_name'],
+                        'room_name_snapshot' => $checkpoint['room_name'],
                         'planned_order' => $checkpoint['planned_order'],
                         'is_required' => $checkpoint['is_required'],
                         'photo_required' => $checkpoint['photo_required'],
@@ -116,6 +123,15 @@ class PatrolSessionService
             });
         } catch (QueryException $e) {
             if ($e->getCode() === '23505') {
+                $existing = PatrolSession::query()
+                    ->where('duty_session_id', $duty->id)
+                    ->where('status', 'in_progress')
+                    ->latest('started_at_server')
+                    ->first();
+                if ($existing !== null) {
+                    return $existing->load('sessionCheckpoints');
+                }
+
                 throw new ApiException('PATROL_SESSION_ALREADY_IN_PROGRESS', 409);
             }
 
@@ -149,23 +165,46 @@ class PatrolSessionService
             throw new ApiException('PATROL_SESSION_NOT_OWNED', 403);
         }
 
-        if ($session->status !== 'in_progress') {
-            throw new ApiException('PATROL_SESSION_NOT_IN_PROGRESS', 422);
-        }
+        [$result, $summary] = DB::transaction(function () use ($session, $guard, $data) {
+            // Serialize concurrent completions for the same session.
+            $locked = PatrolSession::query()
+                ->whereKey($session->id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        $session->load('sessionCheckpoints');
-        $missing = $this->missingRequired($session);
+            if ($locked->status === 'completed') {
+                // Idempotent retry: the client may not have received the first
+                // completion response.
+                return [$locked->fresh(['sessionCheckpoints', 'events']), null];
+            }
 
-        if ($missing->isNotEmpty()) {
-            throw new PatrolIncompleteException(
-                $missing->sortBy('planned_order')->pluck('checkpoint_id')->values()->all(),
-            );
-        }
+            if ($locked->status !== 'in_progress') {
+                throw new ApiException('PATROL_SESSION_NOT_IN_PROGRESS', 422);
+            }
 
-        $summary = $this->summary($session);
+            $locked->load('sessionCheckpoints');
+            $missing = $this->missingRequired($locked);
 
-        DB::transaction(function () use ($session, $summary, $data, $guard) {
-            $session->forceFill([
+            if ($missing->isNotEmpty()) {
+                throw new PatrolIncompleteException(
+                    $missing->sortBy('planned_order')->pluck('checkpoint_id')->values()->all(),
+                );
+            }
+
+            $evidenceMissing = $this->missingEvidence($locked);
+
+            if ($evidenceMissing !== []) {
+                throw new ApiException(
+                    'EVIDENCE_MISSING',
+                    422,
+                    'Bukti foto/selfie belum lengkap.',
+                    ['checkpoints' => $evidenceMissing],
+                );
+            }
+
+            $summary = $this->summary($locked);
+
+            $locked->forceFill([
                 'status' => 'completed',
                 'completed_at_device' => $data['completed_at_device'] ?? now(),
                 'completed_at_server' => now(),
@@ -174,8 +213,8 @@ class PatrolSessionService
 
             PatrolEvent::create([
                 'id' => (string) Str::uuid(),
-                'patrol_session_id' => $session->id,
-                'duty_session_id' => $session->duty_session_id,
+                'patrol_session_id' => $locked->id,
+                'duty_session_id' => $locked->duty_session_id,
                 'actor_user_id' => $guard->id,
                 'event_type' => 'patrol.completed',
                 'validation_status' => 'valid',
@@ -185,15 +224,19 @@ class PatrolSessionService
                 'payload' => ['completion_summary' => $summary],
             ]);
 
-            $this->changes->record('patrol_session', $session->id, $this->payload($session->fresh('sessionCheckpoints')));
+            $this->changes->record('patrol_session', $locked->id, $this->payload($locked->fresh('sessionCheckpoints')));
+
+            return [$locked->fresh(['sessionCheckpoints', 'events']), $summary];
         });
 
-        AuditLogger::log('patrol.completed', $session, [], [
-            'visited' => $summary['visited'],
-            'skipped' => $summary['skipped'],
-        ], $guard);
+        if ($summary !== null) {
+            AuditLogger::log('patrol.completed', $session, [], [
+                'visited' => $summary['visited'],
+                'skipped' => $summary['skipped'],
+            ], $guard);
+        }
 
-        return $session->fresh(['sessionCheckpoints', 'events']);
+        return $result;
     }
 
     /**
@@ -214,6 +257,7 @@ class PatrolSessionService
             'route_version_snapshot' => $session->route_version_snapshot,
             'run_number' => $session->run_number,
             'sequence_mode_snapshot' => $session->sequence_mode_snapshot,
+            'selfie_challenges' => $session->route_snapshot['selfie_challenges'] ?? [],
             'status' => $session->status,
             'started_at_server' => $session->started_at_server?->toIso8601ZuluString(),
             'completed_at_server' => $session->completed_at_server?->toIso8601ZuluString(),
@@ -233,7 +277,7 @@ class PatrolSessionService
     /**
      * @return array<string, mixed>
      */
-    private function buildSnapshot(PatrolRoute $route): array
+    private function buildSnapshot(PatrolRoute $route, ?array $requested = null): array
     {
         $checkpoints = [];
         $selfieEligible = [];
@@ -248,6 +292,8 @@ class PatrolSessionService
                 'name' => $checkpoint->name,
                 'zone_name' => $checkpoint->zone?->name,
                 'building_name' => $checkpoint->zone?->building?->name,
+                'floor_name' => $checkpoint->room?->floor?->name,
+                'room_name' => $checkpoint->room?->name,
                 'planned_order' => $routeCheckpoint->sequence_order,
                 'is_required' => $routeCheckpoint->is_required,
                 'photo_required' => $routeCheckpoint->photo_required ?? $checkpoint->requires_photo,
@@ -268,10 +314,31 @@ class PatrolSessionService
 
         $max = min((int) $route->selfie_max, count($selfieEligible));
         $min = min((int) $route->selfie_min, $max);
-        $challengeCount = $max > 0 ? random_int($min, $max) : 0;
+        $hasClientPlan = $requested !== null;
+        $requested = array_values(array_filter(
+            array_map('strval', $requested ?? []),
+            fn (string $id) => $id !== '',
+        ));
 
-        if ($challengeCount > 0) {
-            shuffle($selfieEligible);
+        if ($hasClientPlan) {
+            // The app generated this plan on device (offline start) and already
+            // prompted the guard for it. Validate only: never invent extra
+            // challenges here, or the guard could be required to selfie at a
+            // checkpoint the app never asked about and cannot revisit.
+            $challenges = collect($requested)
+                ->filter(fn (string $id) => in_array($id, $selfieEligible, true))
+                ->unique()
+                ->take($max)
+                ->values()
+                ->all();
+        } else {
+            $challengeCount = $max > 0 ? random_int($min, $max) : 0;
+
+            if ($challengeCount > 0) {
+                shuffle($selfieEligible);
+            }
+
+            $challenges = array_slice($selfieEligible, 0, $challengeCount);
         }
 
         return [
@@ -281,7 +348,7 @@ class PatrolSessionService
             'version' => $route->version,
             'sequence_mode' => $route->sequence_mode->value,
             'checkpoints' => $checkpoints,
-            'selfie_challenges' => array_slice($selfieEligible, 0, $challengeCount),
+            'selfie_challenges' => $challenges,
         ];
     }
 
@@ -297,11 +364,124 @@ class PatrolSessionService
     }
 
     /**
+     * Evidence required for visited checkpoints: a stored photo/selfie linked
+     * to the event, or an explicit unavailability reason from the guard.
+     *
+     * @return array<int, array{checkpoint_id: string, code: ?string, name: ?string, missing: array<int, string>}>
+     */
+    private function missingEvidence(PatrolSession $session): array
+    {
+        $challenges = collect($session->route_snapshot['selfie_challenges'] ?? [])
+            ->map(fn ($id) => (string) $id)
+            ->all();
+
+        $eventsByCheckpoint = PatrolEvent::query()
+            ->where('patrol_session_id', $session->id)
+            ->with('media.mediaAsset')
+            ->get()
+            ->groupBy('session_checkpoint_id');
+
+        $missing = [];
+
+        foreach ($session->sessionCheckpoints as $checkpoint) {
+            if ($checkpoint->status !== 'visited') {
+                continue;
+            }
+
+            $events = $eventsByCheckpoint->get($checkpoint->id, collect());
+            $hasPhoto = false;
+            $hasSelfie = false;
+            $photoException = false;
+            $selfieException = false;
+
+            foreach ($events as $event) {
+                $data = is_array($event->payload) ? ($event->payload['data'] ?? []) : [];
+
+                foreach ($event->media as $link) {
+                    if ($link->mediaAsset?->storage_status !== 'stored') {
+                        continue;
+                    }
+
+                    if ($link->media_role === 'checkpoint_photo') {
+                        $hasPhoto = true;
+                    }
+
+                    if ($link->media_role === 'random_selfie') {
+                        $hasSelfie = true;
+                    }
+                }
+
+                if (($data['photo_status'] ?? null) === 'unavailable'
+                    && trim((string) ($data['photo_unavailable_reason'] ?? '')) !== '') {
+                    $photoException = true;
+                }
+
+                if (($data['selfie_status'] ?? null) === 'unavailable'
+                    && trim((string) ($data['selfie_unavailable_reason'] ?? '')) !== '') {
+                    $selfieException = true;
+                }
+            }
+
+            $missingKinds = [];
+
+            if ($checkpoint->photo_required && ! $hasPhoto && ! $photoException) {
+                $missingKinds[] = 'photo';
+            }
+
+            if (in_array($checkpoint->checkpoint_id, $challenges, true) && ! $hasSelfie && ! $selfieException) {
+                $missingKinds[] = 'selfie';
+            }
+
+            if ($missingKinds !== []) {
+                $missing[] = [
+                    'checkpoint_id' => $checkpoint->checkpoint_id,
+                    'code' => $checkpoint->checkpoint_code_snapshot,
+                    'name' => $checkpoint->checkpoint_name_snapshot,
+                    'missing' => $missingKinds,
+                ];
+            }
+        }
+
+        return $missing;
+    }
+
+    /**
+     * @return array{photo: int, selfie: int}
+     */
+    private function evidenceExceptions(PatrolSession $session): array
+    {
+        $photo = [];
+        $selfie = [];
+
+        $events = PatrolEvent::query()
+            ->where('patrol_session_id', $session->id)
+            ->get();
+
+        foreach ($events as $event) {
+            $data = is_array($event->payload) ? ($event->payload['data'] ?? []) : [];
+            $key = $event->session_checkpoint_id ?? $event->id;
+
+            if (($data['photo_status'] ?? null) === 'unavailable'
+                && trim((string) ($data['photo_unavailable_reason'] ?? '')) !== '') {
+                $photo[$key] = true;
+            }
+
+            if (($data['selfie_status'] ?? null) === 'unavailable'
+                && trim((string) ($data['selfie_unavailable_reason'] ?? '')) !== '') {
+                $selfie[$key] = true;
+            }
+        }
+
+        return ['photo' => count($photo), 'selfie' => count($selfie)];
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function summary(PatrolSession $session): array
     {
         $checkpoints = $session->sessionCheckpoints;
+        $exceptions = $this->evidenceExceptions($session);
 
         return [
             'total_checkpoints' => $checkpoints->count(),
@@ -309,6 +489,8 @@ class PatrolSessionService
             'skipped' => $checkpoints->where('status', 'skipped')->count(),
             'exception' => $checkpoints->where('status', 'exception')->count(),
             'pending' => $checkpoints->where('status', 'pending')->count(),
+            'photo_exceptions' => $exceptions['photo'],
+            'selfie_exceptions' => $exceptions['selfie'],
             'sequence_mode' => $session->sequence_mode_snapshot,
             'duration_seconds' => $session->started_at_server
                 ? max(0, now()->diffInSeconds($session->started_at_server))

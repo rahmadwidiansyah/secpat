@@ -19,12 +19,22 @@ class QrCodeController extends Controller
 
     public function index(Checkpoint $checkpoint): JsonResponse
     {
-        return response()->json([
-            'data' => $checkpoint->qrCodes()
-                ->with('issuedBy:id,name,username')
-                ->latest('version')
-                ->get(),
-        ]);
+        $qrCodes = $checkpoint->qrCodes()
+            ->with('issuedBy:id,name,username')
+            ->latest('version')
+            ->get()
+            ->map(fn (CheckpointQrCode $qr) => [
+                ...$qr->toArray(),
+                // Exact signed payload string so the UI can re-print old versions.
+                'qr' => $this->signer->payloadString($qr->payload),
+                'print' => [
+                    'checkpoint_code' => $checkpoint->code,
+                    'checkpoint_name' => $checkpoint->name,
+                    'version' => $qr->version,
+                ],
+            ]);
+
+        return response()->json(['data' => $qrCodes]);
     }
 
     public function issue(Request $request, Checkpoint $checkpoint): JsonResponse

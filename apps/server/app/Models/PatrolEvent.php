@@ -6,6 +6,8 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
     'patrol_session_id', 'duty_session_id', 'session_checkpoint_id', 'checkpoint_id',
@@ -63,5 +65,15 @@ class PatrolEvent extends Model
     public function device(): BelongsTo
     {
         return $this->belongsTo(Device::class);
+    }
+
+    public function media(): HasMany
+    {
+        return $this->hasMany(PatrolEventMedia::class);
+    }
+
+    public function faceVerification(): HasOne
+    {
+        return $this->hasOne(FaceVerification::class, 'patrol_event_id');
     }
 }

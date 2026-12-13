@@ -74,6 +74,7 @@ class EventIngestionService
                     'data' => [
                         'status' => 'duplicate',
                         'event_id' => $eventId,
+                        'server_event_id' => $existing?->id,
                         'validation_status' => $existing?->validation_status,
                         'validation_reason' => $existing?->validation_reason,
                         'received_at' => $existing?->received_at_server?->toIso8601ZuluString(),
@@ -464,6 +465,7 @@ class EventIngestionService
                 'data' => [
                     'status' => 'accepted',
                     'event_id' => $event->id,
+                    'server_event_id' => $event->id,
                     'validation_status' => $event->validation_status,
                     'validation_reason' => $event->validation_reason,
                     'received_at' => $event->received_at_server?->toIso8601ZuluString(),

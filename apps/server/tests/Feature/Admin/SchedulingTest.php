@@ -168,6 +168,114 @@ class SchedulingTest extends ApiTestCase
             ->assertJsonPath('code', 'SCHEDULE_EMPTY');
     }
 
+    public function test_only_cancelled_assignments_can_be_purged(): void
+    {
+        [$supervisor, $token] = $this->supervisorWithToken();
+        $guard = $this->guardUser();
+        $route = $this->route($supervisor->id);
+
+        $shiftId = $this->withToken($token)->postJson('/api/v1/admin/shifts', [
+            'code' => 'PAGI',
+            'name' => 'Shift Pagi',
+            'starts_at' => '08:00',
+            'ends_at' => '16:00',
+        ])->assertCreated()->json('data.id');
+
+        $assignment = $this->withToken($token)->postJson('/api/v1/admin/assignments', [
+            'schedule_id' => $this->createSchedule($token, $shiftId, '2026-12-10'),
+            'guard_user_id' => $guard->id,
+            'route_id' => $route->id,
+        ])->assertCreated();
+
+        $assignmentId = $assignment->json('data.id');
+
+        $this->withToken($token)
+            ->deleteJson("/api/v1/admin/assignments/{$assignmentId}/purge")
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'ASSIGNMENT_NOT_CANCELLED');
+
+        $this->withToken($token)
+            ->deleteJson("/api/v1/admin/assignments/{$assignmentId}")
+            ->assertOk();
+
+        $this->withToken($token)
+            ->deleteJson("/api/v1/admin/assignments/{$assignmentId}/purge")
+            ->assertOk();
+
+        $this->assertDatabaseMissing('schedule_assignments', ['id' => $assignmentId]);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'assignment.purged']);
+    }
+
+    public function test_cancelled_schedule_can_be_purged_after_assignments_are_cancelled(): void
+    {
+        [$supervisor, $token] = $this->supervisorWithToken();
+        $guard = $this->guardUser();
+        $route = $this->route($supervisor->id);
+
+        $shiftId = $this->withToken($token)->postJson('/api/v1/admin/shifts', [
+            'code' => 'SORE',
+            'name' => 'Shift Sore',
+            'starts_at' => '16:00',
+            'ends_at' => '22:00',
+        ])->assertCreated()->json('data.id');
+
+        $scheduleId = $this->createSchedule($token, $shiftId, '2026-12-12');
+        $assignmentId = $this->withToken($token)->postJson('/api/v1/admin/assignments', [
+            'schedule_id' => $scheduleId,
+            'guard_user_id' => $guard->id,
+            'route_id' => $route->id,
+        ])->assertCreated()->json('data.id');
+
+        $this->withToken($token)
+            ->deleteJson("/api/v1/admin/schedules/{$scheduleId}/purge")
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'SCHEDULE_NOT_CANCELLED');
+
+        $this->withToken($token)
+            ->patchJson("/api/v1/admin/schedules/{$scheduleId}", ['status' => 'cancelled'])
+            ->assertOk();
+
+        $this->withToken($token)
+            ->deleteJson("/api/v1/admin/schedules/{$scheduleId}/purge")
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'RESOURCE_IN_USE');
+
+        $this->withToken($token)
+            ->deleteJson("/api/v1/admin/assignments/{$assignmentId}")
+            ->assertOk();
+        $this->withToken($token)
+            ->deleteJson("/api/v1/admin/assignments/{$assignmentId}/purge")
+            ->assertOk();
+
+        $this->withToken($token)
+            ->deleteJson("/api/v1/admin/schedules/{$scheduleId}/purge")
+            ->assertOk();
+
+        $this->assertDatabaseMissing('patrol_schedules', ['id' => $scheduleId]);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'schedule.purged']);
+    }
+
+    public function test_schedule_update_rejects_end_before_start_with_validation_error(): void
+    {
+        [, $token] = $this->supervisorWithToken();
+
+        $shiftId = $this->withToken($token)->postJson('/api/v1/admin/shifts', [
+            'code' => 'PAGI',
+            'name' => 'Shift Pagi',
+            'starts_at' => '08:00',
+            'ends_at' => '16:00',
+        ])->assertCreated()->json('data.id');
+
+        $scheduleId = $this->createSchedule($token, $shiftId, '2026-12-10');
+
+        $this->withToken($token)->patchJson("/api/v1/admin/schedules/{$scheduleId}", [
+            'starts_at' => '2026-12-10T10:15:00Z',
+            'ends_at' => '2026-12-09T17:11:00Z',
+        ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('ends_at');
+    }
+
     private function createSchedule(string $token, string $shiftId, string $date): string
     {
         return $this->withToken($token)->postJson('/api/v1/admin/schedules', [

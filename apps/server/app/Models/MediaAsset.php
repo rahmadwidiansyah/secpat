@@ -39,6 +39,18 @@ class MediaAsset extends Model
         return $this->belongsTo(User::class, 'uploaded_by_user_id');
     }
 
+    public function getDownloadPathAttribute(): ?string
+    {
+        return $this->storage_status === 'stored'
+            ? "/api/v1/evidences/{$this->id}/download"
+            : null;
+    }
+
+    public function forApiPayload(): self
+    {
+        return $this->makeHidden(['storage_disk', 'storage_key'])->append('download_path');
+    }
+
     public function device(): BelongsTo
     {
         return $this->belongsTo(Device::class);

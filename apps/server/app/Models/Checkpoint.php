@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
-    'zone_id', 'code', 'name', 'location_description', 'latitude', 'longitude',
+    'zone_id', 'room_id', 'code', 'name', 'location_description', 'latitude', 'longitude',
     'gps_radius_m', 'gps_required', 'requires_photo', 'selfie_eligible',
     'checklist_schema', 'qr_version', 'is_active',
 ])]
@@ -43,6 +43,11 @@ class Checkpoint extends Model
     public function zone(): BelongsTo
     {
         return $this->belongsTo(Zone::class);
+    }
+
+    public function room(): BelongsTo
+    {
+        return $this->belongsTo(BuildingRoom::class, 'room_id');
     }
 
     public function checklistItems(): HasMany

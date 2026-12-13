@@ -26,6 +26,7 @@ class IncidentController extends Controller
             'building_id' => ['nullable', 'uuid'],
             'zone_id' => ['nullable', 'uuid'],
             'checkpoint_id' => ['nullable', 'uuid'],
+            'room_id' => ['nullable', 'uuid'],
             'occurred_at_device' => ['nullable', 'date'],
             'reported_at_device' => ['nullable', 'date'],
             'latitude' => ['nullable', 'numeric', 'between:-90,90'],
@@ -42,7 +43,18 @@ class IncidentController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        return response()->json(['data' => $this->incidents->list($request->user())]);
+        $data = $request->validate([
+            'from' => ['nullable', 'date'],
+            'to' => ['nullable', 'date', 'after_or_equal:from'],
+            'status' => ['nullable', 'string', 'max:30'],
+            'priority_id' => ['nullable', 'uuid'],
+            'q' => ['nullable', 'string', 'max:100'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:200'],
+        ]);
+
+        return response()->json([
+            'data' => $this->incidents->list($request->user(), $data),
+        ]);
     }
 
     public function urgent(Request $request): JsonResponse

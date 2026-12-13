@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api\V1\Mobile;
 
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
+use App\Models\BuildingFloor;
+use App\Models\BuildingRoom;
 use App\Models\Checkpoint;
 use App\Models\PatrolRoute;
 use App\Models\QrSigningKey;
@@ -18,6 +20,10 @@ class BootstrapController extends Controller
     {
         $user = $request->user();
 
+        // Read the cursor before loading entities: anything committed during
+        // the dump is then replayed by the next pull instead of being skipped.
+        $initialChangeCursor = (int) DB::table('sync_changes')->max('cursor');
+
         $assignments = $user->role === UserRole::Guard
             ? ScheduleAssignment::query()
                 ->with(['schedule.shift:id,code,name,starts_at,ends_at', 'route.checkpoints.checkpoint'])
@@ -31,13 +37,30 @@ class BootstrapController extends Controller
 
         $checkpoints = Checkpoint::query()
             ->where('is_active', true)
-            ->with('zone.building:id,code,name')
+            ->with([
+                'zone.building:id,code,name',
+                'checklistItems' => fn ($query) => $query
+                    ->where('is_active', true)
+                    ->orderBy('sort_order'),
+            ])
             ->orderBy('name')
+            ->get();
+
+        $floors = BuildingFloor::query()
+            ->where('is_active', true)
+            ->orderBy('building_id')
+            ->orderBy('floor_number')
+            ->get();
+
+        $rooms = BuildingRoom::query()
+            ->where('is_active', true)
+            ->orderBy('floor_id')
+            ->orderBy('room_code')
             ->get();
 
         $routes = PatrolRoute::query()
             ->where('is_active', true)
-            ->with('checkpoints.checkpoint:id,code,name,requires_photo')
+            ->with('checkpoints.checkpoint:id,code,name,requires_photo,selfie_eligible')
             ->orderBy('name')
             ->get();
 
@@ -65,9 +88,11 @@ class BootstrapController extends Controller
             ],
             'assignments' => $assignments,
             'checkpoints' => $checkpoints,
+            'floors' => $floors,
+            'rooms' => $rooms,
             'routes' => $routes,
             'qr_keys' => $keys,
-            'initial_change_cursor' => (int) DB::table('sync_changes')->max('cursor'),
+            'initial_change_cursor' => $initialChangeCursor,
         ]);
     }
 }

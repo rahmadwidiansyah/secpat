@@ -106,6 +106,8 @@ class SecurityHardeningTest extends TestCase
         $this->assertStringContainsString('APP_DEBUG=false', $content);
         $this->assertStringContainsString('SESSION_SECURE_COOKIE=true', $content);
         $this->assertStringContainsString('TRUSTED_PROXIES=', $content);
+        $ignoreRules = (string) file_get_contents(base_path('../../.gitignore'));
+        $this->assertStringContainsString('!apps/server/.env.production.example', $ignoreRules);
     }
 
     public function test_security_doctor_fails_when_app_key_is_placeholder(): void

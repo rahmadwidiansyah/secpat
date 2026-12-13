@@ -4,6 +4,9 @@ use App\Http\Controllers\Api\V1\Admin\AssignmentController;
 use App\Http\Controllers\Api\V1\Admin\AuditLogController;
 use App\Http\Controllers\Api\V1\Admin\BuildingController;
 use App\Http\Controllers\Api\V1\Admin\CheckpointController;
+use App\Http\Controllers\Api\V1\Admin\AppSettingController;
+use App\Http\Controllers\Api\V1\Admin\BuildingFloorController;
+use App\Http\Controllers\Api\V1\Admin\BuildingRoomController;
 use App\Http\Controllers\Api\V1\Admin\DeviceController as AdminDeviceController;
 use App\Http\Controllers\Api\V1\Admin\DutySessionController as AdminDutySessionController;
 use App\Http\Controllers\Api\V1\Admin\FaceVerificationController;
@@ -12,6 +15,9 @@ use App\Http\Controllers\Api\V1\Admin\IncidentAdminController;
 use App\Http\Controllers\Api\V1\Admin\IncidentDocumentController;
 use App\Http\Controllers\Api\V1\Admin\IncidentPriorityController;
 use App\Http\Controllers\Api\V1\Admin\PatrolSessionController as AdminPatrolSessionController;
+use App\Http\Controllers\Api\V1\Admin\OverviewController;
+use App\Http\Controllers\Api\V1\Admin\OperationsReportController;
+use App\Http\Controllers\Api\V1\Admin\MediaUploadController;
 use App\Http\Controllers\Api\V1\Admin\QrCodeController;
 use App\Http\Controllers\Api\V1\Admin\RouteController;
 use App\Http\Controllers\Api\V1\Admin\ScheduleController;
@@ -29,9 +35,11 @@ use App\Http\Controllers\Api\V1\Mobile\MediaController;
 use App\Http\Controllers\Api\V1\Mobile\PatrolSessionController;
 use App\Http\Controllers\Api\V1\Mobile\ScheduleController as MobileScheduleController;
 use App\Http\Controllers\Api\V1\Mobile\SyncController;
+use App\Http\Controllers\Api\V1\HealthController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->middleware('throttle:api')->group(function () {
+    Route::get('health', [HealthController::class, 'index']);
     Route::get('setup/status', [SetupController::class, 'status']);
     Route::post('setup', [SetupController::class, 'store']);
 
@@ -47,6 +55,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
 
         Route::get('bootstrap', [BootstrapController::class, 'index']);
         Route::get('my/schedules', [MobileScheduleController::class, 'index']);
+        // Master data needed by the guard app (admin keeps its own route).
+        Route::get('incident-priorities', [IncidentPriorityController::class, 'index']);
 
         Route::get('checkpoints/qr-keys', [QrCodeController::class, 'publicKeys']);
         Route::get('checkpoints', [MasterDataController::class, 'checkpoints']);
@@ -100,10 +110,24 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::post('guards/{guard}/reset-password', [GuardController::class, 'resetPassword']);
             Route::delete('guards/{guard}', [GuardController::class, 'destroy']);
 
+            Route::get('settings', [AppSettingController::class, 'index']);
+            Route::put('settings/device-binding-policy', [AppSettingController::class, 'updateDeviceBindingPolicy']);
+            Route::put('settings/building-name-overrides', [AppSettingController::class, 'updateBuildingNameOverrides']);
+
             Route::get('devices', [AdminDeviceController::class, 'index']);
             Route::delete('devices/{device}', [AdminDeviceController::class, 'revoke']);
 
             Route::apiResource('buildings', BuildingController::class)->except(['create', 'edit']);
+            Route::get('buildings/{building}/floors', [BuildingFloorController::class, 'index']);
+            Route::post('buildings/{building}/floors', [BuildingFloorController::class, 'store']);
+            Route::get('floors/{floor}', [BuildingFloorController::class, 'show']);
+            Route::patch('floors/{floor}', [BuildingFloorController::class, 'update']);
+            Route::delete('floors/{floor}', [BuildingFloorController::class, 'destroy']);
+            Route::get('rooms', [BuildingRoomController::class, 'all']);
+            Route::get('floors/{floor}/rooms', [BuildingRoomController::class, 'index']);
+            Route::post('floors/{floor}/rooms', [BuildingRoomController::class, 'store']);
+            Route::patch('rooms/{room}', [BuildingRoomController::class, 'update']);
+            Route::delete('rooms/{room}', [BuildingRoomController::class, 'destroy']);
             Route::apiResource('zones', ZoneController::class)->except(['create', 'edit']);
             Route::apiResource('checkpoints', CheckpointController::class)->except(['create', 'edit']);
             Route::apiResource('routes', RouteController::class)->except(['create', 'edit']);
@@ -112,9 +136,15 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::apiResource('assignments', AssignmentController::class)->except(['create', 'edit', 'show']);
 
             Route::post('schedules/{schedule}/publish', [ScheduleController::class, 'publish']);
+            Route::delete('schedules/{schedule}/purge', [ScheduleController::class, 'purge']);
+            Route::delete('assignments/{assignment}/purge', [AssignmentController::class, 'purge']);
 
             Route::get('duty-sessions', [AdminDutySessionController::class, 'index']);
             Route::get('patrol-sessions', [AdminPatrolSessionController::class, 'index']);
+            Route::get('patrol-sessions/{patrolSession}', [AdminPatrolSessionController::class, 'show']);
+            Route::get('overview', [OverviewController::class, 'index']);
+            Route::get('reports/operations', [OperationsReportController::class, 'index']);
+            Route::post('media', [MediaUploadController::class, 'store']);
             Route::get('incident-priorities', [IncidentPriorityController::class, 'index']);
 
             Route::get('incidents', [IncidentAdminController::class, 'index']);

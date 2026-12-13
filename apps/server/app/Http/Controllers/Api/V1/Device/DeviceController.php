@@ -6,13 +6,15 @@ use App\Enums\DeviceStatus;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\Device;
+use App\Services\DeviceBinder;
 use App\Support\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class DeviceController extends Controller
 {
-    public function register(Request $request): JsonResponse
+    public function register(Request $request, DeviceBinder $binder): JsonResponse
     {
         $user = $request->user();
 
@@ -34,49 +36,18 @@ class DeviceController extends Controller
             'key_fingerprint' => ['nullable', 'string', 'max:100'],
         ]);
 
-        $device = Device::firstOrNew([
-            'user_id' => $user->id,
-            'device_uuid' => $data['device_uuid'],
-        ]);
-
-        if ($device->exists && $device->status === DeviceStatus::Revoked) {
-            return response()->json([
-                'message' => 'This device has been revoked.',
-                'code' => 'DEVICE_REVOKED',
-            ], 403);
-        }
-
-        $anotherActive = Device::query()
-            ->where('user_id', $user->id)
-            ->where('status', DeviceStatus::Active)
-            ->when($device->exists, fn ($query) => $query->whereKeyNot($device->id))
-            ->exists();
-
-        if ($anotherActive) {
-            return response()->json([
-                'message' => 'Another device is already bound to this account.',
-                'code' => 'DEVICE_ALREADY_BOUND',
-            ], 409);
-        }
-
-        $device->fill([
-            'device_name' => $data['device_name'],
-            'platform' => $data['platform'] ?? 'android',
-            'manufacturer' => $data['manufacturer'] ?? null,
-            'model' => $data['model'] ?? null,
-            'app_version' => $data['app_version'] ?? null,
-            'public_key' => $data['public_key'] ?? null,
-            'key_fingerprint' => $data['key_fingerprint'] ?? null,
-            'status' => DeviceStatus::Active,
-            'registered_at' => $device->registered_at ?? now(),
-            'last_seen_at' => now(),
-        ])->save();
+        $binding = DB::transaction(fn () => $binder->bind($user, $data));
+        $device = $binding->device;
 
         AuditLogger::log('device.registered', $device, [], [
             'device_uuid' => $device->device_uuid,
+            'replaced_device_ids' => $binding->replacedDeviceIds,
         ]);
 
-        return response()->json(['data' => $device], 201);
+        return response()->json([
+            'data' => $device,
+            'meta' => ['replaced_device_ids' => $binding->replacedDeviceIds],
+        ], 201);
     }
 
     public function fcmToken(Request $request): JsonResponse

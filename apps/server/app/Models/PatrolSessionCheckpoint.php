@@ -6,11 +6,12 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'patrol_session_id', 'checkpoint_id', 'source_route_checkpoint_id',
     'checkpoint_code_snapshot', 'checkpoint_name_snapshot', 'zone_name_snapshot',
-    'building_name_snapshot', 'planned_order', 'is_required', 'photo_required',
+    'building_name_snapshot', 'floor_name_snapshot', 'room_name_snapshot', 'planned_order', 'is_required', 'photo_required',
     'minimum_dwell_seconds', 'status', 'visited_at_device', 'visit_count',
 ])]
 class PatrolSessionCheckpoint extends Model
@@ -39,5 +40,10 @@ class PatrolSessionCheckpoint extends Model
     public function checkpoint(): BelongsTo
     {
         return $this->belongsTo(Checkpoint::class);
+    }
+
+    public function checklistResults(): HasMany
+    {
+        return $this->hasMany(PatrolChecklistResult::class, 'session_checkpoint_id');
     }
 }

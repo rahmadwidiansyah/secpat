@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'report_number', 'reporter_user_id', 'duty_session_id', 'patrol_session_id',
-    'category_id', 'priority_id', 'building_id', 'zone_id', 'checkpoint_id',
+    'category_id', 'priority_id', 'building_id', 'zone_id', 'checkpoint_id', 'room_id',
     'title', 'description', 'status', 'occurred_at_device', 'reported_at_device',
     'received_at_server', 'latitude', 'longitude', 'gps_accuracy_m',
     'resolved_at', 'closed_at',
@@ -40,6 +40,11 @@ class Incident extends Model
     public function reporter(): BelongsTo
     {
         return $this->belongsTo(User::class, 'reporter_user_id');
+    }
+
+    public function room(): BelongsTo
+    {
+        return $this->belongsTo(BuildingRoom::class, 'room_id');
     }
 
     public function dutySession(): BelongsTo

@@ -34,6 +34,8 @@ class MediaService
             throw new ApiException('MEDIA_ROLE_NOT_ALLOWED', 422);
         }
 
+        $ownerEvent = $this->resolveOwnerEvent($user, $data);
+
         $id = $data['media_id'] ?? (string) Str::uuid();
 
         $existing = MediaAsset::find($id);
@@ -47,6 +49,8 @@ class MediaService
             if (! $samePayload) {
                 throw new ApiException('MEDIA_ID_PAYLOAD_MISMATCH', 409);
             }
+
+            $this->linkToOwnerEvent($ownerEvent, $existing, $data);
 
             return $existing;
         }
@@ -77,7 +81,59 @@ class MediaService
         $asset->id = $id;
         $asset->save();
 
+        $this->linkToOwnerEvent($ownerEvent, $asset, $data);
+
         return $asset;
+    }
+
+    /**
+     * Resolve the owning event and reject uploads against another guard's event.
+     * Unknown events stay unlinked instead of failing the upload.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function resolveOwnerEvent(User $user, array $data): ?PatrolEvent
+    {
+        $eventId = $data['owner_event_id'] ?? null;
+        if ($eventId === null || $eventId === '') {
+            return null;
+        }
+
+        $event = PatrolEvent::find($eventId);
+        if ($event === null) {
+            return null;
+        }
+
+        if ($event->actor_user_id !== $user->id) {
+            throw new ApiException('OWNER_EVENT_FORBIDDEN', 403);
+        }
+
+        return $event;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function linkToOwnerEvent(?PatrolEvent $event, MediaAsset $asset, array $data): void
+    {
+        if ($event === null) {
+            return;
+        }
+
+        // An asset belongs to one event. Retrying with a corrected owner must
+        // not leave the evidence counted for both checkpoints.
+        PatrolEventMedia::query()
+            ->where('media_asset_id', $asset->id)
+            ->where('patrol_event_id', '!=', $event->id)
+            ->delete();
+
+        PatrolEventMedia::updateOrCreate(
+            ['patrol_event_id' => $event->id, 'media_asset_id' => $asset->id],
+            [
+                'media_role' => $data['media_role'] ?? 'checkpoint_photo',
+                'caption' => $data['caption'] ?? null,
+            ],
+        );
     }
 
     /**
@@ -93,16 +149,17 @@ class MediaService
 
         Storage::disk($asset->storage_disk ?: self::DISK)->put($asset->storage_key, $contents);
 
-        if (isset($context['patrol_event_id'])) {
-            $event = PatrolEvent::find($context['patrol_event_id']);
+        $contextData = [
+            'owner_event_id' => $context['patrol_event_id'] ?? null,
+            'media_role' => $context['media_role'] ?? 'checkpoint_photo',
+            'caption' => $context['caption'] ?? null,
+        ];
 
-            if ($event !== null && $event->actor_user_id === $user->id) {
-                PatrolEventMedia::updateOrCreate(
-                    ['patrol_event_id' => $event->id, 'media_asset_id' => $asset->id],
-                    ['media_role' => $context['media_role'] ?? 'checkpoint_photo', 'caption' => $context['caption'] ?? null],
-                );
-            }
-        }
+        $this->linkToOwnerEvent(
+            $this->resolveOwnerEvent($user, $contextData),
+            $asset,
+            $contextData,
+        );
     }
 
     /**

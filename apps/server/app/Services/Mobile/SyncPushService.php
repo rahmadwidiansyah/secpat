@@ -97,6 +97,7 @@ class SyncPushService
         if (($payload['status'] ?? null) === 'duplicate') {
             return [
                 'event_id' => $eventId,
+                'server_event_id' => $payload['server_event_id'] ?? null,
                 'status' => 'duplicate',
                 'original_server_received_at' => $payload['received_at'] ?? null,
                 'retryable' => false,
@@ -109,6 +110,7 @@ class SyncPushService
 
         return [
             'event_id' => $eventId,
+            'server_event_id' => $payload['server_event_id'] ?? null,
             'status' => 'accepted',
             'server_received_at' => $payload['received_at'] ?? null,
             'server_change_id' => $payload['server_change_id'] ?? null,
