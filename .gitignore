@@ -6,6 +6,7 @@ coverage/
 *.log
 .env*
 !.env.example
+!apps/server/.env.production.example
 .agent/
 .agents/
 skills-lock.json

@@ -1,0 +1,326 @@
+erDiagram
+  app_settings {
+    varchar key PK
+    uuid updated_by_user_id FK
+  }
+  audit_logs {
+    uuid id PK
+    uuid actor_user_id FK
+    uuid device_id FK
+  }
+  buildings {
+    uuid id PK
+    varchar code UK
+  }
+  cache {
+    varchar key PK
+  }
+  cache_locks {
+    varchar key PK
+  }
+  checkpoint_checklist_items {
+    uuid id PK
+    uuid checkpoint_id FK
+  }
+  %% checkpoint_checklist_items: UNIQUE (checkpoint_id, item_key)
+  checkpoint_qr_codes {
+    uuid id PK
+    uuid checkpoint_id FK
+    uuid issued_by_user_id FK
+    uuid public_id UK
+    varchar key_id FK
+  }
+  %% checkpoint_qr_codes: UNIQUE (checkpoint_id, version)
+  checkpoints {
+    uuid id PK
+    uuid zone_id FK
+    varchar code UK
+  }
+  device_sessions {
+    uuid id PK
+    uuid device_id FK
+    uuid user_id FK
+    uuid lease_id UK
+  }
+  device_sync_cursors {
+    uuid id PK
+    uuid device_id UK, FK
+  }
+  devices {
+    uuid id PK
+    uuid user_id FK
+    uuid device_uuid UK
+  }
+  document_sequences {
+    uuid id PK
+    varchar sequence_key UK
+  }
+  duty_sessions {
+    uuid id PK
+    uuid assignment_id UK, FK
+    uuid guard_user_id FK
+    uuid device_id FK
+  }
+  face_verifications {
+    uuid id PK
+    uuid guard_user_id FK
+    uuid device_id FK
+    uuid duty_session_id FK
+    uuid patrol_session_id FK
+    uuid patrol_event_id FK
+  }
+  failed_jobs {
+    bigint id PK
+    varchar uuid UK
+  }
+  guards {
+    uuid id PK
+    uuid user_id UK, FK
+    varchar employee_number UK
+  }
+  incident_action_media {
+    uuid id PK
+    uuid incident_action_id FK
+    uuid media_asset_id FK
+  }
+  %% incident_action_media: UNIQUE (incident_action_id, media_asset_id)
+  incident_actions {
+    uuid id PK
+    uuid incident_id FK
+    uuid actor_user_id FK
+  }
+  incident_assignments {
+    uuid id PK
+    uuid incident_id FK
+    uuid assigned_to_user_id FK
+    uuid assigned_by_user_id FK
+  }
+  incident_attachments {
+    uuid id PK
+    uuid incident_id FK
+    uuid media_asset_id FK
+  }
+  %% incident_attachments: UNIQUE (incident_id, media_asset_id)
+  incident_categories {
+    uuid id PK
+    varchar code UK
+  }
+  incident_documents {
+    uuid id PK
+    uuid incident_id FK
+    uuid generated_by_user_id FK
+    uuid media_asset_id FK
+    uuid supersedes_document_id FK
+    varchar document_number UK
+  }
+  %% incident_documents: UNIQUE (incident_id, version)
+  incident_priorities {
+    uuid id PK
+    varchar code UK
+  }
+  incident_recipients {
+    uuid id PK
+    uuid incident_id FK
+    uuid user_id FK
+    uuid duty_session_id FK
+    uuid device_id FK
+  }
+  %% incident_recipients: UNIQUE (incident_id, user_id)
+  incidents {
+    uuid id PK
+    varchar report_number UK
+    uuid reporter_user_id FK
+    uuid duty_session_id FK
+    uuid patrol_session_id FK
+    uuid category_id FK
+    uuid priority_id FK
+    uuid building_id FK
+    uuid zone_id FK
+    uuid checkpoint_id FK
+  }
+  job_batches {
+    varchar id PK
+  }
+  jobs {
+    bigint id PK
+  }
+  media_assets {
+    uuid id PK
+    uuid uploaded_by_user_id FK
+    uuid device_id FK
+  }
+  migrations {
+    integer id PK
+  }
+  password_reset_tokens {
+    varchar email PK
+  }
+  patrol_checklist_results {
+    uuid id PK
+    uuid session_checkpoint_id FK
+    uuid checklist_item_id FK
+  }
+  %% patrol_checklist_results: UNIQUE (session_checkpoint_id, checklist_item_id)
+  patrol_event_media {
+    uuid id PK
+    uuid patrol_event_id FK
+    uuid media_asset_id FK
+  }
+  %% patrol_event_media: UNIQUE (patrol_event_id, media_asset_id)
+  patrol_events {
+    uuid id PK
+    uuid patrol_session_id FK
+    uuid duty_session_id FK
+    uuid session_checkpoint_id FK
+    uuid checkpoint_id FK
+    uuid actor_user_id FK
+    uuid device_id FK
+  }
+  patrol_route_checkpoints {
+    uuid id PK
+    uuid route_id FK
+    uuid checkpoint_id FK
+  }
+  %% patrol_route_checkpoints: UNIQUE (route_id, checkpoint_id)
+  %% patrol_route_checkpoints: UNIQUE (route_id, sequence_order)
+  patrol_routes {
+    uuid id PK
+    varchar code UK
+    uuid created_by_user_id FK
+  }
+  patrol_schedules {
+    uuid id PK
+    uuid shift_id FK
+    uuid created_by_user_id FK
+  }
+  patrol_session_checkpoints {
+    uuid id PK
+    uuid patrol_session_id FK
+    uuid checkpoint_id FK
+    uuid source_route_checkpoint_id FK
+  }
+  %% patrol_session_checkpoints: UNIQUE (patrol_session_id, checkpoint_id)
+  patrol_sessions {
+    uuid id PK
+    uuid duty_session_id FK
+    uuid guard_user_id FK
+    uuid assignment_id FK
+    uuid route_id FK
+  }
+  %% patrol_sessions: UNIQUE (duty_session_id, run_number)
+  personal_access_tokens {
+    uuid id PK
+    varchar token UK
+  }
+  qr_signing_keys {
+    uuid id PK
+    varchar key_id UK
+  }
+  schedule_assignments {
+    uuid id PK
+    uuid schedule_id FK
+    uuid guard_user_id FK
+    uuid route_id FK
+  }
+  %% schedule_assignments: UNIQUE (schedule_id, guard_user_id)
+  sessions {
+    varchar id PK
+  }
+  shifts {
+    uuid id PK
+    varchar code UK
+  }
+  sync_changes {
+    bigint cursor PK
+  }
+  sync_receipts {
+    uuid id PK
+    uuid device_id FK
+  }
+  %% sync_receipts: UNIQUE (device_id, client_event_uuid)
+  %% sync_receipts: UNIQUE (device_id, local_sequence)
+  users {
+    uuid id PK
+    varchar email UK
+    varchar username UK
+  }
+  zones {
+    uuid id PK
+    uuid building_id FK
+  }
+  %% zones: UNIQUE (building_id, code)
+  users ||--o{ app_settings : "updated_by_user_id"
+  users ||--o{ audit_logs : "actor_user_id"
+  devices ||--o{ audit_logs : "device_id"
+  checkpoints ||--o{ checkpoint_checklist_items : "checkpoint_id"
+  checkpoints ||--o{ checkpoint_qr_codes : "checkpoint_id"
+  users ||--o{ checkpoint_qr_codes : "issued_by_user_id"
+  qr_signing_keys ||--o{ checkpoint_qr_codes : "key_id"
+  zones ||--o{ checkpoints : "zone_id"
+  devices ||--o{ device_sessions : "device_id"
+  users ||--o{ device_sessions : "user_id"
+  devices ||--o| device_sync_cursors : "device_id"
+  users ||--o{ devices : "user_id"
+  schedule_assignments ||--o| duty_sessions : "assignment_id"
+  devices ||--o{ duty_sessions : "device_id"
+  users ||--o{ duty_sessions : "guard_user_id"
+  devices ||--o{ face_verifications : "device_id"
+  duty_sessions ||--o{ face_verifications : "duty_session_id"
+  users ||--o{ face_verifications : "guard_user_id"
+  patrol_events ||--o{ face_verifications : "patrol_event_id"
+  patrol_sessions ||--o{ face_verifications : "patrol_session_id"
+  users ||--o| guards : "user_id"
+  incident_actions ||--o{ incident_action_media : "incident_action_id"
+  media_assets ||--o{ incident_action_media : "media_asset_id"
+  users ||--o{ incident_actions : "actor_user_id"
+  incidents ||--o{ incident_actions : "incident_id"
+  users ||--o{ incident_assignments : "assigned_by_user_id"
+  users ||--o{ incident_assignments : "assigned_to_user_id"
+  incidents ||--o{ incident_assignments : "incident_id"
+  incidents ||--o{ incident_attachments : "incident_id"
+  media_assets ||--o{ incident_attachments : "media_asset_id"
+  users ||--o{ incident_documents : "generated_by_user_id"
+  incidents ||--o{ incident_documents : "incident_id"
+  media_assets ||--o{ incident_documents : "media_asset_id"
+  incident_documents ||--o{ incident_documents : "supersedes_document_id"
+  devices ||--o{ incident_recipients : "device_id"
+  duty_sessions ||--o{ incident_recipients : "duty_session_id"
+  incidents ||--o{ incident_recipients : "incident_id"
+  users ||--o{ incident_recipients : "user_id"
+  buildings ||--o{ incidents : "building_id"
+  incident_categories ||--o{ incidents : "category_id"
+  checkpoints ||--o{ incidents : "checkpoint_id"
+  duty_sessions ||--o{ incidents : "duty_session_id"
+  patrol_sessions ||--o{ incidents : "patrol_session_id"
+  incident_priorities ||--o{ incidents : "priority_id"
+  users ||--o{ incidents : "reporter_user_id"
+  zones ||--o{ incidents : "zone_id"
+  devices ||--o{ media_assets : "device_id"
+  users ||--o{ media_assets : "uploaded_by_user_id"
+  checkpoint_checklist_items ||--o{ patrol_checklist_results : "checklist_item_id"
+  patrol_session_checkpoints ||--o{ patrol_checklist_results : "session_checkpoint_id"
+  media_assets ||--o{ patrol_event_media : "media_asset_id"
+  patrol_events ||--o{ patrol_event_media : "patrol_event_id"
+  users ||--o{ patrol_events : "actor_user_id"
+  checkpoints ||--o{ patrol_events : "checkpoint_id"
+  devices ||--o{ patrol_events : "device_id"
+  duty_sessions ||--o{ patrol_events : "duty_session_id"
+  patrol_sessions ||--o{ patrol_events : "patrol_session_id"
+  patrol_session_checkpoints ||--o{ patrol_events : "session_checkpoint_id"
+  checkpoints ||--o{ patrol_route_checkpoints : "checkpoint_id"
+  patrol_routes ||--o{ patrol_route_checkpoints : "route_id"
+  users ||--o{ patrol_routes : "created_by_user_id"
+  users ||--o{ patrol_schedules : "created_by_user_id"
+  shifts ||--o{ patrol_schedules : "shift_id"
+  checkpoints ||--o{ patrol_session_checkpoints : "checkpoint_id"
+  patrol_sessions ||--o{ patrol_session_checkpoints : "patrol_session_id"
+  patrol_route_checkpoints ||--o{ patrol_session_checkpoints : "source_route_checkpoint_id"
+  schedule_assignments ||--o{ patrol_sessions : "assignment_id"
+  duty_sessions ||--o{ patrol_sessions : "duty_session_id"
+  users ||--o{ patrol_sessions : "guard_user_id"
+  patrol_routes ||--o{ patrol_sessions : "route_id"
+  users ||--o{ schedule_assignments : "guard_user_id"
+  patrol_routes ||--o{ schedule_assignments : "route_id"
+  patrol_schedules ||--o{ schedule_assignments : "schedule_id"
+  devices ||--o{ sync_receipts : "device_id"
+  buildings ||--o{ zones : "building_id"

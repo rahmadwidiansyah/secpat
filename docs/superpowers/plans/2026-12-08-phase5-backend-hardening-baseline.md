@@ -4,15 +4,15 @@
 
 **Goal:** Naikkan postura keamanan backend `apps/server` (response headers, rate-limit global API, TrustProxies gated, prod config gate) sebagai slice pertama Phase 5, sepenuhnya testable di repo via PHPUnit feature test.
 
-**Architecture:** Middleware terminable global `SecurityHeaders` di `bootstrap/app.php`; named rate-limiter `api`/`auth` di `config/rate-limiting.php` + `throttle:*` pada grup API; `TrustProxies` hanya aktif saat env `TRUSTED_PROXIES` terisi; prod gate via template `.env.production.example` + artisan `security:doctor`. Tidak menyentuh logika bisnis / exception renderer.
+**Architecture:** Middleware global `SecurityHeaders` di `bootstrap/app.php`; named rate-limiter `api`/`auth` di `config/rate-limiting.php` didaftarkan via `RateLimiter::for()` + `throttle:*` pada grup API; `TrustProxies` hanya aktif saat env `TRUSTED_PROXIES` terisi; prod gate via template `.env.production.example` + artisan `security:doctor`. Tidak menyentuh logika bisnis / exception renderer.
 
 **Tech Stack:** Laravel 13.17, PHP ^8.3, PHPUnit (`php artisan test`), Postgres `security_patrol_test` (127.0.0.1:5433). Tanpa dep baru.
 
 **Spec:** `docs/superpowers/specs/2026-12-08-phase5-backend-hardening-baseline-design.md`
 
 ## Global Constraints
-- Repo BUKAN git. "Commit" tiap task = update ledger (`.superpowers/sdd/2026-12-08-phase5-backend-hardening/progress.md`) + jalankan suite terpengaruh (`php artisan test tests/Feature/Security/` + suite terkait) tetap hijau + `php artisan config:clear`.
-- Baseline suite server: **97 tests / 466 assertions** (hijau). Setelah slice: tak ada regresi; semua 97 lama tetap hijau + test Security baru hijau.
+- Repo kini Git lokal branch `main`, remote `origin` menunjuk GitHub SecPat. Belum ada commit/push. Tiap task dicatat di ledger `.superpowers/sdd/2026-12-08-phase5-backend-hardening-baseline/progress.md`; jangan push kecuali diminta.
+- Baseline suite server: **97 tests / 466 assertions** (hijau). State awal implementation sebelum review fix: **106 tests / 495 assertions**. Hasil akhir pasca-fix: **15 test Security** + suite penuh aktual yang dicatat di ledger akhir. Tak ada regresi pada suite lama.
 - DB test: Postgres `security_patrol_test` di port **5433** (bawa up via `docker compose -f infra/docker/compose.yaml up -d postgres` bila belum). `phpunit.xml` sudah tunjuk 5433.
 - Tanpa tool analisis statis terkonfigurasi (tak ada phpstan/psalm/phpcs) -> gate hijau = suite test.
 - 429 TIDAK mengubah exception renderer existing (`withExceptions`); throttle 429 otomatis ter-mapping ke `code` karena `HttpExceptionInterface` + path `api/*`.
@@ -21,11 +21,13 @@
 - `Cache-Control: no-store` hanya relevan utk surface JSON; health `/up` di luar grup api.php sehingga tak di-throttle.
 
 ## Review Focus
-- **Device sync batch besar:** `API_RATE_LIMIT=120/mnt` harus tak false-positive utk sync wajar; operator bisa raise via env. (Pinned di Task 2: burst < limit TIDAK 429.)
-- **Health `/up` & uptime monitor:** di luar grup `v1` (health terpisah via `->health`) -> tak kena `throttle:api`. (Pinned di Task 2: `/up` tak 429.)
-- **`TRUSTED_PROXIES=*` salah set:** membuka spoofing IP + bypass rate-limit berbasis IP; template produksi wajib isi CIDR spesifik, bukan `*`. (Pinned di Task 4: template memuat `TRUSTED_PROXIES` non-wildcard + doc warning.)
-- **`APP_DEBUG=true` di produksi:** bocor stack trace ke klien mobile; `security:doctor` `exit(1)`. (Pinned di Task 4: doctor-fail test.)
-- **HSTS bocor ke dev/lokal (HTTP):** harus off kecuali flag/production. (Pinned di Task 1: header test assert HSTS tak ada di env test.)
+- **Device sync batch besar:** `API_RATE_LIMIT=120/mnt` harus tak false-positive utk sync wajar; operator bisa raise via env. (Pinned di Task 2: burst di bawah limit tak 429.)
+- **Health `/up` & uptime monitor:** di luar grup `v1`, tak kena `throttle:api`. (Pinned di Task 2: `/up` tak 429.)
+- **`TRUSTED_PROXIES=*` salah set:** membuka spoofing IP + bypass rate-limit per-IP. (Pinned di Task 4: doctor reject wildcard; template beri warning.)
+- **`APP_DEBUG=true` atau APP_KEY placeholder/invalid di produksi:** bocor debug detail / app crypto tak aman; doctor harus exit 1. (Pinned di Task 4: doctor fail tests.)
+- **HSTS/cache policy:** HSTS tak boleh tertinggal saat flag off; `no-store` hanya API JSON dan tak boleh menonaktifkan cache web. (Pinned di Task 1: test HSTS cleanup + API JSON + web no-store absence.)
+- **Doctor dipanggil di non-production:** exit non-zero, agar CI/operator tak menafsirkan sebagai go-live pass. (Pinned di Task 4.)
+- **`TRUSTED_PROXIES` CSV spasi:** trim entries, abaikan entri kosong. (Parser normalisasi di config + bootstrap; belum ada dedicated test, ditandai follow-up.)
 
 ---
 
@@ -36,7 +38,7 @@
 - Create: `apps/server/config/security.php`
 - Create: `apps/server/tests/Feature/Security/SecurityHardeningTest.php`
 - Modify: `apps/server/bootstrap/app.php:11-25` (import + `$middleware->append(SecurityHeaders::class);`)
-- Ledger: `.superpowers/sdd/2026-12-08-phase5-backend-hardening/progress.md` (buat dir + file, catat baseline 97)
+- Ledger: `.superpowers/sdd/2026-12-08-phase5-backend-hardening-baseline/progress.md` (buat dir + file, catat baseline 97)
 
 **Interfaces:**
 - Produces: middleware `SecurityHeaders` (dipakai global); `config('security.hsts')` (baca middleware + doctor).
@@ -63,14 +65,20 @@ class SecurityHardeningTest extends TestCase
 
     public function test_api_response_carries_security_headers(): void
     {
-        $res = $this->get('/up');
+        $res = $this->get('/api/v1/setup/status');
 
         $res->assertOk()
             ->assertHeader('X-Content-Type-Options', 'nosniff')
             ->assertHeader('X-Frame-Options', 'DENY')
-            ->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
-            ->assertHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+            ->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+        $this->assertStringContainsString('no-store', (string) $res->headers->get('Cache-Control'));
         $this->assertFalse($res->headers->has('Strict-Transport-Security'));
+    }
+
+    public function test_web_response_does_not_receive_api_no_store_policy(): void
+    {
+        $res = $this->get('/');
+        $this->assertFalse(str_contains((string) $res->headers->get('Cache-Control'), 'no-store'));
     }
 
     public function test_hsts_emitted_when_flag_on(): void
@@ -122,11 +130,15 @@ class SecurityHeaders
         $response->headers->set('Cache-Control', 'no-store, no-cache, must-revalidate');
         $response->headers->set('Pragma', 'no-cache');
 
+        if ($request->is('api/*') && str_contains((string) $response->headers->get('Content-Type'), 'application/json')) {
+            $response->headers->set('Cache-Control', 'no-store, no-cache, must-revalidate');
+            $response->headers->set('Pragma', 'no-cache');
+        }
+
         if (config('security.hsts')) {
-            $response->headers->set(
-                'Strict-Transport-Security',
-                'max-age=63072000; includeSubDomains; preload',
-            );
+            $response->headers->set('Strict-Transport-Security', 'max-age=63072000; includeSubDomains; preload');
+        } else {
+            $response->headers->remove('Strict-Transport-Security');
         }
 
         return $response;
@@ -139,7 +151,7 @@ Di `bootstrap/app.php`: tambah `use App\Http\Middleware\SecurityHeaders;` lalu d
 - [ ] **Step 5: Run to verify PASS**
 
 Run: `php artisan test tests/Feature/Security/SecurityHardeningTest.php`
-Expected: 2 PASS.
+Expected: header test + HSTS on/off + API-only cache test PASS (4 Security tests di akhir Task 1).
 
 - [ ] **Step 6: Commit (ledger + suite terpengaruh)**
 
@@ -192,20 +204,10 @@ Expected: FAIL (login tak 429 karena belum ada limiter `auth`).
 
 - [ ] **Step 3: Implement `config/rate-limiting.php` + throttle di `routes/api.php`**
 
-`config/rate-limiting.php`:
+`config/rate-limiting.php` menyimpan angka mentah env-tunable: `limits.api` default 120, `limits.auth` default 10. Di `AppServiceProvider::boot()`, daftarkan named limiters Laravel 13 (config tak otomatis di-wire ke named limiter):
 ```php
-<?php
-
-use Illuminate\Support\Facades\RateLimiter;
-
-return [
-    'default' => env('APP_RATE_LIMITER', 'api'),
-
-    'limits' => [
-        'api' => RateLimiter::perMinute((int) env('API_RATE_LIMIT', 120)),
-        'auth' => RateLimiter::perSecond((int) env('AUTH_RATE_LIMIT', 10)),
-    ],
-];
+RateLimiter::for('api', fn () => Limit::perMinute((int) config('rate-limiting.limits.api')));
+RateLimiter::for('auth', fn () => Limit::perSecond((int) config('rate-limiting.limits.auth')));
 ```
 
 `routes/api.php`: ubah baris pembuka grup jadi
@@ -254,13 +256,7 @@ Expected: PASS (perilaku default Laravel sudah tak trust proxy) -> test jadi gua
 
 - [ ] **Step 3: Implement `trustProxies` gated di `bootstrap/app.php`**
 
-Di `withMiddleware`, setelah `$middleware->append(SecurityHeaders::class);` tambahkan:
-```php
-$trusted = array_values(array_filter(explode(',', (string) env('TRUSTED_PROXIES', ''))));
-if ($trusted !== []) {
-    $middleware->trustProxies(at: implode(',', $trusted));
-}
-```
+Di `withMiddleware`, setelah `$middleware->append(SecurityHeaders::class);` tambahkan parsing CSV proxy dari `env('TRUSTED_PROXIES', '')`, `trim()` tiap entry, buang nilai kosong, lalu `$middleware->trustProxies(at: $trusted)` hanya jika array tidak kosong. Gunakan `env()` langsung di bootstrap karena config repository saat `withMiddleware` dievaluasi belum tersedia.
 
 - [ ] **Step 4: Run to verify PASS (off saat env kosong)**
 
@@ -411,7 +407,7 @@ class SecurityDoctorCommand extends Command
 - [ ] **Step 5: Run to verify PASS**
 
 Run: `php artisan test tests/Feature/Security/SecurityHardeningTest.php`
-Expected: seluruh test Security PASS (7 total).
+Expected: seluruh test Security PASS; pasca-review fixture kini 16 test Security.
 
 - [ ] **Step 6: Commit (ledger + suite terpengaruh)**
 
@@ -423,12 +419,12 @@ Expected: hijau.
 ### Task 5: Regresi penuh + tutup slice
 
 **Files:**
-- Ledger: `.superpowers/sdd/2026-12-08-phase5-backend-hardening/progress.md` (tutup + SLICE COMPLETE)
+- Ledger: `.superpowers/sdd/2026-12-08-phase5-backend-hardening-baseline/progress.md` (tutup + SLICE COMPLETE)
 
 - [ ] **Step 1: Jalankan suite server penuh**
 
 Run: `php artisan config:clear && php artisan test`
-Expected: HIRUP = 97 baseline + 7 Security baru = **104 tests hijau**, 0 fail. Konfirmasi semua test lama tetap hijau.
+Expected: semua test lama + seluruh Security tests hijau. Jumlah aktual pasca-review dicatat di ledger, jangan gunakan angka lama (104).
 
 - [ ] **Step 2: Verifikasi health `/up` tak terpengaruh throttle**
 
