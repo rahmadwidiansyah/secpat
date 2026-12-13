@@ -10,4 +10,14 @@ describe('AppShell nested route rendering contract', () => {
     expect(source).toContain('<RouterView />');
     expect(source).not.toContain('<slot />');
   });
+
+  it('links every configuration page, including directory, zones, and checkpoints', () => {
+    for (const path of ['/admin/buildings', '/admin/directory', '/admin/zones', '/admin/routes', '/admin/checkpoints', '/admin/qr-codes']) {
+      expect(source).toContain(`to="${path}"`);
+    }
+  });
+
+  it('opens the configuration group by default so its pages stay discoverable', () => {
+    expect(source).toContain('const configOpen = ref(true)');
+  });
 });

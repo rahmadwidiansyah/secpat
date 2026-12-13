@@ -3,14 +3,18 @@ import { computed, ref, watch } from 'vue';
 import { RouterView, useRoute, useRouter } from 'vue-router';
 import {
   AlertTriangle,
+  Building,
   Calendar,
   ChevronDown,
   Compass,
   FileBarChart,
+  Layers,
   LayoutDashboard,
   LogOut,
   Map,
+  MapPin,
   Moon,
+  QrCode,
   Route,
   ScanFace,
   Settings,
@@ -26,7 +30,7 @@ const router = useRouter();
 const route = useRoute();
 const { mobileOpen, closeMobileSidebar } = useSidebar();
 const isDark = ref(document.documentElement.dataset.theme !== 'light');
-const configOpen = ref(false);
+const configOpen = ref(true);
 
 function toggleTheme() {
   isDark.value = !isDark.value;
@@ -153,10 +157,22 @@ async function doLogout() {
             <RouterLink class="nav-item" data-short="RUT" to="/admin/routes">
               <Route class="icon-sm" aria-hidden="true" /> Rute &amp; checkpoint
             </RouterLink>
+            <RouterLink class="nav-item nav-item-sub" data-short="CHK" to="/admin/checkpoints">
+              <MapPin class="icon-sm" aria-hidden="true" /> Checkpoint
+            </RouterLink>
+            <RouterLink class="nav-item nav-item-sub" data-short="QR" to="/admin/qr-codes">
+              <QrCode class="icon-sm" aria-hidden="true" /> QR code
+            </RouterLink>
 
             <!-- Lokasi -->
             <RouterLink class="nav-item" data-short="GED" to="/admin/buildings">
               <Map class="icon-sm" aria-hidden="true" /> Lokasi &amp; gedung
+            </RouterLink>
+            <RouterLink class="nav-item nav-item-sub" data-short="DIR" to="/admin/directory">
+              <Building class="icon-sm" aria-hidden="true" /> Direktori
+            </RouterLink>
+            <RouterLink class="nav-item nav-item-sub" data-short="ZON" to="/admin/zones">
+              <Layers class="icon-sm" aria-hidden="true" /> Zona
             </RouterLink>
 
             <!-- SDM & perangkat -->
