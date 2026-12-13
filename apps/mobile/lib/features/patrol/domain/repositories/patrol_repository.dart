@@ -1,4 +1,5 @@
 import '../entities/checkpoint.dart';
+import '../entities/checklist_item.dart';
 import '../entities/patrol_event.dart';
 import '../entities/patrol_session.dart';
 import '../entities/route.dart';
@@ -31,16 +32,25 @@ abstract class PatrolRepository {
     String? photoPath,
     String? photoSha256,
     int? photoFileSize,
+    String? photoUnavailableReason,
     String? selfiePath,
     String? selfieSha256,
     int? selfieFileSize,
+    String? selfieUnavailableReason,
     String? qrSignature,
     String? qrPublicKeyUsed,
     double? gpsLatitude,
     double? gpsLongitude,
     double? gpsAccuracyM,
+    List<CapturedPhoto> extraPhotos,
   });
   Future<List<PatrolEvent>> getPatrolEvents(String patrolSessionId);
+  Future<void> recordChecklistResults({
+    required String patrolSessionId,
+    required String checkpointId,
+    required List<ChecklistResult> results,
+    required DateTime checkedAt,
+  });
   Future<void> savePatrolEvent(PatrolEvent event);
 
   // Checkpoints
@@ -51,6 +61,7 @@ abstract class PatrolRepository {
   // Routes
   Future<Route?> getRoute(String id);
   Future<List<RouteCheckpoint>> getRouteCheckpoints(String routeId);
+  Future<List<ChecklistItem>> getChecklistItems(String checkpointId);
   Future<void> saveRoute(Route route);
   Future<void> saveRouteCheckpoints(List<RouteCheckpoint> checkpoints);
 

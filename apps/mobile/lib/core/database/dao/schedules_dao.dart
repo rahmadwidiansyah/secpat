@@ -63,7 +63,8 @@ class SchedulesDao {
     ])
       ..where(
         _db.assignments.guardUserId.equals(guardUserId) &
-            _db.assignments.status.equals('active') &
+            // Server AssignmentStatus: assigned/accepted (legacy local rows: active).
+            _db.assignments.status.isIn(const ['active', 'assigned', 'accepted']) &
             _db.schedules.status.equals('published') &
             _db.schedules.dutyDate.isBiggerOrEqualValue(today) &
             _db.schedules.dutyDate.isSmallerThanValue(tomorrow),

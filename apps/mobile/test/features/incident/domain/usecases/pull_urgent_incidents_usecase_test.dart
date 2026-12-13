@@ -5,6 +5,7 @@ import 'package:secpat_mobile/core/database/app_database.dart' hide Incident, In
 import 'package:secpat_mobile/core/sync/local_sequence_generator.dart';
 import 'package:secpat_mobile/features/incident/data/datasources/incident_local_datasource.dart';
 import 'package:secpat_mobile/features/incident/data/datasources/incident_remote_datasource.dart';
+import 'package:secpat_mobile/features/incident/data/models/incident_detail.dart';
 import 'package:secpat_mobile/features/incident/data/repositories/incident_repository_impl.dart';
 import 'package:secpat_mobile/features/incident/domain/entities/incident.dart';
 import 'package:secpat_mobile/features/incident/domain/usecases/pull_urgent_incidents_usecase.dart';
@@ -23,13 +24,17 @@ class _FakeIncidentRemoteDataSource implements IncidentRemoteDataSource {
   }
 
   @override
+  Future<IncidentDetail> getIncidentDetail(String incidentId) =>
+      throw UnimplementedError();
+
+  @override
   Future<Incident> createIncident(Incident incident) => throw UnimplementedError();
 
   @override
   Future<List<IncidentPriority>> getPriorities() => throw UnimplementedError();
 
   @override
-  Future<List<Incident>> getMyIncidents(String userId) => throw UnimplementedError();
+  Future<List<Incident>> getMyIncidents(String userId, {DateTime? from, DateTime? to}) => throw UnimplementedError();
 
   @override
   Future<List<Incident>> pullUrgentIncidents() async {

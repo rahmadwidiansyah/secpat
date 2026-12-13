@@ -5,10 +5,11 @@ import 'package:secpat_mobile/core/crypto/qr_signature_verifier.dart';
 
 /// Checkpoint QR payload.
 ///
-/// Primary format is the canonical JSON object:
-/// `{checkpoint_id, version, issued_at, signature, public_key_id}`.
-/// The legacy pipe format `checkpointId|code|timestamp|nonce|signature` is
-/// still accepted so older printed codes keep working.
+/// Primary format is the server v2 payload:
+/// `{v, site_id, checkpoint_id, checkpoint_code, key_id, not_after?, signature}`.
+/// The v1 JSON format `{checkpoint_id, version, issued_at, signature,
+/// public_key_id}` and the legacy pipe format are still accepted so older
+/// printed codes keep working.
 class QrPayload extends Equatable {
   final String checkpointId;
   final int version;
@@ -20,6 +21,10 @@ class QrPayload extends Equatable {
   final int? timestamp;
   final int? nonce;
 
+  /// v2 only: every field that was signed (the full payload minus signature).
+  final Map<String, dynamic>? signedFields;
+  final DateTime? notAfter;
+
   const QrPayload({
     required this.checkpointId,
     required this.version,
@@ -30,12 +35,16 @@ class QrPayload extends Equatable {
     this.checkpointCode,
     this.timestamp,
     this.nonce,
+    this.signedFields,
+    this.notAfter,
   });
 
-  bool get isLegacyPipe => checkpointCode != null;
+  bool get isV2 => signedFields != null;
 
-  /// Map that is signed by the server. The `signature` field itself is not
-  /// part of the signed message.
+  bool get isLegacyPipe => timestamp != null;
+
+  /// Map that is signed by the server for the v1 format. The `signature` field
+  /// itself is not part of the signed message.
   Map<String, dynamic> get signingMap => {
         'checkpoint_id': checkpointId,
         'version': version,
@@ -47,6 +56,9 @@ class QrPayload extends Equatable {
   String get signingString {
     if (isLegacyPipe) {
       return '$checkpointId|$checkpointCode|$timestamp|$nonce';
+    }
+    if (isV2) {
+      return QrSignatureVerifier.canonicalize(signedFields!);
     }
     return QrSignatureVerifier.canonicalize(signingMap);
   }
@@ -61,22 +73,45 @@ class QrPayload extends Equatable {
     try {
       final decoded = jsonDecode(raw);
       if (decoded is! Map) return null;
+      final map = <String, dynamic>{
+        for (final entry in decoded.entries) entry.key.toString(): entry.value,
+      };
 
-      final checkpointId = decoded['checkpoint_id']?.toString();
-      final issuedAtRaw = decoded['issued_at']?.toString();
-      final signature = decoded['signature']?.toString();
+      final checkpointId = map['checkpoint_id']?.toString();
+      final signature = map['signature']?.toString();
       if (checkpointId == null ||
-          issuedAtRaw == null ||
           signature == null ||
           checkpointId.isEmpty ||
           signature.isEmpty) {
         return null;
       }
 
+      if (map.containsKey('v')) {
+        final notAfterRaw = map['not_after']?.toString();
+        final notAfter =
+            notAfterRaw == null ? null : DateTime.tryParse(notAfterRaw)?.toUtc();
+        final signedFields = Map<String, dynamic>.from(map)..remove('signature');
+
+        return QrPayload(
+          checkpointId: checkpointId,
+          version: int.tryParse(map['v'].toString()) ?? 2,
+          issuedAt: notAfter ?? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+          issuedAtRaw: notAfterRaw ?? '',
+          signature: signature,
+          publicKeyId: map['key_id']?.toString() ?? '',
+          checkpointCode: map['checkpoint_code']?.toString(),
+          signedFields: signedFields,
+          notAfter: notAfter,
+        );
+      }
+
+      final issuedAtRaw = map['issued_at']?.toString();
+      if (issuedAtRaw == null) return null;
+
       final issuedAt = DateTime.tryParse(issuedAtRaw);
       if (issuedAt == null) return null;
 
-      final versionValue = decoded['version'];
+      final versionValue = map['version'];
       final version = versionValue is int
           ? versionValue
           : int.tryParse(versionValue?.toString() ?? '') ?? 1;
@@ -87,7 +122,7 @@ class QrPayload extends Equatable {
         issuedAt: issuedAt.toUtc(),
         issuedAtRaw: issuedAtRaw,
         signature: signature,
-        publicKeyId: decoded['public_key_id']?.toString() ?? '',
+        publicKeyId: map['public_key_id']?.toString() ?? '',
       );
     } catch (_) {
       return null;
@@ -128,5 +163,6 @@ class QrPayload extends Equatable {
         checkpointCode,
         timestamp,
         nonce,
+        notAfter,
       ];
 }

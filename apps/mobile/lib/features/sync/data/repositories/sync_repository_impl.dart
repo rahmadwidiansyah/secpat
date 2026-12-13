@@ -2,10 +2,12 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:secpat_mobile/core/database/app_database.dart';
 import 'package:secpat_mobile/core/database/dao/incidents_dao.dart';
 import 'package:secpat_mobile/core/database/dao/outbox_dao.dart';
 import 'package:secpat_mobile/core/database/dao/sync_state_dao.dart';
+import 'package:secpat_mobile/core/network/friendly_error.dart';
 import 'package:uuid/uuid.dart';
 
 import '../datasources/sync_remote_datasource.dart';
@@ -22,6 +24,7 @@ class SyncRepositoryImpl implements SyncRepository {
     'patrol.checkpoint_scanned',
   };
   static const _supportedPatrolStartEvents = {'patrol.start', 'patrol.started'};
+  static const _supportedChecklistEvents = {'patrol.checklist'};
   static const _supportedPatrolCompleteEvents = {
     'patrol.complete',
     'patrol.completed',
@@ -49,8 +52,10 @@ class SyncRepositoryImpl implements SyncRepository {
   final IncidentsDao? _incidentsDao;
   final Uuid _uuid;
 
-  bool _syncing = false;
+  bool _pushing = false;
+  bool _pulling = false;
   bool _syncRequestedAgain = false;
+  bool _pullRequestedAgain = false;
 
   SyncRepositoryImpl({
     required OutboxDao outboxDao,
@@ -95,53 +100,107 @@ class SyncRepositoryImpl implements SyncRepository {
   }
 
   @override
+  Future<void> clearRetrySchedule() async {
+    await _syncStateDao.deleteSyncState('retry_schedule');
+  }
+
+  @override
   Future<SyncResult> syncAll() async {
-    if (_syncing) {
+    final results = await Future.wait([syncPush(), syncPull()]);
+    return mergeSyncResults(results[0], results[1]);
+  }
+
+  @override
+  Future<SyncResult> syncPush() async {
+    if (_pushing) {
       _syncRequestedAgain = true;
       return const SyncResult(alreadyRunning: true);
     }
 
-    _syncing = true;
+    _pushing = true;
     try {
-      final pushed = await _syncAllOnce();
-      final pullCoordinator = _pullCoordinator;
-      if (pullCoordinator == null) return pushed;
+      var aggregate = const SyncResult();
+      do {
+        // A request that arrived during the run is honored once more instead
+        // of being dropped.
+        _syncRequestedAgain = false;
+        final cycle = await _syncAllOnce();
+        aggregate = SyncResult(
+          total: aggregate.total + cycle.total,
+          synced: aggregate.synced + cycle.synced,
+          rejected: aggregate.rejected + cycle.rejected,
+          retryable: aggregate.retryable + cycle.retryable,
+        );
 
+        // Media needs the id mappings written by the push above.
+        await _processMediaUploads();
+      } while (_syncRequestedAgain);
+
+      return aggregate;
+    } finally {
+      _pushing = false;
+    }
+  }
+
+  @override
+  Future<SyncResult> syncPull() async {
+    if (_pulling) {
+      // A pull that just started may not include changes committed after it
+      // began; run one more cycle instead of dropping the request.
+      _pullRequestedAgain = true;
+      return const SyncResult(alreadyRunning: true);
+    }
+
+    _pulling = true;
+    try {
+      SyncResult result;
+      do {
+        _pullRequestedAgain = false;
+        result = await _syncPullOnce();
+      } while (_pullRequestedAgain);
+
+      return result;
+    } finally {
+      _pulling = false;
+    }
+  }
+
+  Future<SyncResult> _syncPullOnce() async {
+    final pullCoordinator = _pullCoordinator;
+    if (pullCoordinator != null) {
       try {
         await pullCoordinator.syncPull(
           recoverFromExpiredCursor: () => pullCoordinator.recoverFromExpiredCursor(),
         );
       } catch (e) {
-        // Pull failed but push succeeded - still process media uploads
+        // Push may have succeeded, but the phone must never report a green
+        // sync when new server data could not be pulled.
+        return SyncResult(pullFailed: true, pullError: friendlyErrorMessage(e));
       }
+    }
 
-      // Process media uploads for synced events
-      if (_mediaUploadCoordinator != null) {
-        try {
-          await _mediaUploadCoordinator.processPendingUploads(limit: 20);
-        } catch (e) {
-          // Media upload failures don't fail the sync
-        }
+    // Urgent incident inbox fallback (pull): fresh urgent broadcasts land
+    // in the local DB so the inbox can render offline. FCM push replaces
+    // this in Phase 3.
+    final urgentIncidentPuller = _urgentIncidentPuller;
+    if (urgentIncidentPuller != null) {
+      try {
+        await urgentIncidentPuller();
+      } catch (e) {
+        // Urgent pull failures don't fail the sync
       }
+    }
 
-      // Urgent incident inbox fallback (pull): fresh urgent broadcasts land
-      // in the local DB so the inbox can render offline. FCM push replaces
-      // this in Phase 3.
-      final urgentIncidentPuller = _urgentIncidentPuller;
-      if (urgentIncidentPuller != null) {
-        try {
-          await urgentIncidentPuller();
-        } catch (e) {
-          // Urgent pull failures don't fail the sync
-        }
-      }
+    return const SyncResult();
+  }
 
-      return pushed;
-    } finally {
-      _syncing = false;
-      if (_syncRequestedAgain) {
-        _syncRequestedAgain = false;
-      }
+  Future<void> _processMediaUploads() async {
+    if (_mediaUploadCoordinator == null) return;
+
+    try {
+      await _mediaUploadCoordinator.processPendingUploads(limit: 20);
+    } catch (e) {
+      // Media upload failures don't fail the sync
     }
   }
 
@@ -158,6 +217,7 @@ class SyncRepositoryImpl implements SyncRepository {
       final nextAttemptAt = DateTime.tryParse(nextAttemptAtRaw)?.toUtc();
       return nextAttemptAt == null || !nextAttemptAt.isAfter(now);
     }).toList();
+    debugPrint('[sync] pending=${allPending.length} ready=${pending.length}');
     if (pending.isEmpty) return const SyncResult();
 
     var synced = 0;
@@ -172,12 +232,14 @@ class SyncRepositoryImpl implements SyncRepository {
     }
 
     Future<void> markRetry(OutboxData entry, String error) async {
+      debugPrint('[sync] retry ${entry.eventType} ${entry.id}: $error');
       await _outboxDao.incrementAttempts(entry.id, error);
       await _scheduleRetry(entry, error);
       retryable++;
     }
 
     Future<void> markRejected(OutboxData entry, String error) async {
+      debugPrint('[sync] rejected ${entry.eventType} ${entry.id}: $error');
       await _outboxDao.markOutboxRejected(entry.id, error);
       await _clearRetrySchedule(entry.id);
       await _syncStateDao.setSyncState('last_error', jsonEncode(error));
@@ -188,9 +250,86 @@ class SyncRepositoryImpl implements SyncRepository {
     // create only one remote session for the local ID.
     final dutyIdMap = await _readIdMap('duty_id_map');
     final patrolIdMap = await _readIdMap('patrol_id_map');
+    final eventIdMap = await _readIdMap('patrol_event_id_map');
+
+    // Checkpoint and checklist events are batched: one HTTP request per chunk
+    // instead of one per event. The batch is flushed before any event that
+    // depends on it (start/complete/incident) and at the end of the run.
+    final batched = <_BatchedPush>[];
+
+    Future<void> flushBatch() async {
+      if (batched.isEmpty) return;
+      final chunk = List<_BatchedPush>.of(batched);
+      batched.clear();
+
+      final deviceId = await _deviceId();
+      if (deviceId == null || deviceId.isEmpty) {
+        for (final item in chunk) {
+          await markRetry(item.entry, 'DEVICE_ID_MISSING');
+        }
+        return;
+      }
+
+      try {
+        final response = await _remoteDataSource.pushEvents(
+          chunk.map((item) => item.event).toList(),
+          syncBatchId: _uuid.v7(),
+          deviceId: deviceId,
+        );
+
+        final byEventId = <String, Map<String, dynamic>>{};
+        for (final item in response.results) {
+          final id = item['event_id']?.toString();
+          if (id != null) byEventId[id] = item;
+        }
+
+        var eventMapChanged = false;
+        for (final item in chunk) {
+          final serverResult = byEventId[item.entry.idempotencyKey];
+          if (serverResult == null) {
+            await markRetry(item.entry, 'NO_SERVER_RESULT');
+            continue;
+          }
+
+          final status = serverResult['status']?.toString() ?? '';
+          final errorCode = serverResult['error_code']?.toString();
+          final retryableFlag = serverResult['retryable'] == true;
+
+          if (status == 'accepted' || status == 'duplicate') {
+            final serverEventId = serverResult['server_event_id']?.toString();
+            if (serverEventId != null &&
+                serverEventId.isNotEmpty &&
+                item.localEventId != null) {
+              eventIdMap[item.localEventId!] = serverEventId;
+              eventMapChanged = true;
+            }
+            await markSynced(item.entry);
+          } else if (status == 'rejected') {
+            await markRejected(item.entry, errorCode ?? 'REJECTED');
+          } else if (status == 'retryable_error' || retryableFlag) {
+            await markRetry(item.entry, errorCode ?? status.toUpperCase());
+          } else {
+            await markRetry(item.entry, errorCode ?? 'UNKNOWN_SERVER_RESULT');
+          }
+        }
+
+        if (eventMapChanged) {
+          await _writeIdMap('patrol_event_id_map', eventIdMap);
+        }
+      } catch (e) {
+        for (final item in chunk) {
+          await markRetry(item.entry, _errorMessage('BATCH_SYNC_FAILED', e));
+        }
+      }
+    }
 
     for (final entry in pending) {
       final type = entry.eventType;
+
+      if (!_supportedCheckpointEvents.contains(type) &&
+          !_supportedChecklistEvents.contains(type)) {
+        await flushBatch();
+      }
 
       if (_supportedDutyStartEvents.contains(type)) {
         final payload = _tryPayload(entry);
@@ -261,9 +400,15 @@ class SyncRepositoryImpl implements SyncRepository {
         }
 
         try {
+          final rawChallenges = payload['selfie_challenges'];
+          final selfieChallenges = rawChallenges is List
+              ? rawChallenges.map((e) => e.toString()).toList()
+              : null;
+
           final serverPatrolId = await _remoteDataSource.startPatrolSession(
             dutySessionId: serverDutyId,
             routeId: _string(payload['route_id']),
+            selfieChallenges: selfieChallenges,
             startedAtDevice: _dateTime(
               payload['started_at_device'] ??
                   payload['started_at'] ??
@@ -300,6 +445,10 @@ class SyncRepositoryImpl implements SyncRepository {
         }
 
         if (localPatrolId != null && patrolIdMap[localPatrolId] == null) {
+          if (await _hasRejectedDependency(localPatrolId)) {
+            await markRejected(entry, 'DEPENDENCY_REJECTED');
+            continue;
+          }
           await markRetry(entry, 'MISSING_PATROL_SESSION_ID_MAPPING');
           continue;
         }
@@ -328,49 +477,94 @@ class SyncRepositoryImpl implements SyncRepository {
             'data': {
               'checkpoint_id': checkpointId,
               if (gps != null) 'gps': gps,
+              if (payload['photo_status'] != null)
+                'photo_status': payload['photo_status'],
+              if (payload['photo_unavailable_reason'] != null)
+                'photo_unavailable_reason': payload['photo_unavailable_reason'],
+              if (payload['selfie_status'] != null)
+                'selfie_status': payload['selfie_status'],
+              if (payload['selfie_unavailable_reason'] != null)
+                'selfie_unavailable_reason': payload['selfie_unavailable_reason'],
             },
           };
 
-          final deviceId = await _deviceId();
-          if (deviceId == null || deviceId.isEmpty) {
-            await markRetry(entry, 'DEVICE_ID_MISSING');
-            continue;
-          }
-
-          final response = await _remoteDataSource.pushEvents(
-            [event],
-            syncBatchId: _uuid.v7(),
-            deviceId: deviceId,
-          );
-
-          Map<String, dynamic>? serverResult;
-          for (final item in response.results) {
-            if (item['event_id']?.toString() == entry.idempotencyKey) {
-              serverResult = item;
-              break;
-            }
-          }
-
-          if (serverResult == null) {
-            await markRetry(entry, 'NO_SERVER_RESULT');
-            continue;
-          }
-
-          final status = serverResult['status']?.toString() ?? '';
-          final errorCode = serverResult['error_code']?.toString();
-          final retryableFlag = serverResult['retryable'] == true;
-
-          if (status == 'accepted' || status == 'duplicate') {
-            await markSynced(entry);
-          } else if (status == 'rejected') {
-            await markRejected(entry, errorCode ?? 'REJECTED');
-          } else if (status == 'retryable_error' || retryableFlag) {
-            await markRetry(entry, errorCode ?? status.toUpperCase());
-          } else {
-            await markRetry(entry, errorCode ?? 'UNKNOWN_SERVER_RESULT');
-          }
+          batched.add(_BatchedPush(
+            entry: entry,
+            event: event,
+            localEventId: _string(payload['patrol_event_id']) ??
+                _string(payload['patrolEventId']),
+          ));
+          if (batched.length >= 100) await flushBatch();
         } catch (e) {
           await markRetry(entry, _errorMessage('CHECKPOINT_SYNC_FAILED', e));
+        }
+        continue;
+      }
+
+      if (_supportedChecklistEvents.contains(type)) {
+        final payload = _tryPayload(entry);
+        if (payload == null) {
+          await markRejected(entry, 'INVALID_EVENT_JSON');
+          continue;
+        }
+
+        final localPatrolId = _string(payload['patrol_session_id']) ??
+            _string(payload['patrolSessionId']);
+        final checkpointId = _string(payload['checkpoint_id']) ??
+            _string(payload['checkpointId']);
+        final serverPatrolId = localPatrolId == null
+            ? null
+            : patrolIdMap[localPatrolId];
+
+        if (serverPatrolId == null || checkpointId == null) {
+          await markRetry(entry, 'MISSING_PATROL_SESSION_OR_CHECKPOINT_ID');
+          continue;
+        }
+
+        final results = payload['results'];
+        if (results is! List || results.isEmpty) {
+          await markRejected(entry, 'MISSING_CHECKLIST_RESULTS');
+          continue;
+        }
+
+        if (localPatrolId != null && patrolIdMap[localPatrolId] == null) {
+          if (await _hasRejectedDependency(localPatrolId)) {
+            await markRejected(entry, 'DEPENDENCY_REJECTED');
+            continue;
+          }
+          await markRetry(entry, 'MISSING_PATROL_SESSION_ID_MAPPING');
+          continue;
+        }
+
+        try {
+          final checkedAt = _dateTime(
+                payload['checked_at'] ??
+                    payload['occurred_at_device'] ??
+                    payload['occurred_at'],
+              ) ??
+              entry.createdAt;
+
+          final event = <String, dynamic>{
+            'event_id': entry.idempotencyKey,
+            'event_type': 'checklist.submitted',
+            'schema_version': 1,
+            'local_sequence': await _localSequenceFor(entry.idempotencyKey),
+            'occurred_at': checkedAt.toIso8601String(),
+            'recorded_at_device': checkedAt.toIso8601String(),
+            'device_timezone': payload['device_timezone'],
+            'context': {
+              'patrol_session_id': serverPatrolId,
+              'checkpoint_id': checkpointId,
+            },
+            'data': {
+              'results': results,
+            },
+          };
+
+          batched.add(_BatchedPush(entry: entry, event: event));
+          if (batched.length >= 100) await flushBatch();
+        } catch (e) {
+          await markRetry(entry, _errorMessage('CHECKLIST_SYNC_FAILED', e));
         }
         continue;
       }
@@ -393,6 +587,16 @@ class SyncRepositoryImpl implements SyncRepository {
         }
 
         try {
+          // Evidence media must be uploaded before completion is pushed, or
+          // the server's evidence gate rejects it until a later retry.
+          if (_mediaUploadCoordinator != null) {
+            try {
+              await _mediaUploadCoordinator.processPendingUploads(limit: 20);
+            } catch (_) {
+              // Upload failures leave completion retryable.
+            }
+          }
+
           await _remoteDataSource.completePatrolSession(
             patrolSessionId: serverPatrolId,
             completedAtDevice: _dateTime(
@@ -573,6 +777,8 @@ class SyncRepositoryImpl implements SyncRepository {
       await markRejected(entry, 'UNSUPPORTED_EVENT_TYPE');
     }
 
+    await flushBatch();
+
     return SyncResult(
       total: pending.length,
       synced: synced,
@@ -583,6 +789,21 @@ class SyncRepositoryImpl implements SyncRepository {
 
   Future<String?> _deviceId() async {
     return _deviceIdProvider();
+  }
+
+  /// A checkpoint/checklist entry whose patrol start was permanently rejected
+  /// must not retry forever waiting for an id mapping that will never exist.
+  Future<bool> _hasRejectedDependency(String localPatrolId) async {
+    final rejected = await _outboxDao.getRejectedOutbox();
+    for (final entry in rejected) {
+      if (!_supportedPatrolStartEvents.contains(entry.eventType)) continue;
+      final payload = _tryPayload(entry);
+      final id = payload == null
+          ? null
+          : (_string(payload['patrol_session_id']) ?? _string(payload['id']));
+      if (id == localPatrolId) return true;
+    }
+    return false;
   }
 
   Future<void> _scheduleRetry(OutboxData entry, String error) async {
@@ -748,4 +969,16 @@ class SyncRepositoryImpl implements SyncRepository {
     }
     return '$prefix: $error';
   }
+}
+
+class _BatchedPush {
+  final OutboxData entry;
+  final Map<String, dynamic> event;
+  final String? localEventId;
+
+  const _BatchedPush({
+    required this.entry,
+    required this.event,
+    this.localEventId,
+  });
 }

@@ -1,0 +1,316 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/widgets.dart';
+import 'package:geolocator/geolocator.dart';
+
+import '../../patrol/presentation/bloc/patrol_state.dart';
+import '../data/satellite_tile_loader.dart';
+import '../data/site_map_repository.dart';
+import '../domain/map_models.dart';
+import '../domain/map_projection.dart';
+
+/// Background style for the map: the drawn scheme or cached satellite imagery.
+enum MapLayer { schematic, satellite }
+
+/// Holds map camera, selection, and snapshot state so switching tabs does not
+/// reset the map. Writes nothing: all data comes from [SiteMapRepository].
+class SiteMapController extends ChangeNotifier {
+  SiteMapController({
+    required SiteMapRepository repository,
+    PatrolState? Function()? readPatrolState,
+    String? Function()? readGuardUserId,
+    SatelliteTileLoader? tileLoader,
+  }) : _repository = repository,
+       _readPatrolState = readPatrolState,
+       _readGuardUserId = readGuardUserId,
+       _tileLoader = tileLoader;
+
+  SiteMapController.forTesting(MapSnapshot snapshot)
+    : _repository = null,
+      _readPatrolState = null,
+      _readGuardUserId = null,
+      _tileLoader = null,
+      _snapshot = snapshot;
+
+  final SiteMapRepository? _repository;
+  final PatrolState? Function()? _readPatrolState;
+  final String? Function()? _readGuardUserId;
+  final SatelliteTileLoader? _tileLoader;
+
+  MapSnapshot? _snapshot;
+  MapCamera _camera = mapCamera3D;
+  Position? _guardPosition;
+  Offset? _guardPlan;
+  MapPlacement? _selected;
+  Size? _viewport;
+  bool _userAdjusted = false;
+  StreamSubscription<Position>? _positionSub;
+
+  bool _loading = false;
+  bool _showLabels = true;
+  String? _error;
+  MapLayer _layer = MapLayer.schematic;
+  bool _gestureHintVisible = true;
+  List<SatelliteTile> _satelliteTiles = const [];
+  bool _satelliteLoading = false;
+  bool _satelliteUnavailable = false;
+
+  MapSnapshot? get snapshot => _snapshot;
+  MapCamera get camera => _camera;
+  Position? get guardPosition => _guardPosition;
+  Offset? get guardPlan => _guardPlan;
+  MapPlacement? get selected => _selected;
+  bool get loading => _loading;
+  bool get showLabels => _showLabels;
+  String? get error => _error;
+  bool get hasData => _snapshot != null;
+  MapLayer get layer => _layer;
+  List<SatelliteTile> get satelliteTiles => _satelliteTiles;
+  bool get satelliteLoading => _satelliteLoading;
+  bool get satelliteUnavailable => _satelliteUnavailable;
+  bool get gestureHintVisible => _gestureHintVisible;
+  String get satelliteAttribution =>
+      _tileLoader?.attribution ?? '© Esri, Maxar, Earthstar Geographics';
+
+  /// Pins as currently projected. Rebuilt on demand so gestures never need a
+  /// repaint to update hit targets.
+  List<MapHit> get hits {
+    final snapshot = _snapshot;
+    final size = _viewport;
+    if (snapshot == null || size == null) return const [];
+    return [
+      for (final placement in snapshot.placements)
+        MapHit(
+          type: placement.type,
+          id: placement.id,
+          screen: projectPoint(
+            plan: placement.plan,
+            camera: _camera,
+            size: size,
+          ),
+          radius: 22,
+          label: placement.label,
+        ),
+    ];
+  }
+
+  List<MapHit> get debugHits => hits;
+
+  void updateViewport(Size size) {
+    if (_viewport == size) return;
+    _viewport = size;
+    if (_snapshot != null && !_userAdjusted) _fitToBounds();
+  }
+
+  /// Frames the whole compound on first load (and after reset) so the map is
+  /// not half off-screen on a phone.
+  void _fitToBounds() {
+    final snapshot = _snapshot;
+    final viewport = _viewport;
+    if (snapshot == null || viewport == null) return;
+    final bounds = snapshot.layout.bounds;
+    final spanX = math.max(1.0, bounds.maxX - bounds.minX);
+    final spanY = math.max(1.0, bounds.maxY - bounds.minY);
+    final zoom = math.min(
+      viewport.width / (spanX * 1.15),
+      viewport.height / (spanY * 1.15),
+    );
+    _camera = clampCamera(_camera.copyWith(zoom: zoom, panX: 0, panY: 0));
+  }
+
+  MapHit? hitAt(Offset point) => hitTest(hits, point);
+
+  Future<void> refresh() async {
+    final repository = _repository;
+    if (repository == null) return;
+
+    _loading = true;
+    _error = null;
+    notifyListeners();
+
+    try {
+      _snapshot = await repository.load(
+        patrolState: _readPatrolState?.call(),
+        guardUserId: _readGuardUserId?.call(),
+      );
+      if (!_userAdjusted) _fitToBounds();
+      if (_selected != null) {
+        final match = _snapshot!.placements.where((p) => p.id == _selected!.id);
+        _selected = match.isEmpty ? null : match.first;
+      }
+    } catch (e) {
+      _error = 'Peta belum bisa dimuat: $e';
+    } finally {
+      _loading = false;
+      notifyListeners();
+    }
+  }
+
+  void dismissGestureHint() {
+    if (!_gestureHintVisible) return;
+    _gestureHintVisible = false;
+    notifyListeners();
+  }
+
+  void rotateBy(Offset delta) {
+    _userAdjusted = true;
+    _gestureHintVisible = false;
+    _camera = clampCamera(
+      _camera.copyWith(
+        yaw: _camera.yaw + delta.dx * 0.008,
+        pitch: _camera.pitch + delta.dy * 0.006,
+      ),
+    );
+    notifyListeners();
+  }
+
+  void panBy(Offset delta) {
+    _userAdjusted = true;
+    _gestureHintVisible = false;
+    _camera = clampCamera(
+      _camera.copyWith(
+        panX: _camera.panX + delta.dx,
+        panY: _camera.panY + delta.dy,
+      ),
+      size: _viewport,
+    );
+    notifyListeners();
+  }
+
+  void zoomBy(double factor) => setZoom(_camera.zoom * factor);
+
+  void setZoom(double zoom) {
+    _userAdjusted = true;
+    _gestureHintVisible = false;
+    _camera = clampCamera(_camera.copyWith(zoom: zoom));
+    notifyListeners();
+  }
+
+  void toggleProjection() {
+    final next = _camera.is3D ? mapCamera2D : mapCamera3D;
+    _camera = _camera.copyWith(
+      is3D: next.is3D,
+      yaw: next.yaw,
+      pitch: next.pitch,
+    );
+    notifyListeners();
+  }
+
+  /// Two-finger vertical drag tilts between the flat 2D view and the 3D view.
+  void tiltBy(double delta) {
+    _userAdjusted = true;
+    _gestureHintVisible = false;
+    final pitch = (_camera.pitch + delta).clamp(0.42, 1.54);
+    _camera = clampCamera(
+      _camera.copyWith(pitch: pitch, is3D: pitch < 1.2),
+    );
+    notifyListeners();
+  }
+
+  /// Two-finger twist rotates the plan; the angle is absolute from gesture start.
+  void setYaw(double yaw) {
+    _userAdjusted = true;
+    _camera = clampCamera(_camera.copyWith(yaw: yaw));
+    notifyListeners();
+  }
+
+  void setLayer(MapLayer layer) {
+    if (_layer == layer) return;
+    _layer = layer;
+    notifyListeners();
+    if (layer == MapLayer.satellite && _satelliteTiles.isEmpty) {
+      unawaited(loadSatelliteTiles());
+    }
+  }
+
+  void toggleLayer() => setLayer(
+    _layer == MapLayer.satellite ? MapLayer.schematic : MapLayer.satellite,
+  );
+
+  /// Downloads (or reuses cached) satellite tiles for the current layout.
+  Future<void> loadSatelliteTiles() async {
+    final loader = _tileLoader;
+    final snapshot = _snapshot;
+    if (loader == null || snapshot == null || _satelliteLoading) return;
+    if (_satelliteTiles.isNotEmpty) return;
+
+    _satelliteLoading = true;
+    _satelliteUnavailable = false;
+    notifyListeners();
+    try {
+      final tiles = await loader.load(snapshot.layout);
+      _satelliteTiles = tiles;
+      _satelliteUnavailable = tiles.isEmpty;
+    } catch (_) {
+      _satelliteUnavailable = true;
+    } finally {
+      _satelliteLoading = false;
+      notifyListeners();
+    }
+  }
+
+  void resetCamera() {
+    _userAdjusted = false;
+    _camera = _camera.is3D ? mapCamera3D : mapCamera2D;
+    _fitToBounds();
+    notifyListeners();
+  }
+
+  void toggleLabels() {
+    _showLabels = !_showLabels;
+    notifyListeners();
+  }
+
+  void selectMarker(MapPlacement? placement) {
+    _selected = placement;
+    notifyListeners();
+  }
+
+  void selectAt(Offset point) {
+    final hit = hitAt(point);
+    if (hit == null) {
+      selectMarker(null);
+      return;
+    }
+    final snapshot = _snapshot;
+    if (snapshot == null) return;
+    final matches = snapshot.placements.where((p) => p.id == hit.id);
+    selectMarker(matches.isEmpty ? null : matches.first);
+  }
+
+  Future<void> startPositionUpdates() async {
+    final repository = _repository;
+    if (repository == null || _positionSub != null) return;
+    _positionSub = repository.guardPositions().listen((position) {
+      _guardPosition = position;
+      _guardPlan = _planFor(position);
+      notifyListeners();
+    }, onError: (_) {});
+  }
+
+  Offset? _planFor(Position position) {
+    final geo = _snapshot?.layout.geo;
+    if (geo == null) return null;
+    try {
+      final plan = geo.planFromGeo(
+        latitude: position.latitude,
+        longitude: position.longitude,
+      );
+      return _snapshot!.layout.bounds.contains(plan) ? plan : null;
+    } on StateError {
+      return null;
+    }
+  }
+
+  void stopPositionUpdates() {
+    _positionSub?.cancel();
+    _positionSub = null;
+  }
+
+  @override
+  void dispose() {
+    stopPositionUpdates();
+    super.dispose();
+  }
+}

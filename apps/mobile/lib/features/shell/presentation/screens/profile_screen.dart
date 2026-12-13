@@ -1,6 +1,13 @@
+import 'package:secpat_mobile/core/navigation/slide_page_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import 'package:secpat_mobile/core/emergency/emergency_call_helper.dart';
+import 'package:secpat_mobile/core/theme/app_theme.dart';
+import 'package:secpat_mobile/core/theme/app_tokens.dart';
+import 'package:secpat_mobile/core/theme/theme_mode_scope.dart';
+import 'package:secpat_mobile/core/widgets/glass_card.dart';
+import 'package:secpat_mobile/core/widgets/primitives.dart';
 import 'package:secpat_mobile/features/auth/domain/entities/user.dart';
 import 'package:secpat_mobile/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:secpat_mobile/features/auth/presentation/bloc/auth_event.dart';
@@ -15,83 +22,209 @@ class ProfileScreen extends StatelessWidget {
     return BlocBuilder<AuthBloc, AuthState>(
       builder: (context, state) {
         final user = state is Authenticated ? state.user : null;
-        return ListView(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-          children: [
-            _UserCard(user: user),
-            const SizedBox(height: 24),
-            const Divider(),
-            const ListTile(
-              leading: Icon(Icons.info_outline),
-              title: Text('SecPat Mobile'),
-              subtitle: Text('Aplikasi patroli keamanan fase 2'),
-            ),
-            const ListTile(
-              leading: Icon(Icons.storage_outlined),
-              title: Text('Mode offline'),
-              subtitle: Text('Data tersimpan lokal dan disinkronkan saat online'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.face_retouching_natural),
-              title: const Text('Verifikasi Wajah'),
-              subtitle: const Text('Catat hasil pemeriksaan dan status model'),
-              onTap: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => const FaceVerificationScreen(),
+        final themeScope = ThemeModeScope.maybeOf(context);
+        final glass = GlassColors.of(context);
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+
+        return Scaffold(
+          backgroundColor: glass.canvas,
+          body: SafeArea(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+              children: [
+                _UserHeader(user: user),
+                const SizedBox(height: AppSpacing.xl),
+                const Eyebrow('Tampilan Aplikasi'),
+                GlassCard(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
                   ),
-                );
-              },
+                  onTap: themeScope == null
+                      ? null
+                      : () => themeScope.onChanged(
+                          isDark ? ThemeMode.light : ThemeMode.dark,
+                        ),
+                  child: Row(
+                    children: [
+                      SquircleIcon(
+                        isDark
+                            ? Icons.dark_mode_outlined
+                            : Icons.light_mode_outlined,
+                      ),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              isDark
+                                  ? 'Mode Gelap (Dark)'
+                                  : 'Mode Terang (Light)',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: glass.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              themeScope?.themeMode == ThemeMode.system
+                                  ? 'Mengikuti sistem'
+                                  : isDark
+                                  ? 'Nyaman untuk patroli malam'
+                                  : 'Lebih jelas di siang hari',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: glass.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (themeScope != null)
+                        GlassSwitch(
+                          value: isDark,
+                          onChanged: (_) {
+                            themeScope.onChanged(
+                              isDark ? ThemeMode.light : ThemeMode.dark,
+                            );
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+                if (themeScope != null &&
+                    themeScope.themeMode != ThemeMode.system)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: () => themeScope.onChanged(ThemeMode.system),
+                      icon: const Icon(
+                        Icons.settings_suggest_outlined,
+                        size: 16,
+                      ),
+                      label: const Text('Ikuti sistem'),
+                    ),
+                  ),
+                const SizedBox(height: AppSpacing.lg),
+                const Eyebrow('Informasi & Sistem'),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: MenuTile(
+                        icon: Icons.storage_outlined,
+                        title: 'Mode offline',
+                        subtitle: 'Data lokal, sinkron saat online',
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: MenuTile(
+                        icon: Icons.face_retouching_natural,
+                        title: 'Verifikasi Wajah',
+                        subtitle: 'Catat hasil dan status model',
+                        onTap: () => Navigator.of(context).push(
+                          SlidePageRoute(
+                            builder: (_) => const FaceVerificationScreen(),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: MenuTile(
+                        icon: Icons.info_outline,
+                        title: 'SecPat Mobile',
+                        subtitle: 'Versi $appVersion',
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: MenuTile(
+                        icon: Icons.radio,
+                        title: 'Kontak Posko',
+                        subtitle: 'Saluran darurat pusat komando',
+                        onTap: () => EmergencyCallHelper().showAndCall(context),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                OutlinedButton.icon(
+                  onPressed: () =>
+                      context.read<AuthBloc>().add(const LogoutRequested()),
+                  icon: const Icon(Icons.logout, size: 16),
+                  label: const Text('Keluar'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: glass.danger,
+                    backgroundColor: glass.dangerBg,
+                    side: BorderSide(color: glass.dangerBorder),
+                    minimumSize: const Size.fromHeight(44),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 24),
-            FilledButton.icon(
-              onPressed: () {
-                context.read<AuthBloc>().add(const LogoutRequested());
-              },
-              icon: const Icon(Icons.logout),
-              label: const Text('Keluar'),
-              style: FilledButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.error,
-              ),
-            ),
-          ],
+          ),
         );
       },
     );
   }
 }
 
-class _UserCard extends StatelessWidget {
+class _UserHeader extends StatelessWidget {
   final User? user;
 
-  const _UserCard({this.user});
+  const _UserHeader({this.user});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final glass = GlassColors.of(context);
     return Column(
       children: [
-        const CircleAvatar(
-          radius: 36,
-          child: Icon(Icons.person, size: 40),
+        Container(
+          width: 68,
+          height: 68,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: glass.elevated,
+            border: Border.all(color: glass.borderStrong),
+          ),
+          child: Icon(Icons.person, size: 28, color: glass.textPrimary),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         Text(
           user?.name ?? 'Pengguna',
-          style: theme.textTheme.titleLarge,
+          style: theme.textTheme.titleLarge?.copyWith(fontSize: 17),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 2),
         Text(
           user?.username ?? '-',
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
+          style: TextStyle(fontSize: 12, color: glass.textMuted),
         ),
         if (user != null) ...[
-          const SizedBox(height: 4),
-          Chip(label: Text(user!.role)),
+          const SizedBox(height: 8),
+          AppBadge(
+            _roleLabel(user!.role),
+            tone: BadgeTone.neutral,
+            icon: Icons.badge_outlined,
+          ),
         ],
       ],
     );
   }
 }
+
+String _roleLabel(String role) => switch (role) {
+  'guard' => 'Satpam',
+  'supervisor' => 'Supervisor',
+  'admin' => 'Admin',
+  _ => role,
+};

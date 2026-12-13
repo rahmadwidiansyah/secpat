@@ -1,69 +1,637 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
 
-import 'package:secpat_mobile/features/duty/presentation/screens/duty_home_screen.dart';
-import 'package:secpat_mobile/features/incident/presentation/screens/incident_report_screen.dart';
-import 'package:secpat_mobile/features/incident/presentation/screens/urgent_inbox_screen.dart';
-import 'package:secpat_mobile/features/patrol/presentation/screens/patrol_screen.dart';
-import 'package:secpat_mobile/features/shell/presentation/screens/profile_screen.dart';
-import 'package:secpat_mobile/features/shell/presentation/widgets/bottom_nav_bar.dart';
-import 'package:secpat_mobile/features/shell/presentation/widgets/sync_status_action.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../../../../core/database/app_database.dart' hide SyncState;
+import '../../../../core/security/secure_storage.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../auth/presentation/bloc/auth_bloc.dart';
+import '../../../auth/presentation/bloc/auth_state.dart';
+import '../../../duty/presentation/bloc/duty_bloc.dart';
+import '../../../duty/presentation/bloc/duty_event.dart';
+import '../../../duty/presentation/bloc/duty_state.dart';
+import '../../../incident/presentation/bloc/incident_bloc.dart';
+import '../../../incident/domain/repositories/incident_repository.dart';
+import '../../../incident/presentation/screens/incident_feed_screen.dart';
+import '../../../incident/presentation/screens/incident_report_screen.dart';
+import '../../../incident/presentation/widgets/incident_detail_sheet.dart';
+import '../../../notifications/domain/app_notification.dart';
+import '../../../notifications/presentation/screens/notifications_screen.dart';
+import '../../../recap/domain/performance_recap.dart';
+import '../../../recap/presentation/screens/recap_screen.dart';
+import '../../../recap/presentation/screens/targets_screen.dart';
+import '../../../settings/presentation/screens/settings_screen.dart';
+import '../../../site/presentation/screens/site_hub_screen.dart';
+import '../../../incident/presentation/screens/urgent_inbox_screen.dart';
+import '../../../map/data/site_map_repository.dart';
+import '../../../map/data/satellite_tile_loader.dart';
+import '../../../map/domain/map_models.dart';
+import '../../../map/domain/site_layout.dart';
+import '../../../map/presentation/screens/map_tab.dart';
+import '../../../map/presentation/site_map_controller.dart';
+import '../../../patrol/domain/entities/patrol_session.dart' as patrol_entity;
+import '../../../patrol/domain/entities/route_checkpoint.dart' as patrol_entity;
+import '../../../patrol/presentation/bloc/patrol_bloc.dart';
+import '../../../patrol/presentation/bloc/patrol_event.dart';
+import '../../../patrol/presentation/bloc/patrol_state.dart';
+import '../../../patrol/presentation/widgets/qr_scanner_widget.dart';
+import '../../../duty/domain/entities/duty_assignment.dart';
+import '../../../duty/presentation/screens/duty_home_screen.dart';
+import '../../../sync/presentation/bloc/sync_bloc.dart';
+import '../../../tasks/presentation/screens/tasks_tab.dart';
+import 'profile_screen.dart';
+import '../widgets/identity_header.dart';
+import '../widgets/main_drawer.dart';
+import '../widgets/shell_top_tabs.dart';
+import '../widgets/sync_banner.dart';
 
 class MainShell extends StatefulWidget {
-  const MainShell({super.key});
+  const MainShell({super.key, this.database});
+
+  /// Optional so widget tests can mount the shell without a database; the map
+  /// then renders an empty schematic.
+  final AppDatabase? database;
 
   @override
   State<MainShell> createState() => _MainShellState();
 }
 
 class _MainShellState extends State<MainShell> {
-  int _selectedIndex = 0;
+  final _scaffoldKey = GlobalKey<ScaffoldState>();
+  late final SiteMapController _mapController;
+  SiteMapRepository? _mapRepository;
 
-  static Widget _createScreen(int index) {
-    switch (index) {
-      case 1:
-        return const PatrolScreen();
-      case 2:
-        return const IncidentReportScreen();
-      case 3:
-        return const UrgentInboxScreen();
-      case 4:
-        return const ProfileScreen();
-      default:
-        return const DutyHomeScreen();
+  StreamSubscription<PatrolState>? _patrolSub;
+  StreamSubscription<DutyState>? _dutySub;
+  StreamSubscription<Map<String, dynamic>>? _positionSub;
+  StreamSubscription<SyncState>? _syncSub;
+  SyncStatus? _lastSyncStatus;
+
+  int _selectedIndex = 0;
+  bool _tasksBuilt = false;
+  String? _bootstrappedUserId;
+
+  @visibleForTesting
+  SiteMapController get mapController => _mapController;
+
+  @override
+  void initState() {
+    super.initState();
+    final database = widget.database;
+    if (database == null) {
+      _mapController = SiteMapController.forTesting(
+        const MapSnapshot(
+          layout: SiteLayout(
+            id: 'empty',
+            title: 'Peta',
+            subtitle: '',
+            bounds: PlanBounds(minX: -160, minY: -160, maxX: 160, maxY: 160),
+          ),
+        ),
+      );
+    } else {
+      _mapRepository = SiteMapRepository(database);
+      _mapController = SiteMapController(
+        repository: _mapRepository!,
+        readPatrolState: () => context.read<PatrolBloc>().state,
+        readGuardUserId: _currentUserId,
+        tileLoader: SatelliteTileLoader(),
+      );
     }
   }
 
-  // Tab dimaterialkan saat pertama dikunjungi; setelah itu tetap hidup
-  // di IndexedStack (state tab tidak hilang saat pindah).
-  final List<Widget> _screens = [
-    _createScreen(0),
-    const SizedBox.shrink(),
-    const SizedBox.shrink(),
-    const SizedBox.shrink(),
-    const SizedBox.shrink(),
-  ];
+  String? _currentUserId() {
+    final state = context.read<AuthBloc>().state;
+    return state is Authenticated ? state.user.id : null;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+
+    final userId = _currentUserId();
+    if (userId != null && userId != _bootstrappedUserId) {
+      _bootstrappedUserId = userId;
+      final dutyBloc = context.read<DutyBloc>();
+      final patrolBloc = context.read<PatrolBloc>();
+      dutyBloc.add(LoadSchedules(userId));
+      dutyBloc.add(ActiveDutySessionSubscriptionRequested(userId));
+      patrolBloc.add(ActivePatrolSessionLoaded(userId));
+      patrolBloc.add(ActivePatrolSessionSubscriptionRequested(userId));
+      unawaited(_mapController.refresh());
+      unawaited(_mapController.startPositionUpdates());
+    }
+
+    _patrolSub ??= context.read<PatrolBloc>().stream.listen((_) {
+      unawaited(_mapController.refresh());
+    });
+    _dutySub ??= context.read<DutyBloc>().stream.listen((_) {
+      unawaited(_mapController.refresh());
+    });
+
+    // Master sync finishes after the first LoadSchedules on a cold start.
+    // Without this, the UI keeps the empty state even though the directory and
+    // assignments are already in SQLite.
+    _syncSub ??= context.read<SyncBloc>().stream.listen((state) {
+      if (state.status == SyncStatus.success &&
+          _lastSyncStatus != SyncStatus.success) {
+        final userId = _currentUserId();
+        if (userId != null) {
+          context.read<DutyBloc>().add(LoadSchedules(userId));
+          unawaited(_mapController.refresh());
+        }
+      }
+      _lastSyncStatus = state.status;
+    });
+  }
+
+  @override
+  void dispose() {
+    _patrolSub?.cancel();
+    _dutySub?.cancel();
+    _positionSub?.cancel();
+    _syncSub?.cancel();
+    _mapController.dispose();
+    super.dispose();
+  }
+
+  void _openLegacy(int index) {
+    final screen = switch (index) {
+      1 => const IncidentFeedScreen(),
+      2 => const UrgentInboxScreen(),
+      3 => const ProfileScreen(),
+      _ => const DutyHomeScreen(),
+    };
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
+  }
+
+  Future<void> _openPage(String title) async {
+    final database = widget.database;
+    final repository = _mapRepository;
+    if (database == null || repository == null) {
+      _openComingSoon(title);
+      return;
+    }
+
+    switch (title) {
+      case 'Zona & Posko':
+        final layout = await repository.layout();
+        final buildings = await database.buildingsDao.getAllBuildings();
+        final zones = await database.zonesDao.getAllZones();
+        final checkpoints = await database.checkpointsDao
+            .getActiveCheckpoints();
+        final counts = <String, int>{};
+        for (final checkpoint in checkpoints) {
+          counts[checkpoint.zoneId] = (counts[checkpoint.zoneId] ?? 0) + 1;
+        }
+        final hubBuildings = [
+          for (final building in buildings)
+            SiteHubBuilding(
+              name: building.name,
+              zones: [
+                for (final zone in zones.where(
+                  (z) => z.buildingId == building.id,
+                ))
+                  SiteHubZone(
+                    name: zone.name,
+                    checkpointCount: counts[zone.id] ?? 0,
+                  ),
+              ],
+            ),
+        ];
+        if (!mounted) return;
+        _push(SiteHubScreen(layout: layout, buildings: hubBuildings));
+
+      case 'Notifikasi':
+        final store = ReadStateStore();
+        final readIds = await store.readIds();
+        if (!mounted) return;
+        final incidents = context.read<IncidentBloc>().state.urgentIncidents;
+        final duty = context.read<DutyBloc>().state;
+        final items = deriveNotifications(
+          urgentIncidents: incidents,
+          schedules: duty is SchedulesLoaded ? duty.schedules : const [],
+          readIds: readIds,
+          now: DateTime.now(),
+        );
+        _push(NotificationsScreen(items: items, store: store));
+
+      case 'Rekap Kinerja':
+        final userId = _currentUserId();
+        if (userId == null) {
+          _openComingSoon(title);
+          return;
+        }
+        final sessions = await database.patrolSessionsDao
+            .getPatrolSessionsForGuardSince(
+              userId,
+              DateTime.now().subtract(const Duration(days: 7)),
+            );
+        final eventsPerSession = <String, int>{};
+        for (final session in sessions) {
+          eventsPerSession[session.id] =
+              (await database.patrolEventsDao.getPatrolEventsBySession(
+                session.id,
+              )).length;
+        }
+        if (!mounted) return;
+        _push(
+          RecapScreen(
+            recap: buildRecap(
+              sessions: sessions.map(_toEntitySession).toList(growable: false),
+              eventsPerSession: eventsPerSession,
+              now: DateTime.now(),
+            ),
+          ),
+        );
+
+      case 'Target & Pencapaian':
+        final duty = context.read<DutyBloc>().state;
+        final assignment = duty is SchedulesLoaded && duty.schedules.isNotEmpty
+            ? duty.schedules.first
+            : null;
+        final patrol = context.read<PatrolBloc>().state;
+        final active = patrol is PatrolActive ? patrol : null;
+        var completed = 0;
+        if (assignment != null) {
+          final today = await database.patrolSessionsDao
+              .getPatrolSessionsForGuardSince(
+                assignment.guardUserId,
+                DateTime.now().subtract(const Duration(hours: 24)),
+              );
+          completed = today
+              .where((s) => s.assignmentId == assignment.assignmentId)
+              .length;
+        }
+        if (!mounted) return;
+        _push(
+          TargetsScreen(
+            expectedRounds: assignment?.expectedPatrolCount ?? 0,
+            completedRounds: completed,
+            requiredCheckpoints: active == null
+                ? 0
+                : active.routeCheckpoints.where((rc) => rc.isRequired).length,
+            doneCheckpoints: active?.completedEvents.length ?? 0,
+            assignmentName: assignment?.routeName,
+          ),
+        );
+
+      case 'Pengaturan & Bantuan':
+        _push(const SettingsScreen());
+
+      default:
+        _openComingSoon(title);
+    }
+  }
+
+  patrol_entity.PatrolSession _toEntitySession(PatrolSession row) =>
+      patrol_entity.PatrolSession(
+        id: row.id,
+        dutySessionId: row.dutySessionId,
+        guardUserId: row.guardUserId,
+        assignmentId: row.assignmentId,
+        routeId: row.routeId,
+        routeVersionSnapshot: row.routeVersionSnapshot,
+        runNumber: row.runNumber,
+        sequenceModeSnapshot: row.sequenceModeSnapshot,
+        status: row.status,
+        startedAtServer: row.startedAtServer,
+        completedAtServer: row.completedAtServer,
+        startedAtDevice: row.startedAtDevice,
+        completedAtDevice: row.completedAtDevice,
+        syncedAt: row.syncedAt,
+      );
+
+  void _push(Widget screen) {
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
+  }
+
+  void _openComingSoon(String title) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => _ComingSoonScreen(title: title)),
+    );
+  }
+
+  void _checkIn(DutyAssignment assignment) {
+    final userId = _currentUserId();
+    if (userId == null) return;
+    final storage = context.read<SecureStorage>();
+    storage.getServerDeviceId().then((deviceId) {
+      if (!mounted) return;
+      context.read<DutyBloc>().add(
+        CheckInRequested(
+          assignmentId: assignment.assignmentId,
+          guardUserId: userId,
+          deviceId: deviceId ?? '',
+        ),
+      );
+    });
+  }
+
+  void _startRound(DutyAssignment assignment) {
+    final duty = context.read<DutyBloc>().state;
+    if (duty is! SchedulesLoaded || duty.activeDutySession == null) return;
+    final active = duty.activeDutySession!;
+    final userId = _currentUserId();
+    if (userId == null) return;
+
+    context.read<PatrolBloc>().add(
+      StartPatrolRequested(
+        dutySessionId: active.id,
+        guardUserId: userId,
+        assignmentId: active.assignmentId,
+        routeId: assignment.routeId,
+        routeVersion: assignment.routeVersion,
+        sequenceMode: assignment.sequenceMode,
+      ),
+    );
+  }
+
+  void _completeRound() {
+    final patrol = context.read<PatrolBloc>().state;
+    if (patrol is! PatrolActive) return;
+    context.read<PatrolBloc>().add(
+      CompletePatrolRequested(patrol.patrolSession.id),
+    );
+  }
+
+  void _checkOut() {
+    final duty = context.read<DutyBloc>().state;
+    if (duty is SchedulesLoaded && duty.activeDutySession != null) {
+      context.read<DutyBloc>().add(
+        CheckOutRequested(duty.activeDutySession!.id),
+      );
+    } else if (duty is DutyActive) {
+      context.read<DutyBloc>().add(CheckOutRequested(duty.dutySession.id));
+    }
+  }
+
+  Future<void> _openIncidentDetail(MapPlacement placement) async {
+    final repository = context.read<IncidentRepository>();
+    try {
+      final detail = await repository.getIncidentDetail(placement.id);
+      if (!mounted) return;
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: GlassColors.of(context).sheet,
+        builder: (sheetContext) => IncidentDetailSheet(
+          detail: detail,
+          onClose: () => Navigator.of(sheetContext).maybePop(),
+          onAcknowledge: () async {
+            await repository.acknowledgeIncident(placement.id);
+            if (!mounted) return;
+            Navigator.of(sheetContext).maybePop();
+            context.read<IncidentBloc>().add(const RefreshUrgentIncidents());
+            ScaffoldMessenger.of(context)
+                .showSnackBar(const SnackBar(content: Text('Insiden diakui.')));
+          },
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Detail insiden belum bisa dimuat: $e')),
+      );
+    }
+  }
+
+  void _onScan(MapPlacement placement) {
+    final patrol = context.read<PatrolBloc>().state;
+    if (patrol is! PatrolActive) return;
+    for (final rc in patrol.routeCheckpoints) {
+      if (rc.checkpointId == placement.id) {
+        _onScanRoute(rc);
+        return;
+      }
+    }
+  }
+
+  void _onScanRoute(patrol_entity.RouteCheckpoint routeCheckpoint) {
+    final patrol = context.read<PatrolBloc>().state;
+    if (patrol is! PatrolActive) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => QrScannerScreen(
+          session: patrol.patrolSession,
+          routeCheckpoint: routeCheckpoint,
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    final glass = GlassColors.of(context);
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('SecPat'),
-        actions: const [SyncStatusAction()],
-      ),
-      body: IndexedStack(
-        index: _selectedIndex,
-        children: _screens,
-      ),
-      bottomNavigationBar: SecPatBottomNavBar(
-        selectedIndex: _selectedIndex,
-        onDestinationSelected: (index) {
-          if (_screens[index] is SizedBox) {
-            _screens[index] = _createScreen(index);
-          }
-          setState(() {
-            _selectedIndex = index;
-          });
+      key: _scaffoldKey,
+      backgroundColor: glass.canvas,
+      drawer: BlocBuilder<AuthBloc, AuthState>(
+        builder: (context, authState) {
+          final user = authState is Authenticated ? authState.user : null;
+          return MainDrawer(
+            name: user?.name ?? 'Satpam',
+            role: user?.role ?? 'guard',
+            onClose: () => _scaffoldKey.currentState?.closeDrawer(),
+            onOpenLegacy: _openLegacy,
+            onSelectTasksTab: () => setState(() {
+              _selectedIndex = 1;
+              _tasksBuilt = true;
+            }),
+            onOpenPage: _openPage,
+          );
         },
+      ),
+      body: SafeArea(
+        bottom: false,
+        child: Stack(
+          children: [
+            Positioned(
+              top: -90,
+              left: -70,
+              child: _AmbientOrb(
+                color: glass.textPrimary.withValues(alpha: 0.045),
+              ),
+            ),
+            Positioned(
+              bottom: 100,
+              right: -90,
+              child: _AmbientOrb(
+                color: glass.textSecondary.withValues(alpha: 0.035),
+              ),
+            ),
+            Column(
+              children: [
+                _buildHeader(),
+                ShellTopTabs(
+                  selectedIndex: _selectedIndex,
+                  onSelected: (index) => setState(() {
+                    _selectedIndex = index;
+                    if (index == 1) _tasksBuilt = true;
+                  }),
+                ),
+                const SyncBanner(),
+                Expanded(
+                  child: IndexedStack(
+                    index: _selectedIndex,
+                    children: [
+                      MapTab(
+                        controller: _mapController,
+                        onScan: _onScan,
+                        onOpenIncident: _openIncidentDetail,
+                        onOpenCheckpointDetail: (_) =>
+                            _openComingSoon('Detail checkpoint'),
+                        onReportIncident: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const IncidentReportScreen(),
+                          ),
+                        ),
+                      ),
+                      _tasksBuilt
+                          ? TasksTab(
+                              onScan: (rc) => _onScanRoute(rc),
+                              onCheckIn: _checkIn,
+                              onStartRound: _startRound,
+                              onCompleteRound: _completeRound,
+                              onCheckOut: _checkOut,
+                            )
+                          : const SizedBox.shrink(),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeader() {
+    return BlocBuilder<AuthBloc, AuthState>(
+      builder: (context, authState) {
+        final user = authState is Authenticated ? authState.user : null;
+        return BlocBuilder<DutyBloc, DutyState>(
+          builder: (context, dutyState) {
+            return BlocBuilder<PatrolBloc, PatrolState>(
+              builder: (context, patrolState) {
+                return BlocBuilder<IncidentBloc, IncidentState>(
+                  builder: (context, incidentState) {
+                    final active = patrolState is PatrolActive
+                        ? patrolState
+                        : null;
+                    final required = active == null
+                        ? 0
+                        : active.routeCheckpoints
+                              .where((rc) => rc.isRequired)
+                              .length;
+                    final done = active == null
+                        ? 0
+                        : active.completedEvents
+                              .where(
+                                (event) => active.routeCheckpoints.any(
+                                  (rc) =>
+                                      rc.isRequired &&
+                                      rc.checkpointId == event.checkpointId,
+                                ),
+                              )
+                              .length;
+
+                    return BlocBuilder<SyncBloc, SyncState>(
+                      builder: (context, syncState) {
+                        final indicator = switch (syncState.status) {
+                          SyncStatus.inProgress => SyncIndicator.syncing,
+                          SyncStatus.error => SyncIndicator.failed,
+                          SyncStatus.offline => SyncIndicator.offline,
+                          SyncStatus.needsReview => SyncIndicator.pending,
+                          _ => syncState.pendingCount > 0
+                              ? SyncIndicator.pending
+                              : SyncIndicator.synced,
+                        };
+                        return IdentityHeader(
+                          name: user?.name ?? 'Satpam',
+                          role: user?.role ?? 'guard',
+                          dutyLabel: _dutyLabel(dutyState),
+                          checkpointLabel:
+                              active == null ? '–' : '$done/$required',
+                          urgentCount: incidentState.urgentIncidents.length,
+                          syncIndicator: indicator,
+                          onOpenDrawer: () =>
+                              _scaffoldKey.currentState?.openDrawer(),
+                          onSyncTap: () => context.read<SyncBloc>().add(
+                            const SyncRequested(force: true),
+                          ),
+                        );
+                      },
+                    );
+                  },
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+  }
+
+  String _dutyLabel(DutyState state) {
+    final session = switch (state) {
+      DutyActive(:final dutySession) => dutySession,
+      SchedulesLoaded(:final activeDutySession) => activeDutySession,
+      _ => null,
+    };
+    if (session != null) {
+      final started = session.checkInDeviceAt;
+      if (started == null) return 'Bertugas';
+      final elapsed = DateTime.now().difference(started);
+      final h = elapsed.inHours.toString().padLeft(2, '0');
+      final m = (elapsed.inMinutes % 60).toString().padLeft(2, '0');
+      final s = (elapsed.inSeconds % 60).toString().padLeft(2, '0');
+      return 'Bertugas · $h:$m:$s';
+    }
+    return 'Belum bertugas';
+  }
+}
+
+class _ComingSoonScreen extends StatelessWidget {
+  const _ComingSoonScreen({required this.title});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final glass = GlassColors.of(context);
+    return Scaffold(
+      backgroundColor: glass.canvas,
+      appBar: AppBar(title: Text(title)),
+      body: Center(
+        child: Text(
+          'Halaman ini belum tersedia.',
+          style: TextStyle(color: glass.textMuted),
+        ),
+      ),
+    );
+  }
+}
+
+/// Cheap ambient depth: a radial gradient, no blur layer.
+class _AmbientOrb extends StatelessWidget {
+  final Color color;
+
+  const _AmbientOrb({required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Container(
+        width: 280,
+        height: 280,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: RadialGradient(colors: [color, color.withValues(alpha: 0)]),
+        ),
       ),
     );
   }

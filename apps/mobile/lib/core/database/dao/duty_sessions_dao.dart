@@ -17,14 +17,16 @@ class DutySessionsDao {
   Future<DutySession?> getActiveDutySession(String guardUserId) async {
     return (_db.select(_db.dutySessions)
           ..where((t) => t.guardUserId.equals(guardUserId) & t.status.equals('active'))
-          ..orderBy([(t) => OrderingTerm.desc(t.checkInDeviceAt)]))
+          ..orderBy([(t) => OrderingTerm.desc(t.checkInDeviceAt)])
+          ..limit(1))
         .getSingleOrNull();
   }
 
   Stream<DutySession?> watchActiveDutySession(String guardUserId) {
     return (_db.select(_db.dutySessions)
           ..where((t) => t.guardUserId.equals(guardUserId) & t.status.equals('active'))
-          ..orderBy([(t) => OrderingTerm.desc(t.checkInDeviceAt)]))
+          ..orderBy([(t) => OrderingTerm.desc(t.checkInDeviceAt)])
+          ..limit(1))
         .watchSingleOrNull();
   }
 

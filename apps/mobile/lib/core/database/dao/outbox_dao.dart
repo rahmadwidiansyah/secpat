@@ -23,7 +23,12 @@ class OutboxDao {
   Future<List<OutboxData>> getPendingOutbox({int limit = 50}) async {
     return (_db.select(_db.outbox)
           ..where((t) => t.status.equals('pending'))
-          ..orderBy([(t) => OrderingTerm.asc(t.createdAt)])
+          // created_at is stored at second precision; id (UUIDv7) preserves the
+          // original insertion order for events created in the same second.
+          ..orderBy([
+            (t) => OrderingTerm.asc(t.createdAt),
+            (t) => OrderingTerm.asc(t.id),
+          ])
           ..limit(limit))
         .get();
   }
@@ -65,5 +70,23 @@ class OutboxDao {
       ..where(_db.outbox.status.equals('pending'));
     final result = await query.getSingle();
     return result.read(_db.outbox.id.count()) ?? 0;
+  }
+
+  Future<List<OutboxData>> getRejectedOutbox() {
+    return (_db.select(_db.outbox)
+          ..where((t) => t.status.equals('rejected')))
+        .get();
+  }
+
+  /// Whether a pending entry's payload mentions [fragment] (e.g. a session id),
+  /// regardless of how many entries are queued.
+  Future<bool> hasPendingPayloadContaining(String fragment) async {
+    final row = await (_db.select(_db.outbox)
+          ..where((t) =>
+              t.status.equals('pending') &
+              t.payloadJson.like('%$fragment%'))
+          ..limit(1))
+        .getSingleOrNull();
+    return row != null;
   }
 }

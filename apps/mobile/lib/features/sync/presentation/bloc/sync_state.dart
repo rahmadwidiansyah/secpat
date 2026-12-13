@@ -8,6 +8,9 @@ class SyncState extends Equatable {
   final DateTime? lastSyncedAt;
   final SyncResult result;
   final String? message;
+  final bool pullFailed;
+  final String? pullError;
+  final DateTime? lastPulledAt;
 
   const SyncState({
     this.status = SyncStatus.idle,
@@ -15,6 +18,9 @@ class SyncState extends Equatable {
     this.lastSyncedAt,
     this.result = const SyncResult(),
     this.message,
+    this.pullFailed = false,
+    this.pullError,
+    this.lastPulledAt,
   });
 
   SyncState copyWith({
@@ -23,6 +29,9 @@ class SyncState extends Equatable {
     DateTime? lastSyncedAt,
     SyncResult? result,
     Object? message = _sentinel,
+    bool? pullFailed,
+    Object? pullError = _sentinel,
+    DateTime? lastPulledAt,
   }) {
     return SyncState(
       status: status ?? this.status,
@@ -30,6 +39,10 @@ class SyncState extends Equatable {
       lastSyncedAt: lastSyncedAt ?? this.lastSyncedAt,
       result: result ?? this.result,
       message: message == _sentinel ? this.message : message as String?,
+      pullFailed: pullFailed ?? this.pullFailed,
+      pullError:
+          pullError == _sentinel ? this.pullError : pullError as String?,
+      lastPulledAt: lastPulledAt ?? this.lastPulledAt,
     );
   }
 
@@ -43,7 +56,12 @@ class SyncState extends Equatable {
         result.rejected,
         result.retryable,
         result.alreadyRunning,
+        result.pullFailed,
+        result.pullError,
         message,
+        pullFailed,
+        pullError,
+        lastPulledAt,
       ];
 }
 

@@ -1,0 +1,77 @@
+import 'dart:ui';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:secpat_mobile/features/map/domain/map_models.dart';
+import 'package:secpat_mobile/features/map/domain/site_layout.dart';
+import 'package:secpat_mobile/features/map/presentation/site_map_controller.dart';
+
+MapSnapshot _snapshot() => const MapSnapshot(
+      layout: SiteLayout(
+        id: 'tvri',
+        title: 'TVRI',
+        subtitle: '',
+        bounds: PlanBounds(minX: -240, minY: -320, maxX: 240, maxY: 320),
+      ),
+    );
+
+void main() {
+  test('viewport pertama membingkai seluruh kompleks', () {
+    final controller = SiteMapController.forTesting(_snapshot());
+
+    controller.updateViewport(const Size(400, 700));
+
+    expect(controller.camera.zoom, lessThan(1));
+    expect(controller.camera.zoom, greaterThanOrEqualTo(0.65));
+    expect(controller.camera.panX, 0);
+    expect(controller.camera.panY, 0);
+  });
+
+  test('gestur pengguna menghentikan auto-fit saat viewport berubah', () {
+    final controller = SiteMapController.forTesting(_snapshot());
+    controller.updateViewport(const Size(400, 700));
+    controller.rotateBy(const Offset(40, 0));
+    final zoom = controller.camera.zoom;
+
+    controller.updateViewport(const Size(320, 500));
+
+    expect(controller.camera.zoom, zoom);
+  });
+
+  test('gestur dua jari mengubah zoom dan tilt 2D-3D', () {
+    final controller = SiteMapController.forTesting(_snapshot());
+    controller.updateViewport(const Size(400, 700));
+    controller.setZoom(1);
+    controller.setYaw(0.4);
+    controller.tiltBy(-2.5);
+
+    expect(controller.camera.zoom, 1);
+    expect(controller.camera.yaw, 0.4);
+    expect(controller.camera.is3D, isTrue);
+    expect(controller.camera.pitch, lessThan(0.74));
+
+    controller.tiltBy(2.5);
+
+    expect(controller.camera.is3D, isFalse);
+  });
+
+  test('lapisan satelit bisa dipilih tanpa tile tersimpan', () {
+    final controller = SiteMapController.forTesting(_snapshot());
+
+    expect(controller.layer, MapLayer.schematic);
+    controller.setLayer(MapLayer.satellite);
+
+    expect(controller.layer, MapLayer.satellite);
+    expect(controller.satelliteTiles, isEmpty);
+  });
+
+  test('atur ulang mengembalikan framing otomatis', () {
+    final controller = SiteMapController.forTesting(_snapshot());
+    controller.updateViewport(const Size(400, 700));
+    controller.setZoom(1.8);
+    expect(controller.camera.zoom, 1.8);
+
+    controller.resetCamera();
+
+    expect(controller.camera.zoom, lessThan(1));
+  });
+}

@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import 'package:secpat_mobile/features/patrol/domain/entities/checklist_item.dart';
 import 'package:secpat_mobile/features/patrol/domain/entities/patrol_session.dart';
 import 'package:secpat_mobile/features/patrol/domain/entities/scan_result.dart';
 
@@ -57,14 +58,17 @@ class RecordPatrolEventRequested extends PatrolEvent {
   final String? photoPath;
   final String? photoSha256;
   final int? photoFileSize;
+  final String? photoUnavailableReason;
   final String? selfiePath;
   final String? selfieSha256;
   final int? selfieFileSize;
+  final String? selfieUnavailableReason;
   final String? qrSignature;
   final String? qrPublicKeyUsed;
   final double? gpsLatitude;
   final double? gpsLongitude;
   final double? gpsAccuracyM;
+  final List<CapturedPhoto> extraPhotos;
 
   const RecordPatrolEventRequested({
     required this.patrolSessionId,
@@ -77,14 +81,17 @@ class RecordPatrolEventRequested extends PatrolEvent {
     this.photoPath,
     this.photoSha256,
     this.photoFileSize,
+    this.photoUnavailableReason,
     this.selfiePath,
     this.selfieSha256,
     this.selfieFileSize,
+    this.selfieUnavailableReason,
     this.qrSignature,
     this.qrPublicKeyUsed,
     this.gpsLatitude,
     this.gpsLongitude,
     this.gpsAccuracyM,
+    this.extraPhotos = const [],
   });
 
   @override
@@ -99,14 +106,17 @@ class RecordPatrolEventRequested extends PatrolEvent {
         photoPath,
         photoSha256,
         photoFileSize,
+        photoUnavailableReason,
         selfiePath,
         selfieSha256,
         selfieFileSize,
+        selfieUnavailableReason,
         qrSignature,
         qrPublicKeyUsed,
         gpsLatitude,
         gpsLongitude,
         gpsAccuracyM,
+        extraPhotos,
       ];
 }
 
@@ -185,4 +195,21 @@ class RouteCheckpointsLoaded extends PatrolEvent {
 
   @override
   List<Object?> get props => [routeId];
+}
+class RecordChecklistRequested extends PatrolEvent {
+  final String patrolSessionId;
+  final String checkpointId;
+  final List<ChecklistResult> results;
+  final DateTime checkedAt;
+
+  const RecordChecklistRequested({
+    required this.patrolSessionId,
+    required this.checkpointId,
+    required this.results,
+    required this.checkedAt,
+  });
+
+  @override
+  List<Object?> get props =>
+      [patrolSessionId, checkpointId, results, checkedAt];
 }

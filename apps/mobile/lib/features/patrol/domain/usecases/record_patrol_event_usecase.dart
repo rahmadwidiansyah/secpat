@@ -1,4 +1,5 @@
 import '../entities/patrol_event.dart';
+import '../entities/checklist_item.dart';
 import '../repositories/patrol_repository.dart';
 
 class RecordPatrolEventUseCase {
@@ -17,14 +18,17 @@ class RecordPatrolEventUseCase {
     String? photoPath,
     String? photoSha256,
     int? photoFileSize,
+    String? photoUnavailableReason,
     String? selfiePath,
     String? selfieSha256,
     int? selfieFileSize,
+    String? selfieUnavailableReason,
     String? qrSignature,
     String? qrPublicKeyUsed,
     double? gpsLatitude,
     double? gpsLongitude,
     double? gpsAccuracyM,
+    List<CapturedPhoto> extraPhotos = const [],
   }) async {
     return _repository.recordPatrolEvent(
       patrolSessionId: patrolSessionId,
@@ -37,14 +41,17 @@ class RecordPatrolEventUseCase {
       photoPath: photoPath,
       photoSha256: photoSha256,
       photoFileSize: photoFileSize,
+      photoUnavailableReason: photoUnavailableReason,
       selfiePath: selfiePath,
       selfieSha256: selfieSha256,
       selfieFileSize: selfieFileSize,
+      selfieUnavailableReason: selfieUnavailableReason,
       qrSignature: qrSignature,
       qrPublicKeyUsed: qrPublicKeyUsed,
       gpsLatitude: gpsLatitude,
       gpsLongitude: gpsLongitude,
       gpsAccuracyM: gpsAccuracyM,
+      extraPhotos: extraPhotos,
     );
   }
 }

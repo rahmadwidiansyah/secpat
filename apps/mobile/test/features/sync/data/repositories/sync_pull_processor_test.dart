@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matcher/matcher.dart' as matcher;
@@ -81,6 +83,51 @@ void main() {
     ]);
 
     expect(await database.checkpointsDao.getCheckpoint('checkpoint-1'), matcher.isNull);
+  });
+
+  test('stores the server selfie challenge plan from a patrol session change', () async {
+    final processor = SyncPullProcessor(database);
+    await database.into(database.routes).insert(RoutesCompanion.insert(
+          id: 'route-1',
+          code: 'R1',
+          name: 'Route 1',
+          sequenceMode: 'fixed',
+          createdByUserId: 'admin',
+        ));
+    await database.into(database.patrolSessions).insert(
+          PatrolSessionsCompanion.insert(
+            id: 'local-session-1',
+            dutySessionId: 'duty-1',
+            guardUserId: 'guard-1',
+            assignmentId: 'assignment-1',
+            routeId: 'route-1',
+            routeVersionSnapshot: 1,
+            sequenceModeSnapshot: 'fixed',
+            status: 'active',
+          ),
+        );
+    await database.syncStateDao.setSyncState(
+      'patrol_id_map',
+      '{"local-session-1":"session-1"}',
+    );
+
+    await processor.apply(const [
+      {
+        'entity_type': 'patrol_session',
+        'entity_id': 'session-1',
+        'operation': 'upsert',
+        'payload': {
+          'id': 'session-1',
+          'route_id': 'route-1',
+          'selfie_challenges': ['cp-1', 'cp-2'],
+        },
+      },
+    ]);
+
+    final route = await (database.select(database.routes)
+          ..where((t) => t.id.equals('route-1')))
+        .getSingle();
+    expect(route.selfieChallenges, '["cp-1","cp-2"]');
   });
 
   test('applies schedule + assignment + route + shift changes', () async {
@@ -189,5 +236,118 @@ void main() {
             .getSingle();
     expect(assignment.expectedPatrolCount, 2);
     expect(assignment.status, 'active');
+  });
+
+  test('stores selfie eligibility per route from route checkpoint payloads',
+      () async {
+    final processor = SyncPullProcessor(database);
+
+    await processor.apply(const [
+      {
+        'entity_type': 'route_checkpoint',
+        'entity_id': 'rc-1',
+        'operation': 'upsert',
+        'payload': {
+          'id': 'rc-1',
+          'route_id': 'route-1',
+          'checkpoint_id': 'checkpoint-1',
+          'sequence_order': 1,
+          'checkpoint': {
+            'id': 'checkpoint-1',
+            'selfie_eligible': true,
+          },
+        },
+      },
+      {
+        'entity_type': 'route_checkpoint',
+        'entity_id': 'rc-2',
+        'operation': 'upsert',
+        'payload': {
+          'id': 'rc-2',
+          'route_id': 'route-1',
+          'checkpoint_id': 'checkpoint-2',
+          'sequence_order': 2,
+          'checkpoint': {
+            'id': 'checkpoint-2',
+            'selfie_eligible': false,
+          },
+        },
+      },
+    ]);
+
+    final raw =
+        await database.syncStateDao.getSyncState('selfie_eligible_route-1');
+    expect(raw, isA<String>());
+    expect((jsonDecode(raw!) as List), ['checkpoint-1']);
+  });
+
+  test('pull tidak menimpa sesi aktif yang masih punya outbox pending',
+      () async {
+    final processor = SyncPullProcessor(database);
+    await database.into(database.routes).insert(RoutesCompanion.insert(
+          id: 'route-1',
+          code: 'R1',
+          name: 'Route 1',
+          sequenceMode: 'fixed',
+          createdByUserId: 'admin',
+          selfieChallenges: const Value('["cp-1"]'),
+        ));
+    await database.into(database.patrolSessions).insert(
+          PatrolSessionsCompanion.insert(
+            id: 'local-session-1',
+            dutySessionId: 'duty-1',
+            guardUserId: 'guard-1',
+            assignmentId: 'assignment-1',
+            routeId: 'route-1',
+            routeVersionSnapshot: 1,
+            sequenceModeSnapshot: 'fixed',
+            status: 'active',
+          ),
+        );
+    await database.syncStateDao.setSyncState(
+      'patrol_id_map',
+      '{"local-session-1":"server-1"}',
+    );
+    // Fill the queue so a plain "first 200 pending" scan would miss the
+    // completion entry below.
+    for (var i = 0; i < 200; i++) {
+      await database.outboxDao.insertOutbox(OutboxCompanion.insert(
+        id: 'ob-bulk-$i',
+        eventType: 'patrol.checkpoint',
+        payloadJson: '{"patrol_session_id":"other-session"}',
+        idempotencyKey: 'idem-bulk-$i',
+        status: const Value('pending'),
+        attempts: const Value(0),
+        createdAt:
+            DateTime.now().toUtc().subtract(const Duration(minutes: 1)),
+      ));
+    }
+    await database.outboxDao.insertOutbox(OutboxCompanion.insert(
+      id: 'ob-complete',
+      eventType: 'patrol.complete',
+      payloadJson: '{"patrol_session_id":"local-session-1"}',
+      idempotencyKey: 'idem-complete',
+      status: const Value('pending'),
+      attempts: const Value(0),
+      createdAt: DateTime.now().toUtc(),
+    ));
+
+    await processor.apply(const [
+      {
+        'entity_type': 'patrol_session',
+        'entity_id': 'server-1',
+        'operation': 'upsert',
+        'payload': {
+          'id': 'server-1',
+          'route_id': 'route-1',
+          'selfie_challenges': ['cp-9'],
+        },
+      },
+    ]);
+
+    final route = await (database.select(database.routes)
+          ..where((t) => t.id.equals('route-1')))
+        .getSingle();
+    expect(route.selfieChallenges, '["cp-1"]');
   });
 }

@@ -3,7 +3,7 @@ import 'package:secpat_mobile/core/database/app_database.dart';
 import 'package:drift/native.dart';
 
 void main() {
-  group('AppDatabase schema v2 migration', () {
+  group('AppDatabase schema migration', () {
     late AppDatabase db;
 
     setUp(() {
@@ -14,8 +14,21 @@ void main() {
       await db.close();
     });
 
-    test('schemaVersion is 2', () {
-      expect(db.schemaVersion, 2);
+    test('schemaVersion is 6', () {
+      expect(db.schemaVersion, 6);
+    });
+
+    test('routes table has selfie_challenges column', () async {
+      final columns = await db.customSelect('PRAGMA table_info(routes)').get();
+      final columnNames = columns.map((c) => c.data['name'] as String).toSet();
+      expect(columnNames, contains('selfie_challenges'));
+    });
+
+    test('checkpoint_checklist_items table exists after migration', () async {
+      final tables = await db.customSelect(
+        'SELECT name FROM sqlite_master WHERE type="table" AND name="checkpoint_checklist_items"',
+      ).get();
+      expect(tables, isNotEmpty);
     });
 
     test('outbox_uploads table exists after migration', () async {

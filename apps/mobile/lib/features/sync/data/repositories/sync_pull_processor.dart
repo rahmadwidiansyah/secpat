@@ -56,6 +56,12 @@ class SyncPullProcessor {
         await _applyZone(id, payload);
       case 'checkpoint':
         await _applyCheckpoint(id, payload);
+      case 'floor':
+      case 'building_floor':
+        await _applyFloor(id, payload);
+      case 'room':
+      case 'building_room':
+        await _applyRoom(id, payload);
       case 'route':
         await _applyRoute(id, payload);
       case 'patrol_route_checkpoint':
@@ -67,6 +73,8 @@ class SyncPullProcessor {
         await _applySchedule(id, payload);
       case 'assignment':
         await _applyAssignment(id, payload);
+      case 'patrol_session':
+        await _applyPatrolSession(payload);
       case 'qr_signing_key':
       case 'qr_key':
         await _applyQrSigningKey(id, payload);
@@ -153,6 +161,11 @@ class SyncPullProcessor {
                       ? _bool(payload['isActive'])
                       : existing?.isActive ?? true,
             ),
+            roomId: Value(
+              _string(payload['room_id']) ??
+                  _string(payload['roomId']) ??
+                  existing?.roomId,
+            ),
             qrPublicKey: Value(
               _string(payload['qr_public_key']) ??
                   _string(payload['qrPublicKey']) ??
@@ -172,6 +185,111 @@ class SyncPullProcessor {
               _int(payload['qr_grace_days']) ??
                   _int(payload['qrGraceDays']) ??
                   existing?.qrGraceDays,
+            ),
+          ),
+        );
+
+    final checklistItems = payload['checklist_items'];
+    if (checklistItems is List) {
+      await _db.checkpointChecklistItemsDao.replaceForCheckpoint(
+        checkpointId,
+        checklistItems.whereType<Map>().map((raw) {
+          final item = Map<String, dynamic>.from(raw);
+          final itemKey = _string(item['item_key']) ?? _string(item['itemKey']) ?? '';
+          final itemId = _string(item['id']) ?? '${checkpointId}:$itemKey';
+          return CheckpointChecklistItemsCompanion.insert(
+            id: itemId,
+            checkpointId: checkpointId,
+            itemKey: itemKey.isEmpty ? itemId : itemKey,
+            label: _string(item['label']) ?? itemKey,
+            description: Value(_string(item['description'])),
+            isRequired: Value(_bool(item['is_required'] ?? item['isRequired'] ?? true)),
+            sortOrder: Value(_int(item['sort_order'] ?? item['sortOrder']) ?? 0),
+            isActive: Value(_bool(item['is_active'] ?? item['isActive'] ?? true)),
+          );
+        }).toList(),
+      );
+    }
+  }
+
+  Future<void> _applyFloor(String id, Map<String, dynamic> payload) async {
+    final floorId = _string(payload['id']) ?? id;
+    if (floorId.isEmpty) return;
+    final existing = await (_db.select(_db.buildingFloors)
+          ..where((t) => t.id.equals(floorId)))
+        .getSingleOrNull();
+
+    await _db.buildingDirectoryDao.insertFloor(
+          BuildingFloorsCompanion.insert(
+            id: floorId,
+            buildingId: _string(payload['building_id']) ??
+                existing?.buildingId ??
+                '',
+            floorCode: _string(payload['floor_code']) ??
+                existing?.floorCode ??
+                floorId,
+            floorNumber: _int(payload['floor_number']) ??
+                existing?.floorNumber ??
+                0,
+            name: _string(payload['name']) ?? existing?.name ?? floorId,
+            elevationM:
+                Value(_double(payload['elevation_m']) ?? existing?.elevationM),
+            floorHeightM: Value(
+              _double(payload['floor_height_m']) ?? existing?.floorHeightM,
+            ),
+            verificationStatus: Value(
+              _string(payload['verification_status']) ??
+                  existing?.verificationStatus ??
+                  'draft',
+            ),
+            isActive: Value(
+              payload.containsKey('is_active')
+                  ? _bool(payload['is_active'])
+                  : existing?.isActive ?? true,
+            ),
+          ),
+        );
+  }
+
+  Future<void> _applyRoom(String id, Map<String, dynamic> payload) async {
+    final roomId = _string(payload['id']) ?? id;
+    if (roomId.isEmpty) return;
+    final existing = await (_db.select(_db.buildingRooms)
+          ..where((t) => t.id.equals(roomId)))
+        .getSingleOrNull();
+    final aliases = payload['aliases'];
+
+    await _db.buildingDirectoryDao.insertRoom(
+          BuildingRoomsCompanion.insert(
+            id: roomId,
+            floorId: _string(payload['floor_id']) ?? existing?.floorId ?? '',
+            roomCode: _string(payload['room_code']) ??
+                existing?.roomCode ??
+                roomId,
+            name: _string(payload['name']) ?? existing?.name ?? roomId,
+            aliases: Value(
+              aliases is List
+                  ? jsonEncode(aliases)
+                  : existing?.aliases ?? '[]',
+            ),
+            roomType: Value(
+              _string(payload['room_type']) ?? existing?.roomType,
+            ),
+            areaM2: Value(_double(payload['area_m2']) ?? existing?.areaM2),
+            isRestricted: Value(
+              payload.containsKey('is_restricted')
+                  ? _bool(payload['is_restricted'])
+                  : existing?.isRestricted ?? false,
+            ),
+            verificationStatus: Value(
+              _string(payload['verification_status']) ??
+                  existing?.verificationStatus ??
+                  'draft',
+            ),
+            isActive: Value(
+              payload.containsKey('is_active')
+                  ? _bool(payload['is_active'])
+                  : existing?.isActive ?? true,
             ),
           ),
         );
@@ -213,11 +331,49 @@ class SyncPullProcessor {
                       ? _int(payload['selfieMax']) ?? existing?.selfieMax ?? 0
                       : existing?.selfieMax ?? 0,
             ),
+            selfieChallenges: Value(
+              payload.containsKey('selfie_challenges')
+                  ? jsonEncode(payload['selfie_challenges'])
+                  : existing?.selfieChallenges ?? '[]',
+            ),
             createdByUserId: _string(payload['created_by_user_id']) ??
                 _string(payload['createdByUserId']) ??
                 existing?.createdByUserId ??
                 'system',
           ),
+        );
+  }
+
+  Future<void> _applyPatrolSession(Map<String, dynamic> payload) async {
+    final serverId = _string(payload['id']);
+    final routeId = _string(payload['route_id']);
+    final challenges = payload['selfie_challenges'];
+    if (serverId == null || routeId == null || challenges is! List) return;
+
+    // The plan is stored per route, so only the session that is actually
+    // running may overwrite it. Historical sessions must not clobber the
+    // current offline plan.
+    final active = await (_db.select(_db.patrolSessions)
+          ..where((t) => t.status.equals('active')))
+        .getSingleOrNull();
+    if (active == null) return;
+
+    final raw = await _db.syncStateDao.getSyncState('patrol_id_map');
+    if (raw == null || raw.isEmpty) return;
+
+    try {
+      final map = jsonDecode(raw);
+      if (map is! Map || map[active.id]?.toString() != serverId) return;
+    } on FormatException {
+      return;
+    }
+
+    // A server echo for this session is stale while local writes are still
+    // queued: do not overwrite the plan the guard is currently working with.
+    if (await _db.outboxDao.hasPendingPayloadContaining(active.id)) return;
+
+    await (_db.update(_db.routes)..where((t) => t.id.equals(routeId))).write(
+          RoutesCompanion(selfieChallenges: Value(jsonEncode(challenges))),
         );
   }
 
@@ -265,6 +421,51 @@ class SyncPullProcessor {
             ),
           ),
         );
+
+    await _recordSelfieEligibility(rowId, payload);
+  }
+
+  /// Bootstrap route checkpoints embed the checkpoint; keep its
+  /// `selfie_eligible` flag in `sync_state` so the app can build a selfie plan
+  /// offline without a schema migration.
+  Future<void> _recordSelfieEligibility(
+    String routeCheckpointId,
+    Map<String, dynamic> payload,
+  ) async {
+    final checkpoint = payload['checkpoint'];
+    if (checkpoint is! Map) return;
+
+    final checkpointId = _string(checkpoint['id']) ??
+        _string(payload['checkpoint_id']) ??
+        _string(payload['checkpointId']);
+    final routeId = _string(payload['route_id']) ?? _string(payload['routeId']);
+    if (checkpointId == null || routeId == null) return;
+
+    final isEligible = checkpoint.containsKey('selfie_eligible')
+        ? _bool(checkpoint['selfie_eligible'])
+        : checkpoint.containsKey('selfieEligible')
+            ? _bool(checkpoint['selfieEligible'])
+            : null;
+    if (isEligible == null) return;
+
+    final key = 'selfie_eligible_$routeId';
+    final raw = await _db.syncStateDao.getSyncState(key);
+    final current = <String>[];
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          current.addAll(decoded.map((e) => e.toString()));
+        }
+      } on FormatException {
+        // Corrupt cache: rebuild from this payload.
+      }
+    }
+
+    current.remove(checkpointId);
+    if (isEligible) current.add(checkpointId);
+
+    await _db.syncStateDao.setSyncState(key, jsonEncode(current));
   }
 
   Future<void> _applyShift(String id, Map<String, dynamic> payload) async {
@@ -392,7 +593,16 @@ class SyncPullProcessor {
         await (_db.delete(_db.buildings)..where((t) => t.id.equals(id))).go();
       case 'zone':
         await (_db.delete(_db.zones)..where((t) => t.id.equals(id))).go();
+      case 'floor':
+      case 'building_floor':
+        await _db.buildingDirectoryDao.deleteFloor(id);
+      case 'room':
+      case 'building_room':
+        await _db.buildingDirectoryDao.deleteRoom(id);
       case 'checkpoint':
+        await (_db.delete(_db.checkpointChecklistItems)
+              ..where((t) => t.checkpointId.equals(id)))
+            .go();
         await (_db.delete(_db.checkpoints)..where((t) => t.id.equals(id)))
             .go();
       case 'route':

@@ -18,10 +18,10 @@ class IncidentBloc extends Bloc<IncidentEvent, IncidentState> {
     required PullUrgentIncidentsUseCase pullUrgentIncidentsUseCase,
     required AcknowledgeIncidentUseCase acknowledgeIncidentUseCase,
     required GetUrgentIncidentsUseCase getUrgentIncidentsUseCase,
-  })  : _pullUrgentIncidentsUseCase = pullUrgentIncidentsUseCase,
-        _acknowledgeIncidentUseCase = acknowledgeIncidentUseCase,
-        _getUrgentIncidentsUseCase = getUrgentIncidentsUseCase,
-        super(const IncidentState()) {
+  }) : _pullUrgentIncidentsUseCase = pullUrgentIncidentsUseCase,
+       _acknowledgeIncidentUseCase = acknowledgeIncidentUseCase,
+       _getUrgentIncidentsUseCase = getUrgentIncidentsUseCase,
+       super(const IncidentState()) {
     on<LoadUrgentIncidents>(_onLoadUrgentIncidents);
     on<RefreshUrgentIncidents>(_onRefreshUrgentIncidents);
     on<AcknowledgeIncident>(_onAcknowledgeIncident);
@@ -37,10 +37,12 @@ class IncidentBloc extends Bloc<IncidentEvent, IncidentState> {
   ) async {
     // Offline-first: tampilkan data lokal dulu, pull sebagai enhancement.
     var localIncidents = await _loadLocal();
-    emit(state.copyWith(
-      status: IncidentStatus.loaded,
-      urgentIncidents: localIncidents,
-    ));
+    emit(
+      state.copyWith(
+        status: IncidentStatus.loaded,
+        urgentIncidents: localIncidents,
+      ),
+    );
     await _pullAndReload(emit);
   }
 
@@ -62,11 +64,13 @@ class IncidentBloc extends Bloc<IncidentEvent, IncidentState> {
       errorMessage = e.toString();
     }
     final localIncidents = await _loadLocal();
-    emit(state.copyWith(
-      status: IncidentStatus.loaded,
-      urgentIncidents: localIncidents,
-      errorMessage: errorMessage,
-    ));
+    emit(
+      state.copyWith(
+        status: IncidentStatus.loaded,
+        urgentIncidents: localIncidents,
+        errorMessage: errorMessage,
+      ),
+    );
   }
 
   Future<void> _onAcknowledgeIncident(
@@ -80,9 +84,11 @@ class IncidentBloc extends Bloc<IncidentEvent, IncidentState> {
       // Kegagalan remote tidak memblokir UI (akan di-push saat sync).
     }
     final localIncidents = await _loadLocal();
-    emit(state.copyWith(
-      status: IncidentStatus.loaded,
-      urgentIncidents: localIncidents,
-    ));
+    emit(
+      state.copyWith(
+        status: IncidentStatus.loaded,
+        urgentIncidents: localIncidents,
+      ),
+    );
   }
 }

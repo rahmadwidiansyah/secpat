@@ -87,21 +87,33 @@ class MediaCompleteResult {
   }
 }
 
+class SyncCursorExpiredException implements Exception {
+  const SyncCursorExpiredException();
+
+  @override
+  String toString() => 'CURSOR_EXPIRED';
+}
+
 class BootstrapResponse {
   final int cursor;
   final String syncToken;
   final List<Map<String, dynamic>> changes;
 
+  /// Raw (unwrapped) bootstrap payload, used by the shared change conversion.
+  final Map<String, dynamic> raw;
+
   const BootstrapResponse({
     required this.cursor,
     required this.syncToken,
     this.changes = const [],
+    this.raw = const {},
   });
 
   factory BootstrapResponse.fromJson(Map<String, dynamic> json) {
     final data = Map<String, dynamic>.from(json['data'] ?? json);
+    final cursor = data['initial_change_cursor'] ?? data['cursor'];
     return BootstrapResponse(
-      cursor: (data['cursor'] as num?)?.toInt() ?? 0,
+      cursor: cursor is num ? cursor.toInt() : 0,
       syncToken: data['sync_token']?.toString() ?? data['syncToken']?.toString() ?? '',
       changes: data['changes'] is List
           ? data['changes']
@@ -109,6 +121,7 @@ class BootstrapResponse {
                 .map((item) => Map<String, dynamic>.from(item))
                 .toList()
           : const [],
+      raw: data,
     );
   }
 }
@@ -127,6 +140,7 @@ abstract class SyncRemoteDataSource {
   Future<String> startPatrolSession({
     required String dutySessionId,
     String? routeId,
+    List<String>? selfieChallenges,
     DateTime? startedAtDevice,
   });
 
@@ -163,6 +177,7 @@ abstract class SyncRemoteDataSource {
     required String mediaRole,
     required List<int> bytes,
     required String sha256,
+    String? patrolEventId,
   });
 
   Future<MediaCompleteResult> completeMediaUpload({required String mediaId});
@@ -215,6 +230,7 @@ class SyncRemoteDataSourceImpl implements SyncRemoteDataSource {
   Future<String> startPatrolSession({
     required String dutySessionId,
     String? routeId,
+    List<String>? selfieChallenges,
     DateTime? startedAtDevice,
   }) async {
     final response = await _apiClient.post(
@@ -222,6 +238,7 @@ class SyncRemoteDataSourceImpl implements SyncRemoteDataSource {
       data: {
         'duty_session_id': dutySessionId,
         'route_id': routeId,
+        if (selfieChallenges != null) 'selfie_challenges': selfieChallenges,
         'started_at_device': startedAtDevice?.toIso8601String(),
       },
     );
@@ -266,14 +283,31 @@ class SyncRemoteDataSourceImpl implements SyncRemoteDataSource {
     required int cursor,
     int limit = 200,
   }) async {
-    final response = await _apiClient.get(
-      '/api/v1/sync/pull',
-      queryParameters: {'cursor': cursor, 'limit': limit},
-    );
-    final body = response.data;
-    if (body is Map<String, dynamic>) return SyncPullResponse.fromJson(body);
-    if (body is Map) return SyncPullResponse.fromJson(Map.from(body));
-    return SyncPullResponse(nextCursor: cursor);
+    try {
+      final response = await _apiClient.get(
+        '/api/v1/sync/pull',
+        queryParameters: {'cursor': cursor, 'limit': limit},
+      );
+      final body = response.data;
+      if (body is Map<String, dynamic>) return SyncPullResponse.fromJson(body);
+      if (body is Map) return SyncPullResponse.fromJson(Map.from(body));
+      return SyncPullResponse(nextCursor: cursor);
+    } on DioException catch (error) {
+      if (_isCursorExpired(error)) {
+        throw const SyncCursorExpiredException();
+      }
+      rethrow;
+    }
+  }
+
+  /// The server answers an expired cursor with `422 {code: CURSOR_EXPIRED}`.
+  /// The code lives in the response body, not in `DioException.toString()`.
+  static bool _isCursorExpired(DioException error) {
+    if (error.response?.statusCode != 422) return false;
+    final body = error.response?.data;
+    if (body is! Map) return false;
+    final code = body['code'] ?? body['error_code'] ?? body['message'];
+    return code?.toString() == 'CURSOR_EXPIRED';
   }
 
   @override
@@ -312,11 +346,15 @@ class SyncRemoteDataSourceImpl implements SyncRemoteDataSource {
     required String mediaRole,
     required List<int> bytes,
     required String sha256,
+    String? patrolEventId,
   }) async {
     await _apiClient.dio.put(
       '/api/v1/media/$mediaId/content',
       data: bytes,
-      queryParameters: {'media_role': mediaRole},
+      queryParameters: {
+        'media_role': mediaRole,
+        if (patrolEventId != null) 'patrol_event_id': patrolEventId,
+      },
       options: Options(
           headers: {
             'Content-Type': 'image/jpeg',

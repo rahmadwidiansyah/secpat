@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 
 import 'checkpoint.dart';
+import 'checklist_item.dart';
 import 'route_checkpoint.dart';
 
 sealed class ScanResult extends Equatable {
@@ -11,15 +12,18 @@ class ScanValid extends ScanResult {
   final Checkpoint checkpoint;
   final RouteCheckpoint routeCheckpoint;
   final bool selfieRequired;
+  final List<ChecklistItem> checklistItems;
 
   const ScanValid({
     required this.checkpoint,
     required this.routeCheckpoint,
     this.selfieRequired = false,
+    this.checklistItems = const [],
   });
 
   @override
-  List<Object?> get props => [checkpoint, routeCheckpoint, selfieRequired];
+  List<Object?> get props =>
+      [checkpoint, routeCheckpoint, selfieRequired, checklistItems];
 }
 
 class ScanInvalid extends ScanResult {

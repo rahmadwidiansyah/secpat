@@ -104,6 +104,28 @@ void main() {
       expect(found.checkInDeviceAt, truncatedNow);
     });
 
+    test('active duty session query tolerates duplicates from retried check-ins', () async {
+      final dutyDao = database.dutySessionsDao;
+
+      for (final (id, checkInAt) in [
+        ('duty-old', DateTime.utc(2026, 12, 10, 1)),
+        ('duty-new', DateTime.utc(2026, 12, 10, 2)),
+      ]) {
+        await dutyDao.insertDutySession(DutySessionsCompanion.insert(
+          id: id,
+          assignmentId: 'assignment-1',
+          guardUserId: 'guard-1',
+          deviceId: 'device-1',
+          status: 'active',
+          checkInDeviceAt: Value(checkInAt),
+        ));
+      }
+
+      final active = await dutyDao.getActiveDutySession('guard-1');
+
+      expect(active?.id, 'duty-new');
+    });
+
     test('patrol event idempotency key unique constraint', () async {
       final patrolDao = database.patrolEventsDao;
 

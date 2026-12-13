@@ -1,0 +1,680 @@
+{
+  "id": "tvri-jateng",
+  "title": "TVRI Stasiun Jawa Tengah",
+  "subtitle": "Jl. Pucanggading, Mranggen",
+  "geo": {
+    "lat0": -7.0388978,
+    "latPerX": 9.7144e-08,
+    "latPerY": -3.69379e-06,
+    "lng0": 110.48745,
+    "lngPerX": 3.81368e-06,
+    "lngPerY": -6.14977e-08
+  },
+  "bounds": {
+    "minX": -240,
+    "minY": -320,
+    "maxX": 240,
+    "maxY": 320
+  },
+  "buildings": [
+    {
+      "id": "STUDIO",
+      "name": "Gedung Studio Utama",
+      "sub": "Studio Siaran, Berita, Teknik & Master Control",
+      "x": -15,
+      "y": 22,
+      "w": 124,
+      "d": 104,
+      "h": 48,
+      "style": "studio",
+      "aliases": [
+        "studio",
+        "gedung studio utama",
+        "studio utama",
+        "lobby utama",
+        "studio 1",
+        "studio 2",
+        "mcr",
+        "berita"
+      ],
+      "zones": [
+        "Studio 1",
+        "Studio 2",
+        "MCR",
+        "Berita"
+      ],
+      "parts": [
+        {
+          "x": -15,
+          "y": 82,
+          "w": 36,
+          "d": 18,
+          "h": 20,
+          "role": "wing"
+        }
+      ]
+    },
+    {
+      "id": "GPO",
+      "name": "Gedung GPO",
+      "sub": "Tata Usaha & Kepala Stasiun",
+      "x": -126,
+      "y": 160,
+      "w": 28,
+      "d": 94,
+      "h": 32,
+      "style": "office",
+      "aliases": [
+        "gpo",
+        "gedung gpo",
+        "tata usaha",
+        "kepsta"
+      ],
+      "zones": [
+        "TU",
+        "Kepsta"
+      ],
+      "parts": [
+        {
+          "x": -106.5,
+          "y": 166,
+          "w": 11,
+          "d": 20,
+          "h": 20,
+          "role": "wing"
+        }
+      ]
+    },
+    {
+      "id": "MUSEUM",
+      "name": "Museum TVRI",
+      "sub": "Arsip & Peralatan Siaran",
+      "x": 14,
+      "y": -102,
+      "w": 92,
+      "d": 44,
+      "h": 24,
+      "style": "office",
+      "aliases": [
+        "museum",
+        "museum tvri"
+      ],
+      "zones": [
+        "Museum"
+      ]
+    },
+    {
+      "id": "BADMINTON",
+      "name": "GOR Badminton",
+      "sub": "Hall Olahraga Indoor",
+      "x": 96,
+      "y": -110,
+      "w": 62,
+      "d": 56,
+      "h": 30,
+      "style": "hall",
+      "aliases": [
+        "badminton",
+        "gor",
+        "gor badminton",
+        "lapangan badminton",
+        "badminton indoor",
+        "gor indoor"
+      ],
+      "zones": [
+        "Lapangan Badminton"
+      ],
+      "parts": [
+        {
+          "x": 92,
+          "y": -70,
+          "w": 40,
+          "d": 24,
+          "h": 10,
+          "role": "wing"
+        }
+      ]
+    },
+    {
+      "id": "TENIS",
+      "name": "Lapangan Tenis",
+      "sub": "Lapangan Tenis Timur",
+      "x": 92,
+      "y": 20,
+      "w": 52,
+      "d": 94,
+      "h": 3,
+      "style": "court",
+      "aliases": [
+        "tenis",
+        "lapangan tenis",
+        "lapangan tenis timur"
+      ],
+      "zones": [
+        "Lapangan Tenis"
+      ]
+    },
+    {
+      "id": "GUDANG_1",
+      "name": "Gudang Utara 1",
+      "sub": "Penyimpanan Peralatan",
+      "x": 88,
+      "y": -215,
+      "w": 38,
+      "d": 48,
+      "h": 20,
+      "style": "office",
+      "aliases": [
+        "gudang utara 1",
+        "gudang 1"
+      ],
+      "zones": [
+        "Gudang 1"
+      ]
+    },
+    {
+      "id": "GUDANG_2",
+      "name": "Gudang Utara 2",
+      "sub": "Penyimpanan Arsip",
+      "x": 88,
+      "y": -275,
+      "w": 36,
+      "d": 42,
+      "h": 18,
+      "style": "office",
+      "aliases": [
+        "gudang utara 2",
+        "gudang 2"
+      ],
+      "zones": [
+        "Gudang 2"
+      ]
+    },
+    {
+      "id": "KANTIN",
+      "name": "Kantin",
+      "sub": "Kantin & Area Istirahat",
+      "x": -182,
+      "y": 44,
+      "w": 24,
+      "d": 58,
+      "h": 16,
+      "style": "office",
+      "aliases": [
+        "kantin",
+        "kantin parkir barat",
+        "kantin dan parkir barat"
+      ],
+      "zones": [
+        "Kantin"
+      ]
+    },
+    {
+      "id": "POS_SATPAM",
+      "name": "Pos Satpam Utama",
+      "sub": "Gerbang & Pos Keamanan",
+      "x": -4,
+      "y": 250,
+      "w": 22,
+      "d": 22,
+      "h": 16,
+      "style": "guard",
+      "aliases": [
+        "pos satpam",
+        "pos satpam utama",
+        "gerbang",
+        "pos satpam dan gerbang"
+      ],
+      "zones": [
+        "Pos Satpam"
+      ]
+    },
+    {
+      "id": "PARKIR_GERBANG",
+      "name": "Parkir Gerbang",
+      "sub": "Parkir Kendaraan Operasional",
+      "x": -32,
+      "y": 248,
+      "w": 20,
+      "d": 28,
+      "h": 2,
+      "style": "parking",
+      "aliases": [
+        "parkir gerbang"
+      ],
+      "zones": [
+        "Parkir Gerbang"
+      ]
+    },
+    {
+      "id": "MUSHOLA",
+      "name": "Mushola",
+      "sub": "Mushola & Area Wudhu",
+      "x": -74,
+      "y": 246,
+      "w": 44,
+      "d": 42,
+      "h": 24,
+      "style": "mushola",
+      "aliases": [
+        "mushola",
+        "area mushola",
+        "area mushola dan parkir"
+      ],
+      "zones": [
+        "Mushola"
+      ]
+    },
+    {
+      "id": "PARKIR_SELATAN",
+      "name": "Parkir Selatan",
+      "sub": "Parkir Tamu",
+      "x": -132,
+      "y": 246,
+      "w": 46,
+      "d": 38,
+      "h": 2,
+      "style": "parking",
+      "aliases": [
+        "parkir selatan"
+      ],
+      "zones": [
+        "Parkir Selatan"
+      ]
+    },
+    {
+      "id": "PARKIR_BARAT",
+      "name": "Parkir Barat",
+      "sub": "Parkir Karyawan",
+      "x": -114,
+      "y": 44,
+      "w": 36,
+      "d": 24,
+      "h": 2,
+      "style": "parking",
+      "aliases": [
+        "parkir barat"
+      ],
+      "zones": [
+        "Parkir Barat"
+      ]
+    },
+    {
+      "id": "PARKIR_BELAKANG_GPO",
+      "name": "Parkir Belakang GPO",
+      "sub": "Parkir Servis",
+      "x": -182,
+      "y": 142,
+      "w": 24,
+      "d": 88,
+      "h": 2,
+      "style": "parking",
+      "aliases": [
+        "parkir belakang gpo"
+      ],
+      "zones": [
+        "Parkir Belakang GPO"
+      ]
+    }
+  ],
+  "tower": {
+    "x": -88,
+    "y": 34,
+    "h": 96,
+    "name": "Tower Pemancar TVRI"
+  },
+  "plazas": [
+    [
+      [
+        -82,
+        84
+      ],
+      [
+        45,
+        84
+      ],
+      [
+        45,
+        192
+      ],
+      [
+        -82,
+        192
+      ]
+    ]
+  ],
+  "roads": [
+    [
+      [
+        131,
+        -42
+      ],
+      [
+        33,
+        -48
+      ],
+      [
+        -34,
+        -52
+      ],
+      [
+        -44,
+        -50
+      ],
+      [
+        -55,
+        -46
+      ],
+      [
+        -65,
+        -38
+      ],
+      [
+        -80,
+        -18
+      ],
+      [
+        -102,
+        20
+      ],
+      [
+        -107,
+        37
+      ],
+      [
+        -111,
+        56
+      ],
+      [
+        -112,
+        81
+      ],
+      [
+        -129,
+        97
+      ],
+      [
+        -136,
+        113
+      ],
+      [
+        -139,
+        173
+      ],
+      [
+        -136,
+        182
+      ],
+      [
+        -131,
+        186
+      ],
+      [
+        -124,
+        189
+      ],
+      [
+        -79,
+        190
+      ],
+      [
+        -75,
+        189
+      ],
+      [
+        -72,
+        187
+      ],
+      [
+        -62,
+        178
+      ]
+    ],
+    [
+      [
+        -112,
+        81
+      ],
+      [
+        -63,
+        96
+      ],
+      [
+        -14,
+        96
+      ],
+      [
+        21,
+        96
+      ],
+      [
+        34,
+        93
+      ],
+      [
+        42,
+        104
+      ],
+      [
+        58,
+        129
+      ]
+    ],
+    [
+      [
+        -63,
+        158
+      ],
+      [
+        -10,
+        158
+      ],
+      [
+        -5,
+        156
+      ],
+      [
+        -2,
+        151
+      ],
+      [
+        -1,
+        118
+      ],
+      [
+        -15,
+        118
+      ],
+      [
+        -63,
+        118
+      ]
+    ],
+    [
+      [
+        -63,
+        96
+      ],
+      [
+        -63,
+        118
+      ],
+      [
+        -63,
+        158
+      ],
+      [
+        -64,
+        172
+      ],
+      [
+        -62,
+        178
+      ],
+      [
+        -59,
+        181
+      ],
+      [
+        -53,
+        182
+      ],
+      [
+        -20,
+        183
+      ],
+      [
+        -9,
+        185
+      ],
+      [
+        5,
+        187
+      ]
+    ],
+    [
+      [
+        -4,
+        250
+      ],
+      [
+        -3,
+        228
+      ],
+      [
+        -1,
+        205
+      ],
+      [
+        5,
+        187
+      ]
+    ],
+    [
+      [
+        131,
+        -42
+      ],
+      [
+        136,
+        -70
+      ],
+      [
+        138,
+        -100
+      ],
+      [
+        132,
+        -130
+      ],
+      [
+        128,
+        -160
+      ],
+      [
+        122,
+        -190
+      ],
+      [
+        114,
+        -220
+      ],
+      [
+        108,
+        -250
+      ]
+    ],
+    [
+      [
+        -44,
+        -50
+      ],
+      [
+        -44,
+        -75
+      ],
+      [
+        -42,
+        -100
+      ],
+      [
+        -30,
+        -120
+      ],
+      [
+        -10,
+        -135
+      ],
+      [
+        20,
+        -145
+      ],
+      [
+        45,
+        -150
+      ],
+      [
+        60,
+        -140
+      ],
+      [
+        65,
+        -120
+      ]
+    ]
+  ],
+  "flag": {
+    "x": -35,
+    "y": 138
+  },
+  "checkpointAnchors": [
+    {
+      "code": "CP-POS-UTAMA",
+      "name": "Pos Satpam & Gerbang",
+      "x": -4,
+      "y": 250
+    },
+    {
+      "code": "CP-MUSHOLA",
+      "name": "Area Mushola & Parkir",
+      "x": -74,
+      "y": 246
+    },
+    {
+      "code": "CP-GPO-LOBBY",
+      "name": "Gedung GPO (TU & Kepsta)",
+      "x": -106.5,
+      "y": 166
+    },
+    {
+      "code": "CP-KANTIN",
+      "name": "Kantin & Parkir Barat",
+      "x": -182,
+      "y": 44
+    },
+    {
+      "code": "CP-STD-LOBBY",
+      "name": "Lobby Studio Utama",
+      "x": -15,
+      "y": 82
+    },
+    {
+      "code": "CP-MUSEUM",
+      "name": "Museum TVRI",
+      "x": 14,
+      "y": -102
+    },
+    {
+      "code": "CP-GOR-INDOOR",
+      "name": "Badminton Indoor",
+      "x": 96,
+      "y": -110
+    },
+    {
+      "code": "CP-TENIS",
+      "name": "Lapangan Tenis Timur",
+      "x": 92,
+      "y": 20
+    }
+  ]
+}

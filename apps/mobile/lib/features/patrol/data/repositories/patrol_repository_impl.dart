@@ -7,15 +7,18 @@ import 'package:secpat_mobile/core/database/app_database.dart' as db;
 import 'package:secpat_mobile/core/database/dao/media_assets_dao.dart';
 import 'package:secpat_mobile/core/database/dao/outbox_dao.dart';
 import 'package:secpat_mobile/core/database/dao/outbox_uploads_dao.dart';
+import 'package:secpat_mobile/core/database/dao/sync_state_dao.dart';
 import 'package:secpat_mobile/core/sync/local_sequence_generator.dart';
 import 'package:secpat_mobile/features/patrol/data/datasources/patrol_local_datasource.dart';
 import 'package:secpat_mobile/features/patrol/data/datasources/patrol_remote_datasource.dart';
 import 'package:secpat_mobile/features/patrol/domain/entities/checkpoint.dart';
+import 'package:secpat_mobile/features/patrol/domain/entities/checklist_item.dart';
 import 'package:secpat_mobile/features/patrol/domain/entities/patrol_event.dart';
 import 'package:secpat_mobile/features/patrol/domain/entities/patrol_session.dart';
 import 'package:secpat_mobile/features/patrol/domain/entities/route.dart';
 import 'package:secpat_mobile/features/patrol/domain/entities/route_checkpoint.dart';
 import 'package:secpat_mobile/features/patrol/domain/repositories/patrol_repository.dart';
+import 'package:secpat_mobile/features/patrol/domain/selfie_plan.dart';
 import 'package:uuid/uuid.dart';
 
 class PatrolRepositoryImpl implements PatrolRepository {
@@ -23,6 +26,7 @@ class PatrolRepositoryImpl implements PatrolRepository {
   final OutboxDao _outboxDao;
   final MediaAssetsDao? _mediaAssetsDao;
   final OutboxUploadsDao? _outboxUploadsDao;
+  final SyncStateDao? _syncStateDao;
   final QrSignatureVerifier _qrVerifier;
   final LocalSequenceGenerator _sequenceGenerator;
   final Uuid _uuid;
@@ -34,9 +38,11 @@ class PatrolRepositoryImpl implements PatrolRepository {
     this._sequenceGenerator, {
     MediaAssetsDao? mediaAssetsDao,
     OutboxUploadsDao? outboxUploadsDao,
+    SyncStateDao? syncStateDao,
     QrSignatureVerifier? qrVerifier,
   })  : _mediaAssetsDao = mediaAssetsDao,
         _outboxUploadsDao = outboxUploadsDao,
+        _syncStateDao = syncStateDao,
         _qrVerifier = qrVerifier ?? QrSignatureVerifier(),
         _uuid = const Uuid();
 
@@ -55,6 +61,23 @@ class PatrolRepositoryImpl implements PatrolRepository {
     required int routeVersion,
     required String sequenceMode,
   }) async {
+    // Never create a second active run for the same duty: a retried tap would
+    // leave the old run active and block check-out.
+    final existing =
+        await _localDataSource.getActivePatrolSessionForDuty(dutySessionId);
+    if (existing != null) {
+      // A crash between the session insert and the outbox insert would
+      // otherwise strand the run forever: retries keep returning `existing`
+      // and nothing is ever synced.
+      await _ensureStartQueued(
+        existing,
+        routeId: routeId,
+        routeVersion: routeVersion,
+        sequenceMode: sequenceMode,
+      );
+      return existing;
+    }
+
     final now = DateTime.now();
     final patrolSession = PatrolSession(
       id: _uuid.v7(),
@@ -71,6 +94,15 @@ class PatrolRepositoryImpl implements PatrolRepository {
 
     await _localDataSource.insertPatrolSession(patrolSession);
 
+    // Pick this run's random selfie checkpoints on device so the patrol can
+    // start offline. The server re-validates count and eligibility.
+    List<String> selfieChallenges = const [];
+    try {
+      selfieChallenges = await _buildSelfiePlan(routeId);
+    } catch (_) {
+      // Never block a patrol start on the optional selfie plan.
+    }
+
     // Add to outbox for sync
     await _addToOutbox('patrol.start', {
       'patrol_session_id': patrolSession.id,
@@ -80,10 +112,83 @@ class PatrolRepositoryImpl implements PatrolRepository {
       'route_id': routeId,
       'route_version': routeVersion,
       'sequence_mode': sequenceMode,
+      'selfie_challenges': selfieChallenges,
       'started_at': now.toIso8601String(),
     });
 
     return patrolSession;
+  }
+
+  /// Re-enqueues `patrol.start` when a previous attempt left an active local
+  /// session without a pending outbox entry.
+  Future<void> _ensureStartQueued(
+    PatrolSession session, {
+    required String routeId,
+    required int routeVersion,
+    required String sequenceMode,
+  }) async {
+    // Already accepted by the server (mapping exists): nothing to re-queue.
+    final mappingRaw = await _syncStateDao?.getSyncState('patrol_id_map');
+    if (mappingRaw != null && mappingRaw.contains(session.id)) return;
+
+    final pending = await _outboxDao.getPendingOutbox(limit: 200);
+    final hasStart = pending.any(
+      (entry) =>
+          entry.eventType == 'patrol.start' &&
+          entry.payloadJson.contains(session.id),
+    );
+    if (hasStart) return;
+
+    await _addToOutbox('patrol.start', {
+      'patrol_session_id': session.id,
+      'duty_session_id': session.dutySessionId,
+      'guard_user_id': session.guardUserId,
+      'assignment_id': session.assignmentId,
+      'route_id': routeId,
+      'route_version': routeVersion,
+      'sequence_mode': sequenceMode,
+      'selfie_challenges': await _readSelfiePlan(routeId),
+      'started_at': (session.startedAtDevice ?? DateTime.now()).toIso8601String(),
+    });
+  }
+
+  Future<List<String>> _readSelfiePlan(String routeId) async {
+    final route = await _localDataSource.getRoute(routeId);
+    return route?.selfieChallengeCheckpointIds ?? const [];
+  }
+
+  /// Chooses challenge checkpoints from the route bounds and the eligible pool
+  /// cached by master sync, and persists them on the local route row so the
+  /// existing offline scan flow can prompt for them.
+  Future<List<String>> _buildSelfiePlan(String routeId) async {
+    final stateDao = _syncStateDao;
+    final route = await _localDataSource.getRoute(routeId);
+    if (stateDao == null || route == null) return const [];
+
+    final raw = await stateDao.getSyncState('selfie_eligible_$routeId');
+    final eligible = <String>[];
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          eligible.addAll(decoded.map((e) => e.toString()));
+        }
+      } on FormatException {
+        // Ignore a corrupt cache; the server still creates a plan.
+      }
+    }
+
+    final plan = generateSelfiePlan(
+      eligible: eligible,
+      min: route.selfieMin,
+      max: route.selfieMax,
+    );
+
+    await _localDataSource.insertRoute(
+      route.copyWith(selfieChallengeCheckpointIds: plan),
+    );
+
+    return plan;
   }
 
   @override
@@ -100,6 +205,10 @@ class PatrolRepositoryImpl implements PatrolRepository {
     );
 
     await _localDataSource.updatePatrolSession(updated);
+    await _localDataSource.completeActivePatrolSessionsForDuty(
+      existing.dutySessionId,
+      now,
+    );
 
     // Add to outbox for sync
     await _addToOutbox('patrol.complete', {
@@ -133,14 +242,17 @@ class PatrolRepositoryImpl implements PatrolRepository {
     String? photoPath,
     String? photoSha256,
     int? photoFileSize,
+    String? photoUnavailableReason,
     String? selfiePath,
     String? selfieSha256,
     int? selfieFileSize,
+    String? selfieUnavailableReason,
     String? qrSignature,
     String? qrPublicKeyUsed,
     double? gpsLatitude,
     double? gpsLongitude,
     double? gpsAccuracyM,
+    List<CapturedPhoto> extraPhotos = const [],
   }) async {
     final idempotencyKey = _uuid.v7();
     final patrolEvent = PatrolEvent(
@@ -185,6 +297,20 @@ class PatrolRepositoryImpl implements PatrolRepository {
     final mediaAssetIds = <String>[];
     if (photoAssetId != null) mediaAssetIds.add(photoAssetId);
     if (selfieAssetId != null) mediaAssetIds.add(selfieAssetId);
+    final extraPhotoAssetIds = <String>[];
+    for (final photo in extraPhotos) {
+      final assetId = await _insertMediaAsset(
+        patrolEventId: patrolEvent.id,
+        attachmentType: 'photo',
+        filePath: photo.path,
+        sha256: photo.sha256,
+        fileSize: photo.fileSize,
+      );
+      if (assetId != null) {
+        extraPhotoAssetIds.add(assetId);
+        mediaAssetIds.add(assetId);
+      }
+    }
 
     await _addToOutbox(
       'patrol.checkpoint',
@@ -197,10 +323,19 @@ class PatrolRepositoryImpl implements PatrolRepository {
         'scanned_at': scannedAt.toIso8601String(),
         'photo_required': photoRequired,
         'photo_media_asset_id': photoAssetId ?? photoMediaAssetId,
+        'photo_media_asset_ids': [if (photoAssetId != null) photoAssetId, ...extraPhotoAssetIds],
         'photo_path': photoPath,
         'photo_sha256': photoSha256,
+        'photo_status': (photoAssetId ?? photoMediaAssetId) != null
+            ? 'captured'
+            : (photoUnavailableReason != null ? 'unavailable' : null),
+        'photo_unavailable_reason': photoUnavailableReason,
         'selfie_path': selfiePath,
         'selfie_sha256': selfieSha256,
+        'selfie_status': selfieAssetId != null
+            ? 'captured'
+            : (selfieUnavailableReason != null ? 'unavailable' : null),
+        'selfie_unavailable_reason': selfieUnavailableReason,
         'qr_signature': qrSignature,
         'qr_public_key_used': qrPublicKeyUsed,
         'gps_latitude': gpsLatitude,
@@ -283,6 +418,26 @@ class PatrolRepositoryImpl implements PatrolRepository {
   @override
   Future<void> saveRouteCheckpoints(List<RouteCheckpoint> checkpoints) async {
     await _localDataSource.insertRouteCheckpoints(checkpoints);
+  }
+
+  @override
+  Future<void> recordChecklistResults({
+    required String patrolSessionId,
+    required String checkpointId,
+    required List<ChecklistResult> results,
+    required DateTime checkedAt,
+  }) async {
+    await _addToOutbox('patrol.checklist', {
+      'patrol_session_id': patrolSessionId,
+      'checkpoint_id': checkpointId,
+      'checked_at': checkedAt.toIso8601String(),
+      'results': results.map((result) => result.toJson()).toList(),
+    });
+  }
+
+  @override
+  Future<List<ChecklistItem>> getChecklistItems(String checkpointId) {
+    return _localDataSource.getChecklistItems(checkpointId);
   }
 
   // QR Validation

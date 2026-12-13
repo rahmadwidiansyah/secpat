@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -16,12 +17,14 @@ class MediaUploadCoordinator {
         _remoteDataSource = remoteDataSource;
 
   /// Proses semua upload pending (dipakai sinkron generik di [syncAll]).
+  /// Maksimal tiga upload berjalan bersamaan agar jaringan buruk tetap responsif.
   Future<int> processPendingUploads({int limit = 10}) async {
     final pending = await _db.outboxUploadsDao.getPendingUploads(limit: limit);
-    int processed = 0;
-    for (final upload in pending) {
-      await _processSingleUpload(upload);
-      processed++;
+    var processed = 0;
+    for (var i = 0; i < pending.length; i += 3) {
+      final chunk = pending.skip(i).take(3).toList();
+      await Future.wait(chunk.map(_processSingleUpload));
+      processed += chunk.length;
     }
     return processed;
   }
@@ -70,6 +73,24 @@ class MediaUploadCoordinator {
     }
 
     final role = _resolveRole(outboxEntry.eventType, mediaAsset.attachmentType);
+    final ownerEventId = await _ownerEventId(outboxEntry);
+
+    // Patrol media must be linked to its server event. Uploading before the
+    // mapping exists creates evidence nobody can attribute; wait instead.
+    // An outbox entry without a patrol_event_id is not media-bearing, so it
+    // keeps the legacy fail-open behavior.
+    final expectsOwnerLink = await _declaresPatrolEvent(outboxEntry);
+    if (expectsOwnerLink) {
+      if (outboxEntry.status == 'rejected') {
+        await _db.outboxUploadsDao.markFailed(upload.id, 'OWNER_EVENT_REJECTED');
+        return;
+      }
+      if (ownerEventId == null) {
+        await _db.outboxUploadsDao
+            .incrementAttempts(upload.id, 'OWNER_EVENT_NOT_READY');
+        return;
+      }
+    }
 
     try {
       final result = await _remoteDataSource.createMediaUpload(
@@ -78,6 +99,7 @@ class MediaUploadCoordinator {
         mimeType: 'image/jpeg',
         sizeBytes: mediaAsset.fileSize,
         sha256: mediaAsset.sha256,
+        ownerEventId: ownerEventId,
       );
       if (result.mediaId.isEmpty) {
         await _db.outboxUploadsDao.markFailed(upload.id, 'UPLOAD_CREATE_FAILED');
@@ -90,6 +112,7 @@ class MediaUploadCoordinator {
         mediaRole: role,
         bytes: bytes,
         sha256: mediaAsset.sha256,
+        patrolEventId: ownerEventId,
       );
 
       final complete = await _remoteDataSource.completeMediaUpload(mediaId: result.mediaId);
@@ -111,6 +134,40 @@ class MediaUploadCoordinator {
       } else {
         await _db.outboxUploadsDao.incrementAttempts(upload.id, e.toString());
       }
+    }
+  }
+
+  /// Whether this outbox entry carries a local patrol event id that must be
+  /// mapped to a server event before media can be linked.
+  Future<bool> _declaresPatrolEvent(OutboxData outboxEntry) async {
+    if (!outboxEntry.eventType.startsWith('patrol.')) return false;
+    try {
+      final payload = jsonDecode(outboxEntry.payloadJson);
+      return payload is Map && payload.containsKey('patrol_event_id');
+    } on FormatException {
+      return false;
+    }
+  }
+
+  /// The server event id mapped from this outbox entry's local event id, so
+  /// uploaded media can be linked to the patrol event on the server.
+  Future<String?> _ownerEventId(OutboxData outboxEntry) async {
+    if (!outboxEntry.eventType.startsWith('patrol.')) return null;
+    try {
+      final payload = jsonDecode(outboxEntry.payloadJson);
+      if (payload is! Map) return null;
+      final localEventId = payload['patrol_event_id']?.toString();
+      if (localEventId == null || localEventId.isEmpty) return null;
+      final raw = await _db.syncStateDao.getSyncState('patrol_event_id_map');
+      if (raw == null || raw.isEmpty) return null;
+      final mapping = jsonDecode(raw);
+      if (mapping is! Map) return null;
+      final serverEventId = mapping[localEventId]?.toString();
+      return serverEventId == null || serverEventId.isEmpty
+          ? null
+          : serverEventId;
+    } on FormatException {
+      return null;
     }
   }
 

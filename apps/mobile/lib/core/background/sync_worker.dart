@@ -5,6 +5,7 @@ import 'package:sqlite3/open.dart';
 import 'package:workmanager/workmanager.dart';
 
 import '../../features/sync/data/datasources/sync_remote_datasource.dart';
+import '../../features/sync/data/repositories/media_upload_coordinator.dart';
 import '../../features/sync/data/repositories/sync_pull_coordinator.dart';
 import '../../features/sync/data/repositories/sync_pull_processor.dart';
 import '../../features/sync/data/repositories/sync_repository_impl.dart';
@@ -15,11 +16,42 @@ import '../security/secure_storage.dart';
 
 const syncPeriodicTaskName = 'periodic-sync';
 const syncTaskName = 'syncTask';
+const syncOneOffTaskName = 'sync-once';
+
+bool shouldScheduleBackgroundSync({
+  required bool authenticated,
+  required int pendingCount,
+}) =>
+    authenticated && pendingCount > 0;
+
+/// Reads the real backlog from SQLite. The bloc's pending count can lag by a
+/// frame, which is exactly when the app is backgrounded.
+Future<bool> hasPendingWork(AppDatabase database) async {
+  if (await database.outboxDao.getPendingCount() > 0) return true;
+  final uploads = await database.outboxUploadsDao.getPendingUploads(limit: 1);
+  return uploads.isNotEmpty;
+}
+
+/// One-off sync for when the app leaves the foreground. Android's periodic
+/// work is floored at 15 minutes, but one-off work can run as soon as the
+/// network constraint is met.
+Future<void> registerOneTimeSync() async {
+  if (!Platform.isAndroid) return;
+
+  await Workmanager().registerOneOffTask(
+    syncOneOffTaskName,
+    syncTaskName,
+    constraints: Constraints(networkType: NetworkType.connected),
+    existingWorkPolicy: ExistingWorkPolicy.replace,
+    backoffPolicy: BackoffPolicy.exponential,
+    backoffPolicyDelay: const Duration(minutes: 1),
+  );
+}
 
 Future<bool> runSyncOnce(SyncRepository repository) async {
   try {
     final result = await repository.syncAll();
-    return result.retryable == 0;
+    return result.retryable == 0 && !result.pullFailed;
   } catch (_) {
     return false;
   }
@@ -52,6 +84,10 @@ void syncWorkmanagerDispatcher() {
           syncStateDao: database.syncStateDao,
           processor: SyncPullProcessor(database),
         ),
+        mediaUploadCoordinator: MediaUploadCoordinator(
+          db: database,
+          remoteDataSource: remoteDataSource,
+        ),
       );
       return await runSyncOnce(repository);
     } catch (_) {
@@ -81,4 +117,5 @@ Future<void> cancelSyncWorkManager() async {
   if (!Platform.isAndroid) return;
 
   await Workmanager().cancelByUniqueName(syncPeriodicTaskName);
+  await Workmanager().cancelByUniqueName(syncOneOffTaskName);
 }

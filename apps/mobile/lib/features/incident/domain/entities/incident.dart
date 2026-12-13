@@ -10,6 +10,9 @@ class Incident {
   final String? dutySessionId;
   final String? patrolSessionId;
   final String? checkpointId;
+  final String? buildingId;
+  final String? zoneId;
+  final String? roomId;
   final DateTime? occurredAtDevice;
   final DateTime? reportedAtDevice;
   final DateTime? receivedAtServer;
@@ -32,6 +35,9 @@ class Incident {
     this.dutySessionId,
     this.patrolSessionId,
     this.checkpointId,
+    this.buildingId,
+    this.zoneId,
+    this.roomId,
     this.occurredAtDevice,
     this.reportedAtDevice,
     this.receivedAtServer,
@@ -55,6 +61,9 @@ class Incident {
     String? dutySessionId,
     String? patrolSessionId,
     String? checkpointId,
+    String? buildingId,
+    String? zoneId,
+    String? roomId,
     DateTime? occurredAtDevice,
     DateTime? reportedAtDevice,
     DateTime? receivedAtServer,
@@ -77,6 +86,9 @@ class Incident {
       dutySessionId: dutySessionId ?? this.dutySessionId,
       patrolSessionId: patrolSessionId ?? this.patrolSessionId,
       checkpointId: checkpointId ?? this.checkpointId,
+      buildingId: buildingId ?? this.buildingId,
+      zoneId: zoneId ?? this.zoneId,
+      roomId: roomId ?? this.roomId,
       occurredAtDevice: occurredAtDevice ?? this.occurredAtDevice,
       reportedAtDevice: reportedAtDevice ?? this.reportedAtDevice,
       receivedAtServer: receivedAtServer ?? this.receivedAtServer,

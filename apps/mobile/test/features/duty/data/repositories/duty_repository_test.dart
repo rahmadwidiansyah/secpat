@@ -15,6 +15,7 @@ import 'package:secpat_mobile/features/patrol/domain/entities/patrol_event.dart'
 import 'package:secpat_mobile/features/patrol/domain/entities/patrol_session.dart' as domain_ps;
 import 'package:secpat_mobile/features/patrol/domain/entities/route.dart' as domain_route;
 import 'package:secpat_mobile/features/patrol/domain/entities/route_checkpoint.dart' as domain_rcp;
+import 'package:secpat_mobile/features/patrol/domain/entities/checklist_item.dart' as domain_cl;
 
 class _FakeDutyRemoteDataSource implements DutyRemoteDataSource {
   @override
@@ -50,6 +51,8 @@ class _FakePatrolLocalDataSource implements PatrolLocalDataSource {
 
   @override
   Future<void> updatePatrolSession(domain_ps.PatrolSession session) => throw UnimplementedError();
+  @override
+  Future<void> completeActivePatrolSessionsForDuty(String dutySessionId, DateTime completedTime) => throw UnimplementedError();
 
   @override
   Future<domain_ps.PatrolSession?> getPatrolSession(String id) => throw UnimplementedError();
@@ -83,6 +86,8 @@ class _FakePatrolLocalDataSource implements PatrolLocalDataSource {
 
   @override
   Future<List<domain_rcp.RouteCheckpoint>> getRouteCheckpoints(String routeId) => throw UnimplementedError();
+  @override
+  Future<List<domain_cl.ChecklistItem>> getChecklistItems(String checkpointId) => throw UnimplementedError();
 
   @override
   Future<void> insertRoute(domain_route.Route route) => throw UnimplementedError();
@@ -241,6 +246,45 @@ void main() {
     expect(schedule.expectedPatrolCount, 2);
     expect(schedule.windowStartAt.toUtc(), windowStart);
     expect(schedule.windowEndAt.toUtc(), windowEnd);
+  });
+
+  test('getTodaySchedules includes assignments the server marks assigned or accepted',
+      () async {
+    final now = DateTime.now().toUtc();
+    final today = DateTime.utc(now.year, now.month, now.day);
+
+    await insertMasterData(
+      shiftId: 'shift-1',
+      shiftName: 'Pagi',
+      routeId: 'route-1',
+      routeName: 'Rute Utama',
+    );
+    await insertSchedule(id: 'schedule-assigned', shiftId: 'shift-1', dutyDate: today);
+    await insertAssignment(
+      id: 'assignment-assigned',
+      scheduleId: 'schedule-assigned',
+      guardUserId: 'guard-1',
+      routeId: 'route-1',
+      windowStartAt: today.add(const Duration(hours: 7)),
+      windowEndAt: today.add(const Duration(hours: 17)),
+      status: 'assigned',
+    );
+    await insertAssignment(
+      id: 'assignment-accepted',
+      scheduleId: 'schedule-assigned',
+      guardUserId: 'guard-1',
+      routeId: 'route-1',
+      windowStartAt: today.add(const Duration(hours: 7)),
+      windowEndAt: today.add(const Duration(hours: 17)),
+      status: 'accepted',
+    );
+
+    final schedules = await repository.getTodaySchedules('guard-1');
+
+    expect(
+      schedules.map((schedule) => schedule.assignmentId),
+      containsAll(['assignment-assigned', 'assignment-accepted']),
+    );
   });
 
   test('getAssignment returns the assignment with schedule context', () async {

@@ -2,15 +2,9 @@ import 'dart:convert';
 
 import 'package:secpat_mobile/core/database/dao/sync_state_dao.dart';
 
+import '../bootstrap_changes.dart';
 import '../datasources/sync_remote_datasource.dart';
 import 'sync_pull_processor.dart';
-
-class SyncCursorExpiredException implements Exception {
-  const SyncCursorExpiredException();
-
-  @override
-  String toString() => 'CURSOR_EXPIRED';
-}
 
 class SyncPullCoordinator {
   final SyncRemoteDataSource _remoteDataSource;
@@ -40,8 +34,9 @@ class SyncPullCoordinator {
         if (_isCursorExpired(e) && recoverFromExpiredCursor != null && !attemptedRecovery) {
           attemptedRecovery = true;
           await recoverFromExpiredCursor();
-          cursor = 0;
-          await _syncStateDao.setSyncState('last_pull_cursor', jsonEncode(0));
+          // Recovery applied the bootstrap dump and advanced the cursor;
+          // restart from there instead of replaying the whole change log.
+          cursor = await _readInt('last_pull_cursor');
           continue;
         }
         if (_isCursorExpired(e)) throw const SyncCursorExpiredException();
@@ -64,18 +59,22 @@ class SyncPullCoordinator {
   /// Returns the new cursor position after applying bootstrap changes.
   Future<int> recoverFromExpiredCursor() async {
     final bootstrap = await _remoteDataSource.bootstrap();
-    
-    // Apply bootstrap changes (full state dump)
-    if (bootstrap.changes.isNotEmpty) {
-      await _processor.apply(bootstrap.changes);
+
+    final changes = bootstrap.raw.isEmpty
+        ? bootstrap.changes
+        : bootstrapToChanges(bootstrap.raw);
+
+    // Apply bootstrap changes (full state dump) before advancing the cursor.
+    if (changes.isNotEmpty) {
+      await _processor.apply(changes);
     }
-    
+
     // Save new cursor and sync token
     await _syncStateDao.setSyncState('last_pull_cursor', jsonEncode(bootstrap.cursor));
     if (bootstrap.syncToken.isNotEmpty) {
       await _syncStateDao.setSyncState('sync_token', bootstrap.syncToken);
     }
-    
+
     return bootstrap.cursor;
   }
 
@@ -91,6 +90,6 @@ class SyncPullCoordinator {
   }
 
   static bool _isCursorExpired(Object error) {
-    return error.toString().contains('CURSOR_EXPIRED');
+    return error is SyncCursorExpiredException;
   }
 }

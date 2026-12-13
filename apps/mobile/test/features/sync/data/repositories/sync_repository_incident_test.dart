@@ -56,6 +56,7 @@ class _FakeSyncRemote implements SyncRemoteDataSource {
   Future<String> startPatrolSession({
     required String dutySessionId,
     String? routeId,
+    List<String>? selfieChallenges,
     DateTime? startedAtDevice,
   }) => throw UnimplementedError();
 
@@ -104,6 +105,7 @@ class _FakeSyncRemote implements SyncRemoteDataSource {
     required String mediaId,
     required String mediaRole,
     required List<int> bytes,
+    String? patrolEventId,
     required String sha256,
   }) async {}
 

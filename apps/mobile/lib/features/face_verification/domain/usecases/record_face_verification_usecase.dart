@@ -8,10 +8,16 @@ import 'package:secpat_mobile/features/face_verification/domain/repositories/fac
 /// Mengembalikan id outbox.
 class RecordFaceVerificationUseCase {
   final FaceVerificationRepository _repository;
+  final void Function()? _onRecorded;
 
-  RecordFaceVerificationUseCase(this._repository);
+  RecordFaceVerificationUseCase(
+    this._repository, {
+    void Function()? onRecorded,
+  }) : _onRecorded = onRecorded;
 
-  Future<String> call(FaceVerificationParams params) {
-    return _repository.record(params);
+  Future<String> call(FaceVerificationParams params) async {
+    final id = await _repository.record(params);
+    _onRecorded?.call();
+    return id;
   }
 }

@@ -19,12 +19,18 @@ class GpsPhotoScreen extends StatefulWidget {
   final String qrSignature;
   final String qrPublicKeyUsed;
 
+  /// Overrides the route flags when the guard opts into documentation.
+  final bool? forcePhoto;
+  final bool? forceSelfie;
+
   const GpsPhotoScreen({
     super.key,
     required this.session,
     required this.scan,
     required this.qrSignature,
     required this.qrPublicKeyUsed,
+    this.forcePhoto,
+    this.forceSelfie,
   });
 
   @override
@@ -41,8 +47,9 @@ class _GpsPhotoScreenState extends State<GpsPhotoScreen> {
   Uint8List? _photoBytes;
   Uint8List? _selfieBytes;
 
-  bool get _needsPhoto => widget.scan.routeCheckpoint.photoRequired;
-  bool get _needsSelfie => widget.scan.selfieRequired;
+  bool get _needsPhoto =>
+      widget.forcePhoto ?? widget.scan.routeCheckpoint.photoRequired;
+  bool get _needsSelfie => widget.forceSelfie ?? widget.scan.selfieRequired;
 
   @override
   void initState() {

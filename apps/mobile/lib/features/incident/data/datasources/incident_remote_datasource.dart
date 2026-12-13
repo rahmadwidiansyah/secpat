@@ -1,12 +1,20 @@
 import 'package:secpat_mobile/core/network/api_client.dart';
+import 'package:secpat_mobile/features/incident/data/models/incident_detail.dart';
 import 'package:secpat_mobile/features/incident/domain/entities/incident.dart';
 
 abstract class IncidentRemoteDataSource {
   Future<Incident> createIncident(Incident incident);
   Future<List<IncidentPriority>> getPriorities();
-  Future<List<Incident>> getMyIncidents(String userId);
+  Future<List<Incident>> getMyIncidents(
+    String userId, {
+    DateTime? from,
+    DateTime? to,
+  });
   Future<List<Incident>> pullUrgentIncidents();
   Future<void> acknowledgeIncident(String incidentId);
+  Future<IncidentDetail> getIncidentDetail(String incidentId) async {
+    throw UnimplementedError('getIncidentDetail');
+  }
 }
 
 class IncidentRemoteDataSourceImpl implements IncidentRemoteDataSource {
@@ -16,20 +24,26 @@ class IncidentRemoteDataSourceImpl implements IncidentRemoteDataSource {
 
   @override
   Future<Incident> createIncident(Incident incident) async {
-    final response = await _apiClient.post('/api/v1/incidents', data: {
-      'title': incident.title,
-      'description': incident.description,
-      'priority_id': incident.priorityId,
-      'category_id': incident.categoryId,
-      'duty_session_id': incident.dutySessionId,
-      'patrol_session_id': incident.patrolSessionId,
-      'checkpoint_id': incident.checkpointId,
-      'latitude': incident.latitude,
-      'longitude': incident.longitude,
-      'gps_accuracy_m': incident.gpsAccuracyM,
-      'occurred_at_device': incident.occurredAtDevice?.toIso8601String(),
-      'idempotency_key': incident.idempotencyKey,
-    });
+    final response = await _apiClient.post(
+      '/api/v1/incidents',
+      data: {
+        'title': incident.title,
+        'description': incident.description,
+        'priority_id': incident.priorityId,
+        'category_id': incident.categoryId,
+        'duty_session_id': incident.dutySessionId,
+        'patrol_session_id': incident.patrolSessionId,
+        'checkpoint_id': incident.checkpointId,
+        'building_id': incident.buildingId,
+        'zone_id': incident.zoneId,
+        'room_id': incident.roomId,
+        'latitude': incident.latitude,
+        'longitude': incident.longitude,
+        'gps_accuracy_m': incident.gpsAccuracyM,
+        'occurred_at_device': incident.occurredAtDevice?.toIso8601String(),
+        'idempotency_key': incident.idempotencyKey,
+      },
+    );
 
     if (response.statusCode == 200 || response.statusCode == 201) {
       final data = response.data as Map<String, dynamic>;
@@ -40,20 +54,35 @@ class IncidentRemoteDataSourceImpl implements IncidentRemoteDataSource {
 
   @override
   Future<List<IncidentPriority>> getPriorities() async {
-    final response = await _apiClient.get('/api/v1/incidents/priorities');
+    final response = await _apiClient.get('/api/v1/incident-priorities');
     if (response.statusCode == 200) {
-      final list = response.data as List<dynamic>;
-      return list.map((item) => _mapJsonToPriority(item as Map<String, dynamic>)).toList();
+      final list = _dataList(response.data);
+      return list
+          .map((item) => _mapJsonToPriority(item as Map<String, dynamic>))
+          .toList();
     }
     throw Exception('Failed to fetch priorities: ${response.statusCode}');
   }
 
   @override
-  Future<List<Incident>> getMyIncidents(String userId) async {
-    final response = await _apiClient.get('/api/v1/incidents/my');
+  Future<List<Incident>> getMyIncidents(
+    String userId, {
+    DateTime? from,
+    DateTime? to,
+  }) async {
+    String day(DateTime value) => value.toIso8601String().split('T').first;
+    final response = await _apiClient.get(
+      '/api/v1/incidents',
+      queryParameters: {
+        if (from != null) 'from': day(from),
+        if (to != null) 'to': day(to),
+      },
+    );
     if (response.statusCode == 200) {
-      final list = response.data as List<dynamic>;
-      return list.map((item) => _mapJsonToIncident(item as Map<String, dynamic>)).toList();
+      final list = _dataList(response.data);
+      return list
+          .map((item) => _mapJsonToIncident(item as Map<String, dynamic>))
+          .toList();
     }
     throw Exception('Failed to fetch user incidents: ${response.statusCode}');
   }
@@ -62,18 +91,33 @@ class IncidentRemoteDataSourceImpl implements IncidentRemoteDataSource {
   Future<List<Incident>> pullUrgentIncidents() async {
     final response = await _apiClient.get('/api/v1/incidents/urgent');
     if (response.statusCode == 200) {
-      final list = response.data as List<dynamic>;
-      return list.map((item) => _mapJsonToIncident(item as Map<String, dynamic>)).toList();
+      final list = _dataList(response.data);
+      return list
+          .map((item) => _mapJsonToIncident(item as Map<String, dynamic>))
+          .toList();
     }
     throw Exception('Failed to pull urgent incidents: ${response.statusCode}');
   }
 
   @override
   Future<void> acknowledgeIncident(String incidentId) async {
-    final response = await _apiClient.post('/api/v1/incidents/$incidentId/acknowledge');
+    final response = await _apiClient.post(
+      '/api/v1/incidents/$incidentId/acknowledge',
+    );
     if (response.statusCode != 200 && response.statusCode != 204) {
       throw Exception('Failed to acknowledge incident: ${response.statusCode}');
     }
+  }
+
+  @override
+  Future<IncidentDetail> getIncidentDetail(String incidentId) async {
+    final response = await _apiClient.get('/api/v1/incidents/$incidentId');
+    if (response.statusCode == 200) {
+      final data = response.data;
+      if (data is Map<String, dynamic>) return IncidentDetail.fromJson(data);
+      throw Exception('Detail insiden tidak valid');
+    }
+    throw Exception('Failed to fetch incident detail: ${response.statusCode}');
   }
 
   Incident _mapJsonToIncident(Map<String, dynamic> json) {
@@ -89,6 +133,9 @@ class IncidentRemoteDataSourceImpl implements IncidentRemoteDataSource {
       dutySessionId: json['duty_session_id'] as String?,
       patrolSessionId: json['patrol_session_id'] as String?,
       checkpointId: json['checkpoint_id'] as String?,
+      buildingId: json['building_id'] as String?,
+      zoneId: json['zone_id'] as String?,
+      roomId: json['room_id'] as String?,
       occurredAtDevice: json['occurred_at_device'] != null
           ? DateTime.parse(json['occurred_at_device'] as String)
           : null,
@@ -111,6 +158,14 @@ class IncidentRemoteDataSourceImpl implements IncidentRemoteDataSource {
     );
   }
 
+  /// Server responses are `{data: [...]}`; tolerate a bare list for older
+  /// clients.
+  static List<dynamic> _dataList(dynamic body) {
+    if (body is List) return body;
+    if (body is Map && body['data'] is List) return body['data'] as List;
+    return const [];
+  }
+
   IncidentPriority _mapJsonToPriority(Map<String, dynamic> json) {
     return IncidentPriority(
       id: json['id'] as String,
@@ -118,7 +173,9 @@ class IncidentRemoteDataSourceImpl implements IncidentRemoteDataSource {
       name: json['name'] as String,
       color: json['color'] as String?,
       sortOrder: json['sort_order'] as int? ?? 0,
-      createdAt: DateTime.parse(json['created_at'] as String? ?? DateTime.now().toIso8601String()),
+      createdAt: DateTime.parse(
+        json['created_at'] as String? ?? DateTime.now().toIso8601String(),
+      ),
     );
   }
 }

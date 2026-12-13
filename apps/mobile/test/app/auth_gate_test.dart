@@ -196,7 +196,14 @@ void main() {
     await tester.pump();
 
     expect(find.text('Aplikasi Patroli Keamanan'), findsNothing);
+    expect(find.text('Peta'), findsOneWidget);
     expect(find.text('Tugas'), findsOneWidget);
+
+    // Unmount the shell and let drift's stream-cancel timers drain before the
+    // test's pending-timer invariant runs.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 1));
+    await tester.pump(const Duration(milliseconds: 1));
   });
 
   testWidgets('SecPatApp rejects an expired offline ticket on start',

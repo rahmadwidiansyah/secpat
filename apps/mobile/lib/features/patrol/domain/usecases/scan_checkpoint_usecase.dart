@@ -9,13 +9,16 @@ class ScanCheckpointUseCase {
   final PatrolRepository _repository;
   final QrSignatureVerifier _verifier;
   final DateTime Function() _now;
+  final Future<String?> Function(String keyId)? _publicKeyLookup;
 
   ScanCheckpointUseCase(
     this._repository, {
     QrSignatureVerifier? verifier,
     DateTime Function()? now,
+    Future<String?> Function(String keyId)? publicKeyLookup,
   })  : _verifier = verifier ?? QrSignatureVerifier(),
-        _now = now ?? DateTime.now;
+        _now = now ?? DateTime.now,
+        _publicKeyLookup = publicKeyLookup;
 
   Future<ScanResult> call({
     required PatrolSession session,
@@ -41,15 +44,21 @@ class ScanCheckpointUseCase {
       return const ScanInvalid('Checkpoint tidak ditemukan');
     }
 
-    final publicKey = checkpoint.qrPublicKey;
+    final String? publicKey;
+    if (payload.isV2) {
+      // v2 names its signing key; the key material is cached separately from
+      // the checkpoint row.
+      publicKey = await _publicKeyLookup?.call(payload.publicKeyId);
+    } else {
+      publicKey = checkpoint.qrPublicKey;
+      if (payload.publicKeyId.isNotEmpty &&
+          checkpoint.qrKeyVersion != null &&
+          payload.publicKeyId != checkpoint.qrKeyVersion.toString()) {
+        return const ScanInvalid('Versi kunci QR tidak cocok');
+      }
+    }
     if (publicKey == null || publicKey.isEmpty) {
       return const ScanInvalid('Kunci publik QR belum tersedia');
-    }
-
-    if (payload.publicKeyId.isNotEmpty &&
-        checkpoint.qrKeyVersion != null &&
-        payload.publicKeyId != checkpoint.qrKeyVersion.toString()) {
-      return const ScanInvalid('Versi kunci QR tidak cocok');
     }
 
     final signatureValid = await _verifier.verify(
@@ -61,13 +70,19 @@ class ScanCheckpointUseCase {
       return const ScanInvalid('signature QR tidak valid');
     }
 
-    final validityDays = checkpoint.qrValidityDays;
-    if (validityDays != null) {
-      final graceDays = checkpoint.qrGraceDays ?? 0;
-      final expiry = payload.issuedAt
-          .add(Duration(days: validityDays + graceDays));
-      if (_now().toUtc().isAfter(expiry)) {
+    if (payload.notAfter != null) {
+      if (_now().toUtc().isAfter(payload.notAfter!)) {
         return const ScanInvalid('QR sudah kedaluwarsa');
+      }
+    } else {
+      final validityDays = checkpoint.qrValidityDays;
+      if (validityDays != null) {
+        final graceDays = checkpoint.qrGraceDays ?? 0;
+        final expiry = payload.issuedAt
+            .add(Duration(days: validityDays + graceDays));
+        if (_now().toUtc().isAfter(expiry)) {
+          return const ScanInvalid('QR sudah kedaluwarsa');
+        }
       }
     }
 
@@ -87,14 +102,18 @@ class ScanCheckpointUseCase {
       if (sequenceResult != null) return sequenceResult;
     }
 
+    final checklistItems =
+        await _repository.getChecklistItems(payload.checkpointId);
     final route = await _repository.getRoute(session.routeId);
-    final selfieRequired = (route?.selfieMin ?? 0) > 0 &&
-        !events.any((event) => event.selfieSha256 != null);
+    // The server randomly plans which checkpoints require a selfie; honor that
+    // plan instead of a route-wide minimum.
+    final selfieRequired = route?.challengesSelfieAt(payload.checkpointId) ?? false;
 
     return ScanValid(
       checkpoint: checkpoint,
       routeCheckpoint: routeCheckpoint,
       selfieRequired: selfieRequired,
+      checklistItems: checklistItems,
     );
   }
 

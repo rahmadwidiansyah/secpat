@@ -5,6 +5,7 @@ import 'package:secpat_mobile/features/sync/domain/repositories/sync_repository.
 class _FakeSyncRepository implements SyncRepository {
   bool called = false;
   bool throwError = false;
+  SyncResult result = const SyncResult();
 
   @override
   Future<void> enqueue(
@@ -17,10 +18,19 @@ class _FakeSyncRepository implements SyncRepository {
   Future<int> getPendingCount() async => 0;
 
   @override
+  Future<void> clearRetrySchedule() async {}
+
+  @override
+  Future<SyncResult> syncPush() => syncAll();
+
+  @override
+  Future<SyncResult> syncPull() async => const SyncResult();
+
+  @override
   Future<SyncResult> syncAll() async {
     called = true;
     if (throwError) throw Exception('sync failed');
-    return const SyncResult();
+    return result;
   }
 }
 
@@ -34,6 +44,13 @@ void main() {
 
   test('runSyncOnce returns false when syncAll throws', () async {
     final repository = _FakeSyncRepository()..throwError = true;
+
+    expect(await runSyncOnce(repository), isFalse);
+  });
+
+  test('runSyncOnce returns false when only the pull failed', () async {
+    final repository = _FakeSyncRepository()
+      ..result = const SyncResult(pullFailed: true, pullError: 'offline');
 
     expect(await runSyncOnce(repository), isFalse);
   });

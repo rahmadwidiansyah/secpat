@@ -23,7 +23,7 @@ class MasterSyncRemoteDataSourceImpl implements MasterSyncRemoteDataSource {
 
   @override
   Future<List<IncidentPriority>> fetchPriorities() async {
-    final response = await _apiClient.get('/api/v1/incidents/priorities');
+    final response = await _apiClient.get('/api/v1/incident-priorities');
     final body = response.data;
     if (response.statusCode != 200) {
       throw Exception('Priorities failed: ${response.statusCode}');

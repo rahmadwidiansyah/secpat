@@ -214,6 +214,10 @@ class PatrolRemoteDataSourceImpl implements PatrolRemoteDataSource {
         sequenceMode: data['sequence_mode'] as String,
         selfieMin: data['selfie_min'] as int,
         selfieMax: data['selfie_max'] as int,
+        selfieChallengeCheckpointIds:
+            ((data['selfie_challenges'] as List<dynamic>?) ?? const [])
+                .map((e) => e as String)
+                .toList(),
         version: data['version'] as int,
         createdByUserId: data['created_by_user_id'] as String,
       );

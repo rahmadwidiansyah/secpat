@@ -7,6 +7,8 @@ class RouteCheckpoint extends Equatable {
   final int sequenceOrder;
   final bool isRequired;
   final bool photoRequired;
+  final String? checkpointCode;
+  final String? checkpointName;
 
   const RouteCheckpoint({
     required this.id,
@@ -15,7 +17,12 @@ class RouteCheckpoint extends Equatable {
     required this.sequenceOrder,
     required this.isRequired,
     required this.photoRequired,
+    this.checkpointCode,
+    this.checkpointName,
   });
+
+  /// Human-readable label with the id as a last resort.
+  String get displayName => checkpointName ?? checkpointCode ?? checkpointId;
 
   @override
   List<Object?> get props => [
@@ -25,6 +32,8 @@ class RouteCheckpoint extends Equatable {
         sequenceOrder,
         isRequired,
         photoRequired,
+        checkpointCode,
+        checkpointName,
       ];
 
   RouteCheckpoint copyWith({
@@ -34,6 +43,8 @@ class RouteCheckpoint extends Equatable {
     int? sequenceOrder,
     bool? isRequired,
     bool? photoRequired,
+    String? checkpointCode,
+    String? checkpointName,
   }) {
     return RouteCheckpoint(
       id: id ?? this.id,
@@ -42,6 +53,8 @@ class RouteCheckpoint extends Equatable {
       sequenceOrder: sequenceOrder ?? this.sequenceOrder,
       isRequired: isRequired ?? this.isRequired,
       photoRequired: photoRequired ?? this.photoRequired,
+      checkpointCode: checkpointCode ?? this.checkpointCode,
+      checkpointName: checkpointName ?? this.checkpointName,
     );
   }
 }

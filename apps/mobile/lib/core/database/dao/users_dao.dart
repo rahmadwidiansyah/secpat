@@ -75,6 +75,10 @@ class ZonesDao {
           ..orderBy([(t) => OrderingTerm.asc(t.code)]))
         .get();
   }
+
+  Future<List<Zone>> getAllZones() async {
+    return (_db.select(_db.zones)..orderBy([(t) => OrderingTerm.asc(t.code)])).get();
+  }
 }
 
 class BuildingsDao {

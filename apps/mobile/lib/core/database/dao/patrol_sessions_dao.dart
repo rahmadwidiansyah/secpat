@@ -17,26 +17,42 @@ class PatrolSessionsDao {
   Future<PatrolSession?> getActivePatrolSession(String guardUserId) async {
     return (_db.select(_db.patrolSessions)
           ..where((t) => t.guardUserId.equals(guardUserId) & t.status.equals('active'))
-          ..orderBy([(t) => OrderingTerm.desc(t.startedAtDevice)]))
+          ..orderBy([(t) => OrderingTerm.desc(t.startedAtDevice)])
+          ..limit(1))
         .getSingleOrNull();
   }
 
   Future<PatrolSession?> getActivePatrolSessionForDuty(String dutySessionId) async {
     return (_db.select(_db.patrolSessions)
           ..where((t) => t.dutySessionId.equals(dutySessionId) & t.status.equals('active'))
-          ..orderBy([(t) => OrderingTerm.desc(t.startedAtDevice)]))
+          ..orderBy([(t) => OrderingTerm.desc(t.startedAtDevice)])
+          ..limit(1))
         .getSingleOrNull();
   }
 
   Stream<PatrolSession?> watchActivePatrolSession(String guardUserId) {
     return (_db.select(_db.patrolSessions)
           ..where((t) => t.guardUserId.equals(guardUserId) & t.status.equals('active'))
-          ..orderBy([(t) => OrderingTerm.desc(t.startedAtDevice)]))
+          ..orderBy([(t) => OrderingTerm.desc(t.startedAtDevice)])
+          ..limit(1))
         .watchSingleOrNull();
   }
 
   Future<void> updatePatrolSession(PatrolSessionsCompanion session) async {
     await _db.update(_db.patrolSessions).replace(session);
+  }
+
+  Future<int> completeActivePatrolSessionsForDuty(
+    String dutySessionId,
+    DateTime completedTime,
+  ) async {
+    return (_db.update(_db.patrolSessions)
+          ..where((t) =>
+              t.dutySessionId.equals(dutySessionId) & t.status.equals('active')))
+        .write(PatrolSessionsCompanion(
+      completedAtDevice: Value(completedTime),
+      status: const Value('completed'),
+    ));
   }
 
   Future<void> completePatrolSession(String id, DateTime completedTime) async {
@@ -67,5 +83,17 @@ class PatrolSessionsDao {
     await (_db.update(_db.patrolSessions)..where((t) => t.id.equals(id))).write(
       PatrolSessionsCompanion(syncedAt: Value(syncedAt)),
     );
+  }
+
+  Future<List<PatrolSession>> getPatrolSessionsForGuardSince(
+    String guardUserId,
+    DateTime from,
+  ) async {
+    return (_db.select(_db.patrolSessions)
+          ..where((t) =>
+              t.guardUserId.equals(guardUserId) &
+              t.startedAtDevice.isBiggerOrEqualValue(from))
+          ..orderBy([(t) => OrderingTerm.asc(t.startedAtDevice)]))
+        .get();
   }
 }

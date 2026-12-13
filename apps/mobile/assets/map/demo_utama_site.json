@@ -1,0 +1,62 @@
+{
+  "id": "demo-utama",
+  "title": "Skematik Kompleks Demo",
+  "subtitle": "Data contoh untuk pengujian",
+  "bounds": { "minX": -160, "minY": -120, "maxX": 160, "maxY": 120 },
+  "buildings": [
+    {
+      "id": "UTAMA",
+      "name": "Gedung Utama",
+      "sub": "Gedung kantor & ruang kontrol",
+      "x": 0,
+      "y": 0,
+      "w": 90,
+      "d": 60,
+      "h": 18,
+      "style": "office",
+      "aliases": ["gedung utama", "lantai 1", "lantai 2"],
+      "zones": ["Lantai 1", "Lantai 2"]
+    },
+    {
+      "id": "PARKIR",
+      "name": "Gedung Parkir",
+      "sub": "Area parkir bertingkat",
+      "x": 0,
+      "y": -90,
+      "w": 90,
+      "d": 50,
+      "h": 6,
+      "style": "parking",
+      "aliases": ["gedung parkir", "parkir 1", "parkir 2"],
+      "zones": ["Parkir 1", "Parkir 2"]
+    }
+  ],
+  "roads": [
+    [
+      [-70, 40],
+      [70, 40],
+      [70, -130],
+      [-70, -130],
+      [-70, 40]
+    ]
+  ],
+  "plazas": [
+    [
+      [-45, -30],
+      [45, -30],
+      [45, 30],
+      [-45, 30]
+    ]
+  ],
+  "flag": { "x": -38, "y": 24 },
+  "checkpointAnchors": [
+    { "code": "CP-U1-LOBBY", "name": "Lobby Utama", "x": -24, "y": 8 },
+    { "code": "CP-U1-PINTU", "name": "Pintu Masuk Utama", "x": 24, "y": 8 },
+    { "code": "CP-U2-LIFT", "name": "Lift Lantai 2", "x": -24, "y": -10 },
+    { "code": "CP-U2-ATAP", "name": "Atap Lantai 2", "x": 24, "y": -10 },
+    { "code": "CP-P1-GERBANG", "name": "Gerbang Parkir", "x": -24, "y": -76 },
+    { "code": "CP-P1-RAMP", "name": "Ramp Parkir", "x": 24, "y": -76 },
+    { "code": "CP-P2-BASEMENT", "name": "Basement Parkir", "x": -24, "y": -104 },
+    { "code": "CP-P2-POS", "name": "Pos Parkir", "x": 24, "y": -104 }
+  ]
+}

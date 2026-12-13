@@ -1,0 +1,139 @@
+import 'package:flutter/material.dart';
+
+import '../../../../core/theme/app_theme.dart';
+
+/// Slide-to-confirm control. Dragging the thumb past 65% of the track, or
+/// simply tapping it, runs [onConfirmed] exactly once per gesture.
+class SlideActionDock extends StatefulWidget {
+  const SlideActionDock({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.onConfirmed,
+    required this.semanticsLabel,
+    this.enabled = true,
+  });
+
+  final String label;
+  final IconData icon;
+  final VoidCallback onConfirmed;
+  final String semanticsLabel;
+  final bool enabled;
+
+  static const thumbKey = ValueKey('slide-dock-thumb');
+  static const double _thumbSize = 44;
+  static const double _padding = 4;
+
+  @override
+  State<SlideActionDock> createState() => _SlideActionDockState();
+}
+
+class _SlideActionDockState extends State<SlideActionDock> {
+  double _dragX = 0;
+  double _trackWidth = 0;
+
+  double get _maxDrag =>
+      (_trackWidth - SlideActionDock._thumbSize - SlideActionDock._padding * 2)
+          .clamp(1, double.infinity);
+
+  bool get _armed => _dragX >= _maxDrag * 0.65;
+
+  void _confirm() {
+    if (!widget.enabled) return;
+    widget.onConfirmed();
+    setState(() => _dragX = 0);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final glass = GlassColors.of(context);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final duration = reduceMotion ? Duration.zero : const Duration(milliseconds: 180);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        _trackWidth = constraints.maxWidth;
+
+        return Container(
+          height: 52,
+          padding: const EdgeInsets.all(SlideActionDock._padding),
+          decoration: BoxDecoration(
+            color: widget.enabled ? glass.input : glass.input.withValues(alpha: 0.5),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: _armed ? glass.successBorder : glass.border,
+            ),
+          ),
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: Center(
+                  child: Text(
+                    widget.label,
+                    style: TextStyle(
+                      color: widget.enabled
+                          ? (_armed ? glass.success : glass.textSecondary)
+                          : glass.textMuted,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+              AnimatedPositioned(
+                duration: duration,
+                left: _dragX,
+                top: 0,
+                bottom: 0,
+                child: GestureDetector(
+                  onTap: widget.enabled ? _confirm : null,
+                  onHorizontalDragUpdate: widget.enabled
+                      ? (details) => setState(() {
+                            _dragX =
+                                (_dragX + details.delta.dx).clamp(0, _maxDrag);
+                          })
+                      : null,
+                  onHorizontalDragEnd: widget.enabled
+                      ? (_) {
+                          if (_armed) {
+                            _confirm();
+                          } else {
+                            setState(() => _dragX = 0);
+                          }
+                        }
+                      : null,
+                  child: Semantics(
+                    button: true,
+                    enabled: widget.enabled,
+                    label: widget.semanticsLabel,
+                    child: Container(
+                      key: SlideActionDock.thumbKey,
+                      width: SlideActionDock._thumbSize,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: widget.enabled
+                            ? (_armed ? glass.successBg : glass.elevated)
+                            : glass.elevated.withValues(alpha: 0.5),
+                        borderRadius: BorderRadius.circular(11),
+                        border: Border.all(
+                          color: _armed ? glass.successBorder : glass.borderStrong,
+                        ),
+                      ),
+                      child: Icon(
+                        widget.icon,
+                        size: 20,
+                        color: widget.enabled
+                            ? (_armed ? glass.success : glass.textPrimary)
+                            : glass.textMuted,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}

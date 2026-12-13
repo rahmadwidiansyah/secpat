@@ -1,4 +1,8 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
+import 'package:dio/io.dart';
+import 'package:secpat_mobile/core/network/certificate_pinning.dart';
 import 'package:secpat_mobile/core/security/secure_storage.dart';
 
 class ApiClient {
@@ -28,6 +32,15 @@ class ApiClient {
           },
         ));
     _dio.options.baseUrl = _baseUrl;
+
+    final pin = CertificatePin.fromEnvironment();
+    if (pin != null && _dio.httpClientAdapter is IOHttpClientAdapter) {
+      (_dio.httpClientAdapter as IOHttpClientAdapter).createHttpClient = () {
+        final client = HttpClient();
+        client.badCertificateCallback = (certificate, host, port) => pin.matches(certificate);
+        return client;
+      };
+    }
 
     _dio.interceptors.add(InterceptorsWrapper(
       onRequest: (options, handler) async {

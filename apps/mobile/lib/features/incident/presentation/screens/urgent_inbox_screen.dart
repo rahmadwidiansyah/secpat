@@ -3,6 +3,10 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 
 import 'package:secpat_mobile/core/emergency/emergency_call_helper.dart';
+import 'package:secpat_mobile/core/theme/app_theme.dart';
+import 'package:secpat_mobile/core/widgets/glass_card.dart';
+import 'package:secpat_mobile/core/widgets/page_header.dart';
+import 'package:secpat_mobile/features/incident/presentation/widgets/priority_chip.dart';
 
 import '../bloc/incident_bloc.dart';
 import '../../domain/entities/incident.dart';
@@ -28,12 +32,15 @@ class _UrgentInboxScreenState extends State<UrgentInboxScreen> {
 
   Future<void> _loadPriorities() async {
     try {
-      final getPrioritiesUseCase =
-          GetIncidentPrioritiesUseCase(context.read<IncidentRepository>());
+      final getPrioritiesUseCase = GetIncidentPrioritiesUseCase(
+        context.read<IncidentRepository>(),
+      );
       final priorities = await getPrioritiesUseCase();
       if (!mounted) return;
       setState(() {
-        _priorityMap = {for (final priority in priorities) priority.id: priority};
+        _priorityMap = {
+          for (final priority in priorities) priority.id: priority,
+        };
       });
     } catch (_) {
       // Priorities belum tersedia lokal; badge fallback tetap "URGENT".
@@ -46,103 +53,109 @@ class _UrgentInboxScreenState extends State<UrgentInboxScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        _EmergencyHeader(
-          onEmergency: () => EmergencyCallHelper().showAndCall(context),
-        ),
-        Expanded(
-          child: BlocBuilder<IncidentBloc, IncidentState>(
-            builder: (context, state) {
-              final incidents = state.urgentIncidents;
-
-              if (state.status == IncidentStatus.loading &&
-                  incidents.isEmpty) {
-                return const Center(child: CircularProgressIndicator());
-              }
-
-              if (incidents.isEmpty) {
-                return RefreshIndicator(
-                  onRefresh: _onRefresh,
-                  child: ListView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    children: [
-                      const SizedBox(height: 120),
-                      Center(
-                        child: Column(
-                          children: [
-                            const Icon(
-                              Icons.inbox_outlined,
-                              size: 64,
-                              color: Colors.grey,
-                            ),
-                            const SizedBox(height: 16),
-                            const Text('Tidak ada insiden urgent'),
-                            const SizedBox(height: 8),
-                            Text(
-                              state.errorMessage ??
-                                  'Insiden urgent akan muncul di sini',
-                              style: const TextStyle(color: Colors.grey),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }
-
-              return RefreshIndicator(
-                onRefresh: _onRefresh,
-                child: ListView.separated(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  itemCount: incidents.length,
-                  separatorBuilder: (_, __) => const Divider(height: 1),
-                  itemBuilder: (context, index) {
-                    final incident = incidents[index];
-                    return _IncidentListTile(
-                      incident: incident,
-                      priority: _priorityMap[incident.priorityId ?? ''],
-                      onAcknowledge: () {
-                        context
-                            .read<IncidentBloc>()
-                            .add(AcknowledgeIncident(incident.id));
-                      },
-                    );
-                  },
+    final glass = GlassColors.of(context);
+    return Scaffold(
+      backgroundColor: glass.canvas,
+      body: SafeArea(
+        child: Column(
+          children: [
+            PageHeader(
+              title: 'Inbox Insiden Urgent',
+              subtitle: 'Peringatan prioritas tinggi',
+              actions: [
+                OutlinedButton.icon(
+                  onPressed: () => EmergencyCallHelper().showAndCall(context),
+                  icon: const Icon(Icons.phone_in_talk, size: 16),
+                  label: const Text('SOS'),
                 ),
-              );
-            },
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _EmergencyHeader extends StatelessWidget {
-  final VoidCallback onEmergency;
-
-  const _EmergencyHeader({required this.onEmergency});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              'Inbox Insiden Urgent',
-              style: Theme.of(context).textTheme.titleLarge,
+              ],
             ),
-          ),
-          FilledButton.tonalIcon(
-            onPressed: onEmergency,
-            icon: const Icon(Icons.emergency_share, size: 18),
-            label: const Text('Panggil Darurat'),
-          ),
-        ],
+            Expanded(
+              child: BlocBuilder<IncidentBloc, IncidentState>(
+                builder: (context, state) {
+                  final incidents = state.urgentIncidents;
+
+                  if (state.status == IncidentStatus.loading &&
+                      incidents.isEmpty) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+
+                  if (incidents.isEmpty) {
+                    return RefreshIndicator(
+                      onRefresh: _onRefresh,
+                      child: ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.all(16),
+                        children: [
+                          const SizedBox(height: 80),
+                          GlassCard(
+                            padding: const EdgeInsets.all(28),
+                            child: Column(
+                              children: [
+                                Icon(
+                                  Icons.inbox_outlined,
+                                  size: 48,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
+                                ),
+                                const SizedBox(height: 14),
+                                Text(
+                                  'Tidak ada insiden urgent',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleMedium,
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  state.errorMessage ?? 'Insiden urgent akan muncul otomatis di sini.',
+                                  textAlign: TextAlign.center,
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onSurfaceVariant,
+                                      ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }
+
+                  return RefreshIndicator(
+                    onRefresh: _onRefresh,
+                    child: ListView.separated(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      itemCount: incidents.length,
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      itemBuilder: (context, index) {
+                        final incident = incidents[index];
+                        return Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+                          child: GlassCard(
+                            padding: EdgeInsets.zero,
+                            child: _IncidentListTile(
+                              incident: incident,
+                              priority: _priorityMap[incident.priorityId ?? ''],
+                              onAcknowledge: () {
+                                context.read<IncidentBloc>().add(
+                                  AcknowledgeIncident(incident.id),
+                                );
+                              },
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -163,9 +176,6 @@ class _IncidentListTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final rawColor = priority?.color;
-    final priorityColor = (rawColor != null && rawColor.length == 7)
-        ? Color(int.parse(rawColor.replaceFirst('#', '0xFF'), radix: 16))
-        : Colors.red;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
@@ -182,23 +192,9 @@ class _IncidentListTile extends StatelessWidget {
                   ),
                 ),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 2,
-                ),
-                decoration: BoxDecoration(
-                  color: priorityColor.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  priority?.name ?? 'URGENT',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                    color: priorityColor,
-                  ),
-                ),
+              PriorityChip(
+                label: priority?.name ?? 'URGENT',
+                colorHex: rawColor,
               ),
             ],
           ),
@@ -207,25 +203,26 @@ class _IncidentListTile extends StatelessWidget {
           const SizedBox(height: 8),
           Row(
             children: [
-              Icon(
-                Icons.schedule,
-                size: 14,
-                color: Colors.grey[600],
-              ),
+              Icon(Icons.schedule, size: 14, color: Colors.grey[600]),
               const SizedBox(width: 4),
               Text(
-                _formatTime(incident.receivedAtServer ??
-                    incident.reportedAtDevice ??
-                    DateTime.now()),
-                style: theme.textTheme.bodySmall?.copyWith(color: Colors.grey[600]),
+                _formatTime(
+                  incident.receivedAtServer ??
+                      incident.reportedAtDevice ??
+                      DateTime.now(),
+                ),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: Colors.grey[600],
+                ),
               ),
               const Spacer(),
               FilledButton(
                 onPressed: onAcknowledge,
                 style: FilledButton.styleFrom(
-                  backgroundColor: priorityColor,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
                 ),
                 child: const Text('Konfirmasi'),
               ),

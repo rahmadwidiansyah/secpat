@@ -11,7 +11,9 @@ import 'package:secpat_mobile/features/sync/data/repositories/media_upload_coord
 class _FakeSyncRemote implements SyncRemoteDataSource {
   String? lastCreateRole;
   String? lastCreateMime;
+  String? lastOwnerEventId;
   String? lastPutRole;
+  String? lastPutPatrolEventId;
   String? lastCompleteId;
   int createCalls = 0;
   int putCalls = 0;
@@ -30,6 +32,7 @@ class _FakeSyncRemote implements SyncRemoteDataSource {
     createCalls++;
     lastCreateRole = mediaRole;
     lastCreateMime = mimeType;
+    lastOwnerEventId = ownerEventId;
     return MediaUploadResult(
       mediaId: mediaId,
       uploadPath: '/api/v1/media/$mediaId/content',
@@ -42,9 +45,11 @@ class _FakeSyncRemote implements SyncRemoteDataSource {
     required String mediaRole,
     required List<int> bytes,
     required String sha256,
+    String? patrolEventId,
   }) async {
     putCalls++;
     lastPutRole = mediaRole;
+    lastPutPatrolEventId = patrolEventId;
   }
 
   @override
@@ -60,7 +65,7 @@ class _FakeSyncRemote implements SyncRemoteDataSource {
   @override
   Future<void> endDutySession({required String dutySessionId, DateTime? checkOutDeviceAt}) => throw UnimplementedError();
   @override
-  Future<String> startPatrolSession({required String dutySessionId, String? routeId, DateTime? startedAtDevice}) => throw UnimplementedError();
+  Future<String> startPatrolSession({required String dutySessionId, String? routeId, List<String>? selfieChallenges, DateTime? startedAtDevice}) => throw UnimplementedError();
   @override
   Future<void> completePatrolSession({required String patrolSessionId, DateTime? completedAtDevice}) => throw UnimplementedError();
   @override
@@ -90,6 +95,7 @@ Future<void> _seedMedia({
   required AppDatabase db,
   required String eventType,
   required String attachmentType,
+  String? patrolEventId,
 }) async {
   final dir = await Directory.systemTemp.createTemp('secpat_media_test');
   final file = File('${dir.path}/photo.jpg');
@@ -102,7 +108,11 @@ Future<void> _seedMedia({
   await db.outboxDao.insertOutbox(OutboxCompanion.insert(
     id: outboxId,
     eventType: eventType,
-    payloadJson: jsonEncode({'incident_id': 'inc-1', 'patrol_session_id': 'ps-1'}),
+    payloadJson: jsonEncode({
+      'incident_id': 'inc-1',
+      'patrol_session_id': 'ps-1',
+      if (patrolEventId != null) 'patrol_event_id': patrolEventId,
+    }),
     idempotencyKey: 'idem-$eventType',
     status: const Value('pending'),
     attempts: const Value(0),
@@ -173,6 +183,77 @@ void main() {
       await coordinator.processUploadsForOutbox('ob-patrol.checkpoint');
 
       expect(remote.lastCreateRole, 'checkpoint_photo');
+
+      await db.close();
+    });
+
+    test('patrol photo passes the mapped server event id as owner', () async {
+      final db = AppDatabase.forTesting();
+      await _seedMedia(
+        db: db,
+        eventType: 'patrol.checkpoint',
+        attachmentType: 'photo',
+        patrolEventId: 'local-event-1',
+      );
+      await db.syncStateDao.setSyncState(
+        'patrol_event_id_map',
+        jsonEncode({'local-event-1': 'server-event-1'}),
+      );
+      final remote = _FakeSyncRemote();
+      final coordinator = MediaUploadCoordinator(db: db, remoteDataSource: remote);
+
+      await coordinator.processUploadsForOutbox('ob-patrol.checkpoint');
+
+      expect(remote.lastOwnerEventId, 'server-event-1');
+      expect(remote.lastPutPatrolEventId, 'server-event-1');
+
+      await db.close();
+    });
+
+    test('patrol photo tanpa mapping event ditunda, bukan upload orphan', () async {
+      final db = AppDatabase.forTesting();
+      await _seedMedia(
+        db: db,
+        eventType: 'patrol.checkpoint',
+        attachmentType: 'photo',
+        patrolEventId: 'local-event-1',
+      );
+      final remote = _FakeSyncRemote();
+      final coordinator = MediaUploadCoordinator(db: db, remoteDataSource: remote);
+
+      await coordinator.processUploadsForOutbox('ob-patrol.checkpoint');
+
+      expect(remote.createCalls, 0);
+      final after = await coordinator.uploadsForOutbox('ob-patrol.checkpoint');
+      expect(after.single.status, 'pending');
+      expect(after.single.attempts, 1);
+      expect(after.single.lastError, 'OWNER_EVENT_NOT_READY');
+
+      await db.close();
+    });
+
+    test('patrol outbox rejected -> upload failed OWNER_EVENT_REJECTED', () async {
+      final db = AppDatabase.forTesting();
+      await _seedMedia(
+        db: db,
+        eventType: 'patrol.checkpoint',
+        attachmentType: 'photo',
+        patrolEventId: 'local-event-1',
+      );
+      await db.syncStateDao.setSyncState(
+        'patrol_event_id_map',
+        jsonEncode({'local-event-1': 'server-event-1'}),
+      );
+      await db.outboxDao.markOutboxRejected('ob-patrol.checkpoint', 'REJECTED');
+      final remote = _FakeSyncRemote();
+      final coordinator = MediaUploadCoordinator(db: db, remoteDataSource: remote);
+
+      await coordinator.processUploadsForOutbox('ob-patrol.checkpoint');
+
+      expect(remote.createCalls, 0);
+      final after = await coordinator.uploadsForOutbox('ob-patrol.checkpoint');
+      expect(after.single.status, 'failed');
+      expect(after.single.lastError, 'OWNER_EVENT_REJECTED');
 
       await db.close();
     });

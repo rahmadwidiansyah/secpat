@@ -24,7 +24,7 @@ class CheckInUseCase {
     if (assignment == null) {
       throw const DutyValidationException('Penugasan tidak ditemukan.');
     }
-    if (assignment.assignmentStatus != 'active') {
+    if (!assignment.isActive) {
       throw const DutyValidationException('Penugasan ini tidak aktif.');
     }
     if (assignment.guardUserId != guardUserId) {

@@ -5,6 +5,9 @@ import 'package:secpat_mobile/features/duty/domain/entities/duty_assignment.dart
 import 'package:secpat_mobile/features/duty/presentation/bloc/duty_bloc.dart';
 import 'package:secpat_mobile/features/duty/presentation/bloc/duty_event.dart';
 import 'package:secpat_mobile/features/duty/presentation/bloc/duty_state.dart';
+import 'package:secpat_mobile/core/widgets/app_state_views.dart';
+import 'package:secpat_mobile/core/widgets/status_chip.dart';
+import 'package:secpat_mobile/core/widgets/glass_card.dart';
 
 class ScheduleListScreen extends StatefulWidget {
   const ScheduleListScreen({
@@ -78,11 +81,17 @@ class _ScheduleListScreenState extends State<ScheduleListScreen> {
         child: BlocBuilder<DutyBloc, DutyState>(
           builder: (context, state) {
             return switch (state) {
-              DutyLoading() => const Center(child: CircularProgressIndicator()),
+              DutyLoading() =>
+                const LoadingList(message: 'Memuat jadwal hari ini...'),
               SchedulesLoaded(schedules: final schedules) =>
                 _buildList(schedules),
-              DutyError(message: final message) => _buildError(message),
-              _ => const Center(child: CircularProgressIndicator()),
+              DutyError(message: final message) => ErrorView(
+                  message: message,
+                  onRetry: () => context
+                      .read<DutyBloc>()
+                      .add(LoadSchedules(widget.guardUserId)),
+                ),
+              _ => const LoadingList(message: 'Menyiapkan jadwal...'),
             };
           },
         ),
@@ -92,25 +101,14 @@ class _ScheduleListScreenState extends State<ScheduleListScreen> {
 
   Widget _buildList(List<DutyAssignment> schedules) {
     if (schedules.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.event_busy_outlined,
-                size: 64,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Tidak ada jadwal hari ini.',
-                style: Theme.of(context).textTheme.titleMedium,
-                textAlign: TextAlign.center,
-              ),
-            ],
-          ),
+      return EmptyView(
+        title: 'Tidak ada jadwal hari ini',
+        message: 'Jadwal yang sudah dipublikasikan akan muncul di sini.',
+        action: FilledButton.tonalIcon(
+          onPressed: () =>
+              context.read<DutyBloc>().add(LoadSchedules(widget.guardUserId)),
+          icon: const Icon(Icons.refresh),
+          label: const Text('Muat ulang'),
         ),
       );
     }
@@ -124,7 +122,7 @@ class _ScheduleListScreenState extends State<ScheduleListScreen> {
         return _ScheduleCard(
           schedule: schedule,
           onCheckIn: schedule.canCheckInAt(DateTime.now()) &&
-                  schedule.assignmentStatus == 'active'
+                  schedule.isActive
               ? () => _confirmCheckIn(schedule)
               : null,
         );
@@ -132,36 +130,7 @@ class _ScheduleListScreenState extends State<ScheduleListScreen> {
     );
   }
 
-  Widget _buildError(String message) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.error_outline,
-              size: 64,
-              color: Theme.of(context).colorScheme.error,
-            ),
-            const SizedBox(height: 16),
-            Text(
-              message,
-              style: Theme.of(context).textTheme.bodyLarge,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 24),
-            FilledButton(
-              onPressed: () => context
-                  .read<DutyBloc>()
-                  .add(LoadSchedules(widget.guardUserId)),
-              child: const Text('Coba Lagi'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+
 }
 
 class _ScheduleCard extends StatelessWidget {
@@ -175,10 +144,9 @@ class _ScheduleCard extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final timeFormat = DateFormat('HH:mm');
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
+    return GlassCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
@@ -191,11 +159,13 @@ class _ScheduleCard extends StatelessWidget {
                         ),
                   ),
                 ),
-                Chip(
-                  label: Text(schedule.assignmentStatus == 'active'
+                StatusChip(
+                  label: schedule.isActive
                       ? 'Aktif'
-                      : schedule.assignmentStatus),
-                  visualDensity: VisualDensity.compact,
+                      : _assignmentLabel(schedule.assignmentStatus),
+                  status: schedule.isActive
+                      ? AppStatus.success
+                      : AppStatus.neutral,
                 ),
               ],
             ),
@@ -226,7 +196,14 @@ class _ScheduleCard extends StatelessWidget {
             ),
           ],
         ),
-      ),
     );
   }
 }
+
+String _assignmentLabel(String status) => switch (status) {
+      'assigned' => 'Ditugaskan',
+      'accepted' => 'Diterima',
+      'completed' => 'Selesai',
+      'cancelled' => 'Dibatalkan',
+      _ => status,
+    };

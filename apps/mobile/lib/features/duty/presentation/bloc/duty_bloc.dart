@@ -99,19 +99,11 @@ class DutyBloc extends Bloc<DutyEvent, DutyState> {
     Emitter<DutyState> emit,
   ) async {
     await _activeDutySubscription?.cancel();
+    // Never emit from a stream listener: the event handler has already
+    // completed by then. Re-dispatch so the emit happens in a new handler.
     _activeDutySubscription = _watchActiveDutySessionUseCase(event.guardUserId).listen(
-      (dutySession) {
-        if (dutySession == null) {
-          add(const ActiveDutySessionLoaded(''));
-        } else if (dutySession.status == 'completed') {
-          emit(DutyCompleted(dutySession));
-        } else {
-          emit(DutyActive(dutySession));
-        }
-      },
-      onError: (e) {
-        emit(DutyError('Error streaming duty session: $e'));
-      },
+      (_) => add(ActiveDutySessionLoaded(event.guardUserId)),
+      onError: (_) {},
     );
   }
 

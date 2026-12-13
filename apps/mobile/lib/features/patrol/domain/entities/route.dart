@@ -10,6 +10,9 @@ class Route extends Equatable {
   final int version;
   final String createdByUserId;
 
+  /// Checkpoint ids the server randomly selected for a selfie challenge.
+  final List<String> selfieChallengeCheckpointIds;
+
   const Route({
     required this.id,
     required this.code,
@@ -19,6 +22,7 @@ class Route extends Equatable {
     required this.selfieMax,
     required this.version,
     required this.createdByUserId,
+    this.selfieChallengeCheckpointIds = const [],
   });
 
   @override
@@ -31,10 +35,14 @@ class Route extends Equatable {
         selfieMax,
         version,
         createdByUserId,
+        selfieChallengeCheckpointIds,
       ];
 
   bool get isFixed => sequenceMode == 'fixed';
   bool get isFlexible => sequenceMode == 'flexible';
+
+  bool challengesSelfieAt(String checkpointId) =>
+      selfieChallengeCheckpointIds.contains(checkpointId);
 
   Route copyWith({
     String? id,
@@ -45,6 +53,7 @@ class Route extends Equatable {
     int? selfieMax,
     int? version,
     String? createdByUserId,
+    List<String>? selfieChallengeCheckpointIds,
   }) {
     return Route(
       id: id ?? this.id,
@@ -55,6 +64,8 @@ class Route extends Equatable {
       selfieMax: selfieMax ?? this.selfieMax,
       version: version ?? this.version,
       createdByUserId: createdByUserId ?? this.createdByUserId,
+      selfieChallengeCheckpointIds:
+          selfieChallengeCheckpointIds ?? this.selfieChallengeCheckpointIds,
     );
   }
 }

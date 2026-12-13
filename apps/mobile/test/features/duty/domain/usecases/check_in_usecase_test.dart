@@ -15,6 +15,7 @@ import 'package:secpat_mobile/features/patrol/domain/entities/patrol_event.dart'
 import 'package:secpat_mobile/features/patrol/domain/entities/patrol_session.dart' as domain_ps;
 import 'package:secpat_mobile/features/patrol/domain/entities/route.dart' as domain_route;
 import 'package:secpat_mobile/features/patrol/domain/entities/route_checkpoint.dart' as domain_rcp;
+import 'package:secpat_mobile/features/patrol/domain/entities/checklist_item.dart' as domain_cl;
 
 class _FakeDutyRemoteDataSource implements DutyRemoteDataSource {
   @override
@@ -50,6 +51,8 @@ class _FakePatrolLocalDataSource implements PatrolLocalDataSource {
 
   @override
   Future<void> updatePatrolSession(domain_ps.PatrolSession session) => throw UnimplementedError();
+  @override
+  Future<void> completeActivePatrolSessionsForDuty(String dutySessionId, DateTime completedTime) => throw UnimplementedError();
 
   @override
   Future<domain_ps.PatrolSession?> getPatrolSession(String id) => throw UnimplementedError();
@@ -83,6 +86,8 @@ class _FakePatrolLocalDataSource implements PatrolLocalDataSource {
 
   @override
   Future<List<domain_rcp.RouteCheckpoint>> getRouteCheckpoints(String routeId) => throw UnimplementedError();
+  @override
+  Future<List<domain_cl.ChecklistItem>> getChecklistItems(String checkpointId) => throw UnimplementedError();
 
   @override
   Future<void> insertRoute(domain_route.Route route) => throw UnimplementedError();
@@ -269,6 +274,22 @@ void main() {
         contains('tidak ditemukan'),
       )),
     );
+  });
+
+  test('accepts check-in for an assignment the server marks assigned', () async {
+    await (database.update(database.assignments)
+          ..where((table) => table.id.equals('assignment-1')))
+        .write(const AssignmentsCompanion(status: Value('assigned')));
+
+    final session = await checkInUseCase(
+      assignmentId: 'assignment-1',
+      guardUserId: 'guard-1',
+      deviceId: 'device-1',
+      checkInAt: windowStart.add(const Duration(hours: 1)),
+    );
+
+    expect(session.assignmentId, 'assignment-1');
+    expect(session.status, 'active');
   });
 
   test('creates the duty session inside the early start window', () async {

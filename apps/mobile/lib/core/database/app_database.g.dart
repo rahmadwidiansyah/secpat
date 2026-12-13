@@ -4122,6 +4122,15 @@ class $CheckpointsTable extends Checkpoints
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _roomIdMeta = const VerificationMeta('roomId');
+  @override
+  late final GeneratedColumn<String> roomId = GeneratedColumn<String>(
+    'room_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _codeMeta = const VerificationMeta('code');
   @override
   late final GeneratedColumn<String> code = GeneratedColumn<String>(
@@ -4251,6 +4260,7 @@ class $CheckpointsTable extends Checkpoints
   List<GeneratedColumn> get $columns => [
     id,
     zoneId,
+    roomId,
     code,
     name,
     requiresPhoto,
@@ -4287,6 +4297,12 @@ class $CheckpointsTable extends Checkpoints
       );
     } else if (isInserting) {
       context.missing(_zoneIdMeta);
+    }
+    if (data.containsKey('room_id')) {
+      context.handle(
+        _roomIdMeta,
+        roomId.isAcceptableOrUnknown(data['room_id']!, _roomIdMeta),
+      );
     }
     if (data.containsKey('code')) {
       context.handle(
@@ -4393,6 +4409,10 @@ class $CheckpointsTable extends Checkpoints
         DriftSqlType.string,
         data['${effectivePrefix}zone_id'],
       )!,
+      roomId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}room_id'],
+      ),
       code: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}code'],
@@ -4449,6 +4469,7 @@ class $CheckpointsTable extends Checkpoints
 class Checkpoint extends DataClass implements Insertable<Checkpoint> {
   final String id;
   final String zoneId;
+  final String? roomId;
   final String code;
   final String name;
   final bool requiresPhoto;
@@ -4463,6 +4484,7 @@ class Checkpoint extends DataClass implements Insertable<Checkpoint> {
   const Checkpoint({
     required this.id,
     required this.zoneId,
+    this.roomId,
     required this.code,
     required this.name,
     required this.requiresPhoto,
@@ -4480,6 +4502,9 @@ class Checkpoint extends DataClass implements Insertable<Checkpoint> {
     final map = <String, Expression>{};
     map['id'] = Variable<String>(id);
     map['zone_id'] = Variable<String>(zoneId);
+    if (!nullToAbsent || roomId != null) {
+      map['room_id'] = Variable<String>(roomId);
+    }
     map['code'] = Variable<String>(code);
     map['name'] = Variable<String>(name);
     map['requires_photo'] = Variable<bool>(requiresPhoto);
@@ -4512,6 +4537,9 @@ class Checkpoint extends DataClass implements Insertable<Checkpoint> {
     return CheckpointsCompanion(
       id: Value(id),
       zoneId: Value(zoneId),
+      roomId: roomId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(roomId),
       code: Value(code),
       name: Value(name),
       requiresPhoto: Value(requiresPhoto),
@@ -4548,6 +4576,7 @@ class Checkpoint extends DataClass implements Insertable<Checkpoint> {
     return Checkpoint(
       id: serializer.fromJson<String>(json['id']),
       zoneId: serializer.fromJson<String>(json['zoneId']),
+      roomId: serializer.fromJson<String?>(json['roomId']),
       code: serializer.fromJson<String>(json['code']),
       name: serializer.fromJson<String>(json['name']),
       requiresPhoto: serializer.fromJson<bool>(json['requiresPhoto']),
@@ -4567,6 +4596,7 @@ class Checkpoint extends DataClass implements Insertable<Checkpoint> {
     return <String, dynamic>{
       'id': serializer.toJson<String>(id),
       'zoneId': serializer.toJson<String>(zoneId),
+      'roomId': serializer.toJson<String?>(roomId),
       'code': serializer.toJson<String>(code),
       'name': serializer.toJson<String>(name),
       'requiresPhoto': serializer.toJson<bool>(requiresPhoto),
@@ -4584,6 +4614,7 @@ class Checkpoint extends DataClass implements Insertable<Checkpoint> {
   Checkpoint copyWith({
     String? id,
     String? zoneId,
+    Value<String?> roomId = const Value.absent(),
     String? code,
     String? name,
     bool? requiresPhoto,
@@ -4598,6 +4629,7 @@ class Checkpoint extends DataClass implements Insertable<Checkpoint> {
   }) => Checkpoint(
     id: id ?? this.id,
     zoneId: zoneId ?? this.zoneId,
+    roomId: roomId.present ? roomId.value : this.roomId,
     code: code ?? this.code,
     name: name ?? this.name,
     requiresPhoto: requiresPhoto ?? this.requiresPhoto,
@@ -4616,6 +4648,7 @@ class Checkpoint extends DataClass implements Insertable<Checkpoint> {
     return Checkpoint(
       id: data.id.present ? data.id.value : this.id,
       zoneId: data.zoneId.present ? data.zoneId.value : this.zoneId,
+      roomId: data.roomId.present ? data.roomId.value : this.roomId,
       code: data.code.present ? data.code.value : this.code,
       name: data.name.present ? data.name.value : this.name,
       requiresPhoto: data.requiresPhoto.present
@@ -4647,6 +4680,7 @@ class Checkpoint extends DataClass implements Insertable<Checkpoint> {
     return (StringBuffer('Checkpoint(')
           ..write('id: $id, ')
           ..write('zoneId: $zoneId, ')
+          ..write('roomId: $roomId, ')
           ..write('code: $code, ')
           ..write('name: $name, ')
           ..write('requiresPhoto: $requiresPhoto, ')
@@ -4666,6 +4700,7 @@ class Checkpoint extends DataClass implements Insertable<Checkpoint> {
   int get hashCode => Object.hash(
     id,
     zoneId,
+    roomId,
     code,
     name,
     requiresPhoto,
@@ -4684,6 +4719,7 @@ class Checkpoint extends DataClass implements Insertable<Checkpoint> {
       (other is Checkpoint &&
           other.id == this.id &&
           other.zoneId == this.zoneId &&
+          other.roomId == this.roomId &&
           other.code == this.code &&
           other.name == this.name &&
           other.requiresPhoto == this.requiresPhoto &&
@@ -4700,6 +4736,7 @@ class Checkpoint extends DataClass implements Insertable<Checkpoint> {
 class CheckpointsCompanion extends UpdateCompanion<Checkpoint> {
   final Value<String> id;
   final Value<String> zoneId;
+  final Value<String?> roomId;
   final Value<String> code;
   final Value<String> name;
   final Value<bool> requiresPhoto;
@@ -4715,6 +4752,7 @@ class CheckpointsCompanion extends UpdateCompanion<Checkpoint> {
   const CheckpointsCompanion({
     this.id = const Value.absent(),
     this.zoneId = const Value.absent(),
+    this.roomId = const Value.absent(),
     this.code = const Value.absent(),
     this.name = const Value.absent(),
     this.requiresPhoto = const Value.absent(),
@@ -4731,6 +4769,7 @@ class CheckpointsCompanion extends UpdateCompanion<Checkpoint> {
   CheckpointsCompanion.insert({
     required String id,
     required String zoneId,
+    this.roomId = const Value.absent(),
     required String code,
     required String name,
     this.requiresPhoto = const Value.absent(),
@@ -4750,6 +4789,7 @@ class CheckpointsCompanion extends UpdateCompanion<Checkpoint> {
   static Insertable<Checkpoint> custom({
     Expression<String>? id,
     Expression<String>? zoneId,
+    Expression<String>? roomId,
     Expression<String>? code,
     Expression<String>? name,
     Expression<bool>? requiresPhoto,
@@ -4766,6 +4806,7 @@ class CheckpointsCompanion extends UpdateCompanion<Checkpoint> {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (zoneId != null) 'zone_id': zoneId,
+      if (roomId != null) 'room_id': roomId,
       if (code != null) 'code': code,
       if (name != null) 'name': name,
       if (requiresPhoto != null) 'requires_photo': requiresPhoto,
@@ -4784,6 +4825,7 @@ class CheckpointsCompanion extends UpdateCompanion<Checkpoint> {
   CheckpointsCompanion copyWith({
     Value<String>? id,
     Value<String>? zoneId,
+    Value<String?>? roomId,
     Value<String>? code,
     Value<String>? name,
     Value<bool>? requiresPhoto,
@@ -4800,6 +4842,7 @@ class CheckpointsCompanion extends UpdateCompanion<Checkpoint> {
     return CheckpointsCompanion(
       id: id ?? this.id,
       zoneId: zoneId ?? this.zoneId,
+      roomId: roomId ?? this.roomId,
       code: code ?? this.code,
       name: name ?? this.name,
       requiresPhoto: requiresPhoto ?? this.requiresPhoto,
@@ -4823,6 +4866,9 @@ class CheckpointsCompanion extends UpdateCompanion<Checkpoint> {
     }
     if (zoneId.present) {
       map['zone_id'] = Variable<String>(zoneId.value);
+    }
+    if (roomId.present) {
+      map['room_id'] = Variable<String>(roomId.value);
     }
     if (code.present) {
       map['code'] = Variable<String>(code.value);
@@ -4868,6 +4914,7 @@ class CheckpointsCompanion extends UpdateCompanion<Checkpoint> {
     return (StringBuffer('CheckpointsCompanion(')
           ..write('id: $id, ')
           ..write('zoneId: $zoneId, ')
+          ..write('roomId: $roomId, ')
           ..write('code: $code, ')
           ..write('name: $name, ')
           ..write('requiresPhoto: $requiresPhoto, ')
@@ -5440,6 +5487,1202 @@ class BuildingsCompanion extends UpdateCompanion<Building> {
   }
 }
 
+class $BuildingFloorsTable extends BuildingFloors
+    with TableInfo<$BuildingFloorsTable, BuildingFloor> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $BuildingFloorsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _buildingIdMeta = const VerificationMeta(
+    'buildingId',
+  );
+  @override
+  late final GeneratedColumn<String> buildingId = GeneratedColumn<String>(
+    'building_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _floorCodeMeta = const VerificationMeta(
+    'floorCode',
+  );
+  @override
+  late final GeneratedColumn<String> floorCode = GeneratedColumn<String>(
+    'floor_code',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _floorNumberMeta = const VerificationMeta(
+    'floorNumber',
+  );
+  @override
+  late final GeneratedColumn<int> floorNumber = GeneratedColumn<int>(
+    'floor_number',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _elevationMMeta = const VerificationMeta(
+    'elevationM',
+  );
+  @override
+  late final GeneratedColumn<double> elevationM = GeneratedColumn<double>(
+    'elevation_m',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _floorHeightMMeta = const VerificationMeta(
+    'floorHeightM',
+  );
+  @override
+  late final GeneratedColumn<double> floorHeightM = GeneratedColumn<double>(
+    'floor_height_m',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _verificationStatusMeta =
+      const VerificationMeta('verificationStatus');
+  @override
+  late final GeneratedColumn<String> verificationStatus =
+      GeneratedColumn<String>(
+        'verification_status',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('draft'),
+      );
+  static const VerificationMeta _isActiveMeta = const VerificationMeta(
+    'isActive',
+  );
+  @override
+  late final GeneratedColumn<bool> isActive = GeneratedColumn<bool>(
+    'is_active',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_active" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    buildingId,
+    floorCode,
+    floorNumber,
+    name,
+    elevationM,
+    floorHeightM,
+    verificationStatus,
+    isActive,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'building_floors';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<BuildingFloor> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('building_id')) {
+      context.handle(
+        _buildingIdMeta,
+        buildingId.isAcceptableOrUnknown(data['building_id']!, _buildingIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_buildingIdMeta);
+    }
+    if (data.containsKey('floor_code')) {
+      context.handle(
+        _floorCodeMeta,
+        floorCode.isAcceptableOrUnknown(data['floor_code']!, _floorCodeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_floorCodeMeta);
+    }
+    if (data.containsKey('floor_number')) {
+      context.handle(
+        _floorNumberMeta,
+        floorNumber.isAcceptableOrUnknown(
+          data['floor_number']!,
+          _floorNumberMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_floorNumberMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('elevation_m')) {
+      context.handle(
+        _elevationMMeta,
+        elevationM.isAcceptableOrUnknown(data['elevation_m']!, _elevationMMeta),
+      );
+    }
+    if (data.containsKey('floor_height_m')) {
+      context.handle(
+        _floorHeightMMeta,
+        floorHeightM.isAcceptableOrUnknown(
+          data['floor_height_m']!,
+          _floorHeightMMeta,
+        ),
+      );
+    }
+    if (data.containsKey('verification_status')) {
+      context.handle(
+        _verificationStatusMeta,
+        verificationStatus.isAcceptableOrUnknown(
+          data['verification_status']!,
+          _verificationStatusMeta,
+        ),
+      );
+    }
+    if (data.containsKey('is_active')) {
+      context.handle(
+        _isActiveMeta,
+        isActive.isAcceptableOrUnknown(data['is_active']!, _isActiveMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  BuildingFloor map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return BuildingFloor(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      buildingId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}building_id'],
+      )!,
+      floorCode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}floor_code'],
+      )!,
+      floorNumber: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}floor_number'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      elevationM: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}elevation_m'],
+      ),
+      floorHeightM: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}floor_height_m'],
+      ),
+      verificationStatus: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}verification_status'],
+      )!,
+      isActive: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_active'],
+      )!,
+    );
+  }
+
+  @override
+  $BuildingFloorsTable createAlias(String alias) {
+    return $BuildingFloorsTable(attachedDatabase, alias);
+  }
+}
+
+class BuildingFloor extends DataClass implements Insertable<BuildingFloor> {
+  final String id;
+  final String buildingId;
+  final String floorCode;
+  final int floorNumber;
+  final String name;
+  final double? elevationM;
+  final double? floorHeightM;
+  final String verificationStatus;
+  final bool isActive;
+  const BuildingFloor({
+    required this.id,
+    required this.buildingId,
+    required this.floorCode,
+    required this.floorNumber,
+    required this.name,
+    this.elevationM,
+    this.floorHeightM,
+    required this.verificationStatus,
+    required this.isActive,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['building_id'] = Variable<String>(buildingId);
+    map['floor_code'] = Variable<String>(floorCode);
+    map['floor_number'] = Variable<int>(floorNumber);
+    map['name'] = Variable<String>(name);
+    if (!nullToAbsent || elevationM != null) {
+      map['elevation_m'] = Variable<double>(elevationM);
+    }
+    if (!nullToAbsent || floorHeightM != null) {
+      map['floor_height_m'] = Variable<double>(floorHeightM);
+    }
+    map['verification_status'] = Variable<String>(verificationStatus);
+    map['is_active'] = Variable<bool>(isActive);
+    return map;
+  }
+
+  BuildingFloorsCompanion toCompanion(bool nullToAbsent) {
+    return BuildingFloorsCompanion(
+      id: Value(id),
+      buildingId: Value(buildingId),
+      floorCode: Value(floorCode),
+      floorNumber: Value(floorNumber),
+      name: Value(name),
+      elevationM: elevationM == null && nullToAbsent
+          ? const Value.absent()
+          : Value(elevationM),
+      floorHeightM: floorHeightM == null && nullToAbsent
+          ? const Value.absent()
+          : Value(floorHeightM),
+      verificationStatus: Value(verificationStatus),
+      isActive: Value(isActive),
+    );
+  }
+
+  factory BuildingFloor.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return BuildingFloor(
+      id: serializer.fromJson<String>(json['id']),
+      buildingId: serializer.fromJson<String>(json['buildingId']),
+      floorCode: serializer.fromJson<String>(json['floorCode']),
+      floorNumber: serializer.fromJson<int>(json['floorNumber']),
+      name: serializer.fromJson<String>(json['name']),
+      elevationM: serializer.fromJson<double?>(json['elevationM']),
+      floorHeightM: serializer.fromJson<double?>(json['floorHeightM']),
+      verificationStatus: serializer.fromJson<String>(
+        json['verificationStatus'],
+      ),
+      isActive: serializer.fromJson<bool>(json['isActive']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'buildingId': serializer.toJson<String>(buildingId),
+      'floorCode': serializer.toJson<String>(floorCode),
+      'floorNumber': serializer.toJson<int>(floorNumber),
+      'name': serializer.toJson<String>(name),
+      'elevationM': serializer.toJson<double?>(elevationM),
+      'floorHeightM': serializer.toJson<double?>(floorHeightM),
+      'verificationStatus': serializer.toJson<String>(verificationStatus),
+      'isActive': serializer.toJson<bool>(isActive),
+    };
+  }
+
+  BuildingFloor copyWith({
+    String? id,
+    String? buildingId,
+    String? floorCode,
+    int? floorNumber,
+    String? name,
+    Value<double?> elevationM = const Value.absent(),
+    Value<double?> floorHeightM = const Value.absent(),
+    String? verificationStatus,
+    bool? isActive,
+  }) => BuildingFloor(
+    id: id ?? this.id,
+    buildingId: buildingId ?? this.buildingId,
+    floorCode: floorCode ?? this.floorCode,
+    floorNumber: floorNumber ?? this.floorNumber,
+    name: name ?? this.name,
+    elevationM: elevationM.present ? elevationM.value : this.elevationM,
+    floorHeightM: floorHeightM.present ? floorHeightM.value : this.floorHeightM,
+    verificationStatus: verificationStatus ?? this.verificationStatus,
+    isActive: isActive ?? this.isActive,
+  );
+  BuildingFloor copyWithCompanion(BuildingFloorsCompanion data) {
+    return BuildingFloor(
+      id: data.id.present ? data.id.value : this.id,
+      buildingId: data.buildingId.present
+          ? data.buildingId.value
+          : this.buildingId,
+      floorCode: data.floorCode.present ? data.floorCode.value : this.floorCode,
+      floorNumber: data.floorNumber.present
+          ? data.floorNumber.value
+          : this.floorNumber,
+      name: data.name.present ? data.name.value : this.name,
+      elevationM: data.elevationM.present
+          ? data.elevationM.value
+          : this.elevationM,
+      floorHeightM: data.floorHeightM.present
+          ? data.floorHeightM.value
+          : this.floorHeightM,
+      verificationStatus: data.verificationStatus.present
+          ? data.verificationStatus.value
+          : this.verificationStatus,
+      isActive: data.isActive.present ? data.isActive.value : this.isActive,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BuildingFloor(')
+          ..write('id: $id, ')
+          ..write('buildingId: $buildingId, ')
+          ..write('floorCode: $floorCode, ')
+          ..write('floorNumber: $floorNumber, ')
+          ..write('name: $name, ')
+          ..write('elevationM: $elevationM, ')
+          ..write('floorHeightM: $floorHeightM, ')
+          ..write('verificationStatus: $verificationStatus, ')
+          ..write('isActive: $isActive')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    buildingId,
+    floorCode,
+    floorNumber,
+    name,
+    elevationM,
+    floorHeightM,
+    verificationStatus,
+    isActive,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is BuildingFloor &&
+          other.id == this.id &&
+          other.buildingId == this.buildingId &&
+          other.floorCode == this.floorCode &&
+          other.floorNumber == this.floorNumber &&
+          other.name == this.name &&
+          other.elevationM == this.elevationM &&
+          other.floorHeightM == this.floorHeightM &&
+          other.verificationStatus == this.verificationStatus &&
+          other.isActive == this.isActive);
+}
+
+class BuildingFloorsCompanion extends UpdateCompanion<BuildingFloor> {
+  final Value<String> id;
+  final Value<String> buildingId;
+  final Value<String> floorCode;
+  final Value<int> floorNumber;
+  final Value<String> name;
+  final Value<double?> elevationM;
+  final Value<double?> floorHeightM;
+  final Value<String> verificationStatus;
+  final Value<bool> isActive;
+  final Value<int> rowid;
+  const BuildingFloorsCompanion({
+    this.id = const Value.absent(),
+    this.buildingId = const Value.absent(),
+    this.floorCode = const Value.absent(),
+    this.floorNumber = const Value.absent(),
+    this.name = const Value.absent(),
+    this.elevationM = const Value.absent(),
+    this.floorHeightM = const Value.absent(),
+    this.verificationStatus = const Value.absent(),
+    this.isActive = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  BuildingFloorsCompanion.insert({
+    required String id,
+    required String buildingId,
+    required String floorCode,
+    required int floorNumber,
+    required String name,
+    this.elevationM = const Value.absent(),
+    this.floorHeightM = const Value.absent(),
+    this.verificationStatus = const Value.absent(),
+    this.isActive = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       buildingId = Value(buildingId),
+       floorCode = Value(floorCode),
+       floorNumber = Value(floorNumber),
+       name = Value(name);
+  static Insertable<BuildingFloor> custom({
+    Expression<String>? id,
+    Expression<String>? buildingId,
+    Expression<String>? floorCode,
+    Expression<int>? floorNumber,
+    Expression<String>? name,
+    Expression<double>? elevationM,
+    Expression<double>? floorHeightM,
+    Expression<String>? verificationStatus,
+    Expression<bool>? isActive,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (buildingId != null) 'building_id': buildingId,
+      if (floorCode != null) 'floor_code': floorCode,
+      if (floorNumber != null) 'floor_number': floorNumber,
+      if (name != null) 'name': name,
+      if (elevationM != null) 'elevation_m': elevationM,
+      if (floorHeightM != null) 'floor_height_m': floorHeightM,
+      if (verificationStatus != null) 'verification_status': verificationStatus,
+      if (isActive != null) 'is_active': isActive,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  BuildingFloorsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? buildingId,
+    Value<String>? floorCode,
+    Value<int>? floorNumber,
+    Value<String>? name,
+    Value<double?>? elevationM,
+    Value<double?>? floorHeightM,
+    Value<String>? verificationStatus,
+    Value<bool>? isActive,
+    Value<int>? rowid,
+  }) {
+    return BuildingFloorsCompanion(
+      id: id ?? this.id,
+      buildingId: buildingId ?? this.buildingId,
+      floorCode: floorCode ?? this.floorCode,
+      floorNumber: floorNumber ?? this.floorNumber,
+      name: name ?? this.name,
+      elevationM: elevationM ?? this.elevationM,
+      floorHeightM: floorHeightM ?? this.floorHeightM,
+      verificationStatus: verificationStatus ?? this.verificationStatus,
+      isActive: isActive ?? this.isActive,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (buildingId.present) {
+      map['building_id'] = Variable<String>(buildingId.value);
+    }
+    if (floorCode.present) {
+      map['floor_code'] = Variable<String>(floorCode.value);
+    }
+    if (floorNumber.present) {
+      map['floor_number'] = Variable<int>(floorNumber.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (elevationM.present) {
+      map['elevation_m'] = Variable<double>(elevationM.value);
+    }
+    if (floorHeightM.present) {
+      map['floor_height_m'] = Variable<double>(floorHeightM.value);
+    }
+    if (verificationStatus.present) {
+      map['verification_status'] = Variable<String>(verificationStatus.value);
+    }
+    if (isActive.present) {
+      map['is_active'] = Variable<bool>(isActive.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BuildingFloorsCompanion(')
+          ..write('id: $id, ')
+          ..write('buildingId: $buildingId, ')
+          ..write('floorCode: $floorCode, ')
+          ..write('floorNumber: $floorNumber, ')
+          ..write('name: $name, ')
+          ..write('elevationM: $elevationM, ')
+          ..write('floorHeightM: $floorHeightM, ')
+          ..write('verificationStatus: $verificationStatus, ')
+          ..write('isActive: $isActive, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $BuildingRoomsTable extends BuildingRooms
+    with TableInfo<$BuildingRoomsTable, BuildingRoom> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $BuildingRoomsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _floorIdMeta = const VerificationMeta(
+    'floorId',
+  );
+  @override
+  late final GeneratedColumn<String> floorId = GeneratedColumn<String>(
+    'floor_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _roomCodeMeta = const VerificationMeta(
+    'roomCode',
+  );
+  @override
+  late final GeneratedColumn<String> roomCode = GeneratedColumn<String>(
+    'room_code',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _aliasesMeta = const VerificationMeta(
+    'aliases',
+  );
+  @override
+  late final GeneratedColumn<String> aliases = GeneratedColumn<String>(
+    'aliases',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
+  static const VerificationMeta _roomTypeMeta = const VerificationMeta(
+    'roomType',
+  );
+  @override
+  late final GeneratedColumn<String> roomType = GeneratedColumn<String>(
+    'room_type',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _areaM2Meta = const VerificationMeta('areaM2');
+  @override
+  late final GeneratedColumn<double> areaM2 = GeneratedColumn<double>(
+    'area_m2',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _isRestrictedMeta = const VerificationMeta(
+    'isRestricted',
+  );
+  @override
+  late final GeneratedColumn<bool> isRestricted = GeneratedColumn<bool>(
+    'is_restricted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_restricted" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _verificationStatusMeta =
+      const VerificationMeta('verificationStatus');
+  @override
+  late final GeneratedColumn<String> verificationStatus =
+      GeneratedColumn<String>(
+        'verification_status',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('draft'),
+      );
+  static const VerificationMeta _isActiveMeta = const VerificationMeta(
+    'isActive',
+  );
+  @override
+  late final GeneratedColumn<bool> isActive = GeneratedColumn<bool>(
+    'is_active',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_active" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    floorId,
+    roomCode,
+    name,
+    aliases,
+    roomType,
+    areaM2,
+    isRestricted,
+    verificationStatus,
+    isActive,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'building_rooms';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<BuildingRoom> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('floor_id')) {
+      context.handle(
+        _floorIdMeta,
+        floorId.isAcceptableOrUnknown(data['floor_id']!, _floorIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_floorIdMeta);
+    }
+    if (data.containsKey('room_code')) {
+      context.handle(
+        _roomCodeMeta,
+        roomCode.isAcceptableOrUnknown(data['room_code']!, _roomCodeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_roomCodeMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('aliases')) {
+      context.handle(
+        _aliasesMeta,
+        aliases.isAcceptableOrUnknown(data['aliases']!, _aliasesMeta),
+      );
+    }
+    if (data.containsKey('room_type')) {
+      context.handle(
+        _roomTypeMeta,
+        roomType.isAcceptableOrUnknown(data['room_type']!, _roomTypeMeta),
+      );
+    }
+    if (data.containsKey('area_m2')) {
+      context.handle(
+        _areaM2Meta,
+        areaM2.isAcceptableOrUnknown(data['area_m2']!, _areaM2Meta),
+      );
+    }
+    if (data.containsKey('is_restricted')) {
+      context.handle(
+        _isRestrictedMeta,
+        isRestricted.isAcceptableOrUnknown(
+          data['is_restricted']!,
+          _isRestrictedMeta,
+        ),
+      );
+    }
+    if (data.containsKey('verification_status')) {
+      context.handle(
+        _verificationStatusMeta,
+        verificationStatus.isAcceptableOrUnknown(
+          data['verification_status']!,
+          _verificationStatusMeta,
+        ),
+      );
+    }
+    if (data.containsKey('is_active')) {
+      context.handle(
+        _isActiveMeta,
+        isActive.isAcceptableOrUnknown(data['is_active']!, _isActiveMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  BuildingRoom map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return BuildingRoom(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      floorId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}floor_id'],
+      )!,
+      roomCode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}room_code'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      aliases: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}aliases'],
+      )!,
+      roomType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}room_type'],
+      ),
+      areaM2: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}area_m2'],
+      ),
+      isRestricted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_restricted'],
+      )!,
+      verificationStatus: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}verification_status'],
+      )!,
+      isActive: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_active'],
+      )!,
+    );
+  }
+
+  @override
+  $BuildingRoomsTable createAlias(String alias) {
+    return $BuildingRoomsTable(attachedDatabase, alias);
+  }
+}
+
+class BuildingRoom extends DataClass implements Insertable<BuildingRoom> {
+  final String id;
+  final String floorId;
+  final String roomCode;
+  final String name;
+  final String aliases;
+  final String? roomType;
+  final double? areaM2;
+  final bool isRestricted;
+  final String verificationStatus;
+  final bool isActive;
+  const BuildingRoom({
+    required this.id,
+    required this.floorId,
+    required this.roomCode,
+    required this.name,
+    required this.aliases,
+    this.roomType,
+    this.areaM2,
+    required this.isRestricted,
+    required this.verificationStatus,
+    required this.isActive,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['floor_id'] = Variable<String>(floorId);
+    map['room_code'] = Variable<String>(roomCode);
+    map['name'] = Variable<String>(name);
+    map['aliases'] = Variable<String>(aliases);
+    if (!nullToAbsent || roomType != null) {
+      map['room_type'] = Variable<String>(roomType);
+    }
+    if (!nullToAbsent || areaM2 != null) {
+      map['area_m2'] = Variable<double>(areaM2);
+    }
+    map['is_restricted'] = Variable<bool>(isRestricted);
+    map['verification_status'] = Variable<String>(verificationStatus);
+    map['is_active'] = Variable<bool>(isActive);
+    return map;
+  }
+
+  BuildingRoomsCompanion toCompanion(bool nullToAbsent) {
+    return BuildingRoomsCompanion(
+      id: Value(id),
+      floorId: Value(floorId),
+      roomCode: Value(roomCode),
+      name: Value(name),
+      aliases: Value(aliases),
+      roomType: roomType == null && nullToAbsent
+          ? const Value.absent()
+          : Value(roomType),
+      areaM2: areaM2 == null && nullToAbsent
+          ? const Value.absent()
+          : Value(areaM2),
+      isRestricted: Value(isRestricted),
+      verificationStatus: Value(verificationStatus),
+      isActive: Value(isActive),
+    );
+  }
+
+  factory BuildingRoom.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return BuildingRoom(
+      id: serializer.fromJson<String>(json['id']),
+      floorId: serializer.fromJson<String>(json['floorId']),
+      roomCode: serializer.fromJson<String>(json['roomCode']),
+      name: serializer.fromJson<String>(json['name']),
+      aliases: serializer.fromJson<String>(json['aliases']),
+      roomType: serializer.fromJson<String?>(json['roomType']),
+      areaM2: serializer.fromJson<double?>(json['areaM2']),
+      isRestricted: serializer.fromJson<bool>(json['isRestricted']),
+      verificationStatus: serializer.fromJson<String>(
+        json['verificationStatus'],
+      ),
+      isActive: serializer.fromJson<bool>(json['isActive']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'floorId': serializer.toJson<String>(floorId),
+      'roomCode': serializer.toJson<String>(roomCode),
+      'name': serializer.toJson<String>(name),
+      'aliases': serializer.toJson<String>(aliases),
+      'roomType': serializer.toJson<String?>(roomType),
+      'areaM2': serializer.toJson<double?>(areaM2),
+      'isRestricted': serializer.toJson<bool>(isRestricted),
+      'verificationStatus': serializer.toJson<String>(verificationStatus),
+      'isActive': serializer.toJson<bool>(isActive),
+    };
+  }
+
+  BuildingRoom copyWith({
+    String? id,
+    String? floorId,
+    String? roomCode,
+    String? name,
+    String? aliases,
+    Value<String?> roomType = const Value.absent(),
+    Value<double?> areaM2 = const Value.absent(),
+    bool? isRestricted,
+    String? verificationStatus,
+    bool? isActive,
+  }) => BuildingRoom(
+    id: id ?? this.id,
+    floorId: floorId ?? this.floorId,
+    roomCode: roomCode ?? this.roomCode,
+    name: name ?? this.name,
+    aliases: aliases ?? this.aliases,
+    roomType: roomType.present ? roomType.value : this.roomType,
+    areaM2: areaM2.present ? areaM2.value : this.areaM2,
+    isRestricted: isRestricted ?? this.isRestricted,
+    verificationStatus: verificationStatus ?? this.verificationStatus,
+    isActive: isActive ?? this.isActive,
+  );
+  BuildingRoom copyWithCompanion(BuildingRoomsCompanion data) {
+    return BuildingRoom(
+      id: data.id.present ? data.id.value : this.id,
+      floorId: data.floorId.present ? data.floorId.value : this.floorId,
+      roomCode: data.roomCode.present ? data.roomCode.value : this.roomCode,
+      name: data.name.present ? data.name.value : this.name,
+      aliases: data.aliases.present ? data.aliases.value : this.aliases,
+      roomType: data.roomType.present ? data.roomType.value : this.roomType,
+      areaM2: data.areaM2.present ? data.areaM2.value : this.areaM2,
+      isRestricted: data.isRestricted.present
+          ? data.isRestricted.value
+          : this.isRestricted,
+      verificationStatus: data.verificationStatus.present
+          ? data.verificationStatus.value
+          : this.verificationStatus,
+      isActive: data.isActive.present ? data.isActive.value : this.isActive,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BuildingRoom(')
+          ..write('id: $id, ')
+          ..write('floorId: $floorId, ')
+          ..write('roomCode: $roomCode, ')
+          ..write('name: $name, ')
+          ..write('aliases: $aliases, ')
+          ..write('roomType: $roomType, ')
+          ..write('areaM2: $areaM2, ')
+          ..write('isRestricted: $isRestricted, ')
+          ..write('verificationStatus: $verificationStatus, ')
+          ..write('isActive: $isActive')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    floorId,
+    roomCode,
+    name,
+    aliases,
+    roomType,
+    areaM2,
+    isRestricted,
+    verificationStatus,
+    isActive,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is BuildingRoom &&
+          other.id == this.id &&
+          other.floorId == this.floorId &&
+          other.roomCode == this.roomCode &&
+          other.name == this.name &&
+          other.aliases == this.aliases &&
+          other.roomType == this.roomType &&
+          other.areaM2 == this.areaM2 &&
+          other.isRestricted == this.isRestricted &&
+          other.verificationStatus == this.verificationStatus &&
+          other.isActive == this.isActive);
+}
+
+class BuildingRoomsCompanion extends UpdateCompanion<BuildingRoom> {
+  final Value<String> id;
+  final Value<String> floorId;
+  final Value<String> roomCode;
+  final Value<String> name;
+  final Value<String> aliases;
+  final Value<String?> roomType;
+  final Value<double?> areaM2;
+  final Value<bool> isRestricted;
+  final Value<String> verificationStatus;
+  final Value<bool> isActive;
+  final Value<int> rowid;
+  const BuildingRoomsCompanion({
+    this.id = const Value.absent(),
+    this.floorId = const Value.absent(),
+    this.roomCode = const Value.absent(),
+    this.name = const Value.absent(),
+    this.aliases = const Value.absent(),
+    this.roomType = const Value.absent(),
+    this.areaM2 = const Value.absent(),
+    this.isRestricted = const Value.absent(),
+    this.verificationStatus = const Value.absent(),
+    this.isActive = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  BuildingRoomsCompanion.insert({
+    required String id,
+    required String floorId,
+    required String roomCode,
+    required String name,
+    this.aliases = const Value.absent(),
+    this.roomType = const Value.absent(),
+    this.areaM2 = const Value.absent(),
+    this.isRestricted = const Value.absent(),
+    this.verificationStatus = const Value.absent(),
+    this.isActive = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       floorId = Value(floorId),
+       roomCode = Value(roomCode),
+       name = Value(name);
+  static Insertable<BuildingRoom> custom({
+    Expression<String>? id,
+    Expression<String>? floorId,
+    Expression<String>? roomCode,
+    Expression<String>? name,
+    Expression<String>? aliases,
+    Expression<String>? roomType,
+    Expression<double>? areaM2,
+    Expression<bool>? isRestricted,
+    Expression<String>? verificationStatus,
+    Expression<bool>? isActive,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (floorId != null) 'floor_id': floorId,
+      if (roomCode != null) 'room_code': roomCode,
+      if (name != null) 'name': name,
+      if (aliases != null) 'aliases': aliases,
+      if (roomType != null) 'room_type': roomType,
+      if (areaM2 != null) 'area_m2': areaM2,
+      if (isRestricted != null) 'is_restricted': isRestricted,
+      if (verificationStatus != null) 'verification_status': verificationStatus,
+      if (isActive != null) 'is_active': isActive,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  BuildingRoomsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? floorId,
+    Value<String>? roomCode,
+    Value<String>? name,
+    Value<String>? aliases,
+    Value<String?>? roomType,
+    Value<double?>? areaM2,
+    Value<bool>? isRestricted,
+    Value<String>? verificationStatus,
+    Value<bool>? isActive,
+    Value<int>? rowid,
+  }) {
+    return BuildingRoomsCompanion(
+      id: id ?? this.id,
+      floorId: floorId ?? this.floorId,
+      roomCode: roomCode ?? this.roomCode,
+      name: name ?? this.name,
+      aliases: aliases ?? this.aliases,
+      roomType: roomType ?? this.roomType,
+      areaM2: areaM2 ?? this.areaM2,
+      isRestricted: isRestricted ?? this.isRestricted,
+      verificationStatus: verificationStatus ?? this.verificationStatus,
+      isActive: isActive ?? this.isActive,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (floorId.present) {
+      map['floor_id'] = Variable<String>(floorId.value);
+    }
+    if (roomCode.present) {
+      map['room_code'] = Variable<String>(roomCode.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (aliases.present) {
+      map['aliases'] = Variable<String>(aliases.value);
+    }
+    if (roomType.present) {
+      map['room_type'] = Variable<String>(roomType.value);
+    }
+    if (areaM2.present) {
+      map['area_m2'] = Variable<double>(areaM2.value);
+    }
+    if (isRestricted.present) {
+      map['is_restricted'] = Variable<bool>(isRestricted.value);
+    }
+    if (verificationStatus.present) {
+      map['verification_status'] = Variable<String>(verificationStatus.value);
+    }
+    if (isActive.present) {
+      map['is_active'] = Variable<bool>(isActive.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BuildingRoomsCompanion(')
+          ..write('id: $id, ')
+          ..write('floorId: $floorId, ')
+          ..write('roomCode: $roomCode, ')
+          ..write('name: $name, ')
+          ..write('aliases: $aliases, ')
+          ..write('roomType: $roomType, ')
+          ..write('areaM2: $areaM2, ')
+          ..write('isRestricted: $isRestricted, ')
+          ..write('verificationStatus: $verificationStatus, ')
+          ..write('isActive: $isActive, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $RoutesTable extends Routes with TableInfo<$RoutesTable, Route> {
   @override
   final GeneratedDatabase attachedDatabase;
@@ -5507,6 +6750,18 @@ class $RoutesTable extends Routes with TableInfo<$RoutesTable, Route> {
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
   );
+  static const VerificationMeta _selfieChallengesMeta = const VerificationMeta(
+    'selfieChallenges',
+  );
+  @override
+  late final GeneratedColumn<String> selfieChallenges = GeneratedColumn<String>(
+    'selfie_challenges',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
   static const VerificationMeta _versionMeta = const VerificationMeta(
     'version',
   );
@@ -5538,6 +6793,7 @@ class $RoutesTable extends Routes with TableInfo<$RoutesTable, Route> {
     sequenceMode,
     selfieMin,
     selfieMax,
+    selfieChallenges,
     version,
     createdByUserId,
   ];
@@ -5597,6 +6853,15 @@ class $RoutesTable extends Routes with TableInfo<$RoutesTable, Route> {
         selfieMax.isAcceptableOrUnknown(data['selfie_max']!, _selfieMaxMeta),
       );
     }
+    if (data.containsKey('selfie_challenges')) {
+      context.handle(
+        _selfieChallengesMeta,
+        selfieChallenges.isAcceptableOrUnknown(
+          data['selfie_challenges']!,
+          _selfieChallengesMeta,
+        ),
+      );
+    }
     if (data.containsKey('version')) {
       context.handle(
         _versionMeta,
@@ -5647,6 +6912,10 @@ class $RoutesTable extends Routes with TableInfo<$RoutesTable, Route> {
         DriftSqlType.int,
         data['${effectivePrefix}selfie_max'],
       )!,
+      selfieChallenges: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}selfie_challenges'],
+      )!,
       version: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}version'],
@@ -5671,6 +6940,7 @@ class Route extends DataClass implements Insertable<Route> {
   final String sequenceMode;
   final int selfieMin;
   final int selfieMax;
+  final String selfieChallenges;
   final int version;
   final String createdByUserId;
   const Route({
@@ -5680,6 +6950,7 @@ class Route extends DataClass implements Insertable<Route> {
     required this.sequenceMode,
     required this.selfieMin,
     required this.selfieMax,
+    required this.selfieChallenges,
     required this.version,
     required this.createdByUserId,
   });
@@ -5692,6 +6963,7 @@ class Route extends DataClass implements Insertable<Route> {
     map['sequence_mode'] = Variable<String>(sequenceMode);
     map['selfie_min'] = Variable<int>(selfieMin);
     map['selfie_max'] = Variable<int>(selfieMax);
+    map['selfie_challenges'] = Variable<String>(selfieChallenges);
     map['version'] = Variable<int>(version);
     map['created_by_user_id'] = Variable<String>(createdByUserId);
     return map;
@@ -5705,6 +6977,7 @@ class Route extends DataClass implements Insertable<Route> {
       sequenceMode: Value(sequenceMode),
       selfieMin: Value(selfieMin),
       selfieMax: Value(selfieMax),
+      selfieChallenges: Value(selfieChallenges),
       version: Value(version),
       createdByUserId: Value(createdByUserId),
     );
@@ -5722,6 +6995,7 @@ class Route extends DataClass implements Insertable<Route> {
       sequenceMode: serializer.fromJson<String>(json['sequenceMode']),
       selfieMin: serializer.fromJson<int>(json['selfieMin']),
       selfieMax: serializer.fromJson<int>(json['selfieMax']),
+      selfieChallenges: serializer.fromJson<String>(json['selfieChallenges']),
       version: serializer.fromJson<int>(json['version']),
       createdByUserId: serializer.fromJson<String>(json['createdByUserId']),
     );
@@ -5736,6 +7010,7 @@ class Route extends DataClass implements Insertable<Route> {
       'sequenceMode': serializer.toJson<String>(sequenceMode),
       'selfieMin': serializer.toJson<int>(selfieMin),
       'selfieMax': serializer.toJson<int>(selfieMax),
+      'selfieChallenges': serializer.toJson<String>(selfieChallenges),
       'version': serializer.toJson<int>(version),
       'createdByUserId': serializer.toJson<String>(createdByUserId),
     };
@@ -5748,6 +7023,7 @@ class Route extends DataClass implements Insertable<Route> {
     String? sequenceMode,
     int? selfieMin,
     int? selfieMax,
+    String? selfieChallenges,
     int? version,
     String? createdByUserId,
   }) => Route(
@@ -5757,6 +7033,7 @@ class Route extends DataClass implements Insertable<Route> {
     sequenceMode: sequenceMode ?? this.sequenceMode,
     selfieMin: selfieMin ?? this.selfieMin,
     selfieMax: selfieMax ?? this.selfieMax,
+    selfieChallenges: selfieChallenges ?? this.selfieChallenges,
     version: version ?? this.version,
     createdByUserId: createdByUserId ?? this.createdByUserId,
   );
@@ -5770,6 +7047,9 @@ class Route extends DataClass implements Insertable<Route> {
           : this.sequenceMode,
       selfieMin: data.selfieMin.present ? data.selfieMin.value : this.selfieMin,
       selfieMax: data.selfieMax.present ? data.selfieMax.value : this.selfieMax,
+      selfieChallenges: data.selfieChallenges.present
+          ? data.selfieChallenges.value
+          : this.selfieChallenges,
       version: data.version.present ? data.version.value : this.version,
       createdByUserId: data.createdByUserId.present
           ? data.createdByUserId.value
@@ -5786,6 +7066,7 @@ class Route extends DataClass implements Insertable<Route> {
           ..write('sequenceMode: $sequenceMode, ')
           ..write('selfieMin: $selfieMin, ')
           ..write('selfieMax: $selfieMax, ')
+          ..write('selfieChallenges: $selfieChallenges, ')
           ..write('version: $version, ')
           ..write('createdByUserId: $createdByUserId')
           ..write(')'))
@@ -5800,6 +7081,7 @@ class Route extends DataClass implements Insertable<Route> {
     sequenceMode,
     selfieMin,
     selfieMax,
+    selfieChallenges,
     version,
     createdByUserId,
   );
@@ -5813,6 +7095,7 @@ class Route extends DataClass implements Insertable<Route> {
           other.sequenceMode == this.sequenceMode &&
           other.selfieMin == this.selfieMin &&
           other.selfieMax == this.selfieMax &&
+          other.selfieChallenges == this.selfieChallenges &&
           other.version == this.version &&
           other.createdByUserId == this.createdByUserId);
 }
@@ -5824,6 +7107,7 @@ class RoutesCompanion extends UpdateCompanion<Route> {
   final Value<String> sequenceMode;
   final Value<int> selfieMin;
   final Value<int> selfieMax;
+  final Value<String> selfieChallenges;
   final Value<int> version;
   final Value<String> createdByUserId;
   final Value<int> rowid;
@@ -5834,6 +7118,7 @@ class RoutesCompanion extends UpdateCompanion<Route> {
     this.sequenceMode = const Value.absent(),
     this.selfieMin = const Value.absent(),
     this.selfieMax = const Value.absent(),
+    this.selfieChallenges = const Value.absent(),
     this.version = const Value.absent(),
     this.createdByUserId = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -5845,6 +7130,7 @@ class RoutesCompanion extends UpdateCompanion<Route> {
     required String sequenceMode,
     this.selfieMin = const Value.absent(),
     this.selfieMax = const Value.absent(),
+    this.selfieChallenges = const Value.absent(),
     this.version = const Value.absent(),
     required String createdByUserId,
     this.rowid = const Value.absent(),
@@ -5860,6 +7146,7 @@ class RoutesCompanion extends UpdateCompanion<Route> {
     Expression<String>? sequenceMode,
     Expression<int>? selfieMin,
     Expression<int>? selfieMax,
+    Expression<String>? selfieChallenges,
     Expression<int>? version,
     Expression<String>? createdByUserId,
     Expression<int>? rowid,
@@ -5871,6 +7158,7 @@ class RoutesCompanion extends UpdateCompanion<Route> {
       if (sequenceMode != null) 'sequence_mode': sequenceMode,
       if (selfieMin != null) 'selfie_min': selfieMin,
       if (selfieMax != null) 'selfie_max': selfieMax,
+      if (selfieChallenges != null) 'selfie_challenges': selfieChallenges,
       if (version != null) 'version': version,
       if (createdByUserId != null) 'created_by_user_id': createdByUserId,
       if (rowid != null) 'rowid': rowid,
@@ -5884,6 +7172,7 @@ class RoutesCompanion extends UpdateCompanion<Route> {
     Value<String>? sequenceMode,
     Value<int>? selfieMin,
     Value<int>? selfieMax,
+    Value<String>? selfieChallenges,
     Value<int>? version,
     Value<String>? createdByUserId,
     Value<int>? rowid,
@@ -5895,6 +7184,7 @@ class RoutesCompanion extends UpdateCompanion<Route> {
       sequenceMode: sequenceMode ?? this.sequenceMode,
       selfieMin: selfieMin ?? this.selfieMin,
       selfieMax: selfieMax ?? this.selfieMax,
+      selfieChallenges: selfieChallenges ?? this.selfieChallenges,
       version: version ?? this.version,
       createdByUserId: createdByUserId ?? this.createdByUserId,
       rowid: rowid ?? this.rowid,
@@ -5922,6 +7212,9 @@ class RoutesCompanion extends UpdateCompanion<Route> {
     if (selfieMax.present) {
       map['selfie_max'] = Variable<int>(selfieMax.value);
     }
+    if (selfieChallenges.present) {
+      map['selfie_challenges'] = Variable<String>(selfieChallenges.value);
+    }
     if (version.present) {
       map['version'] = Variable<int>(version.value);
     }
@@ -5943,6 +7236,7 @@ class RoutesCompanion extends UpdateCompanion<Route> {
           ..write('sequenceMode: $sequenceMode, ')
           ..write('selfieMin: $selfieMin, ')
           ..write('selfieMax: $selfieMax, ')
+          ..write('selfieChallenges: $selfieChallenges, ')
           ..write('version: $version, ')
           ..write('createdByUserId: $createdByUserId, ')
           ..write('rowid: $rowid')
@@ -8002,6 +9296,35 @@ class $IncidentsTable extends Incidents
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _buildingIdMeta = const VerificationMeta(
+    'buildingId',
+  );
+  @override
+  late final GeneratedColumn<String> buildingId = GeneratedColumn<String>(
+    'building_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _zoneIdMeta = const VerificationMeta('zoneId');
+  @override
+  late final GeneratedColumn<String> zoneId = GeneratedColumn<String>(
+    'zone_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _roomIdMeta = const VerificationMeta('roomId');
+  @override
+  late final GeneratedColumn<String> roomId = GeneratedColumn<String>(
+    'room_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _occurredAtDeviceMeta = const VerificationMeta(
     'occurredAtDevice',
   );
@@ -8106,6 +9429,9 @@ class $IncidentsTable extends Incidents
     dutySessionId,
     patrolSessionId,
     checkpointId,
+    buildingId,
+    zoneId,
+    roomId,
     occurredAtDevice,
     reportedAtDevice,
     receivedAtServer,
@@ -8216,6 +9542,24 @@ class $IncidentsTable extends Incidents
           data['checkpoint_id']!,
           _checkpointIdMeta,
         ),
+      );
+    }
+    if (data.containsKey('building_id')) {
+      context.handle(
+        _buildingIdMeta,
+        buildingId.isAcceptableOrUnknown(data['building_id']!, _buildingIdMeta),
+      );
+    }
+    if (data.containsKey('zone_id')) {
+      context.handle(
+        _zoneIdMeta,
+        zoneId.isAcceptableOrUnknown(data['zone_id']!, _zoneIdMeta),
+      );
+    }
+    if (data.containsKey('room_id')) {
+      context.handle(
+        _roomIdMeta,
+        roomId.isAcceptableOrUnknown(data['room_id']!, _roomIdMeta),
       );
     }
     if (data.containsKey('occurred_at_device')) {
@@ -8331,6 +9675,18 @@ class $IncidentsTable extends Incidents
         DriftSqlType.string,
         data['${effectivePrefix}checkpoint_id'],
       ),
+      buildingId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}building_id'],
+      ),
+      zoneId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}zone_id'],
+      ),
+      roomId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}room_id'],
+      ),
       occurredAtDevice: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}occurred_at_device'],
@@ -8384,6 +9740,9 @@ class Incident extends DataClass implements Insertable<Incident> {
   final String? dutySessionId;
   final String? patrolSessionId;
   final String? checkpointId;
+  final String? buildingId;
+  final String? zoneId;
+  final String? roomId;
   final DateTime? occurredAtDevice;
   final DateTime? reportedAtDevice;
   final DateTime? receivedAtServer;
@@ -8404,6 +9763,9 @@ class Incident extends DataClass implements Insertable<Incident> {
     this.dutySessionId,
     this.patrolSessionId,
     this.checkpointId,
+    this.buildingId,
+    this.zoneId,
+    this.roomId,
     this.occurredAtDevice,
     this.reportedAtDevice,
     this.receivedAtServer,
@@ -8438,6 +9800,15 @@ class Incident extends DataClass implements Insertable<Incident> {
     }
     if (!nullToAbsent || checkpointId != null) {
       map['checkpoint_id'] = Variable<String>(checkpointId);
+    }
+    if (!nullToAbsent || buildingId != null) {
+      map['building_id'] = Variable<String>(buildingId);
+    }
+    if (!nullToAbsent || zoneId != null) {
+      map['zone_id'] = Variable<String>(zoneId);
+    }
+    if (!nullToAbsent || roomId != null) {
+      map['room_id'] = Variable<String>(roomId);
     }
     if (!nullToAbsent || occurredAtDevice != null) {
       map['occurred_at_device'] = Variable<DateTime>(occurredAtDevice);
@@ -8491,6 +9862,15 @@ class Incident extends DataClass implements Insertable<Incident> {
       checkpointId: checkpointId == null && nullToAbsent
           ? const Value.absent()
           : Value(checkpointId),
+      buildingId: buildingId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(buildingId),
+      zoneId: zoneId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(zoneId),
+      roomId: roomId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(roomId),
       occurredAtDevice: occurredAtDevice == null && nullToAbsent
           ? const Value.absent()
           : Value(occurredAtDevice),
@@ -8535,6 +9915,9 @@ class Incident extends DataClass implements Insertable<Incident> {
       dutySessionId: serializer.fromJson<String?>(json['dutySessionId']),
       patrolSessionId: serializer.fromJson<String?>(json['patrolSessionId']),
       checkpointId: serializer.fromJson<String?>(json['checkpointId']),
+      buildingId: serializer.fromJson<String?>(json['buildingId']),
+      zoneId: serializer.fromJson<String?>(json['zoneId']),
+      roomId: serializer.fromJson<String?>(json['roomId']),
       occurredAtDevice: serializer.fromJson<DateTime?>(
         json['occurredAtDevice'],
       ),
@@ -8566,6 +9949,9 @@ class Incident extends DataClass implements Insertable<Incident> {
       'dutySessionId': serializer.toJson<String?>(dutySessionId),
       'patrolSessionId': serializer.toJson<String?>(patrolSessionId),
       'checkpointId': serializer.toJson<String?>(checkpointId),
+      'buildingId': serializer.toJson<String?>(buildingId),
+      'zoneId': serializer.toJson<String?>(zoneId),
+      'roomId': serializer.toJson<String?>(roomId),
       'occurredAtDevice': serializer.toJson<DateTime?>(occurredAtDevice),
       'reportedAtDevice': serializer.toJson<DateTime?>(reportedAtDevice),
       'receivedAtServer': serializer.toJson<DateTime?>(receivedAtServer),
@@ -8589,6 +9975,9 @@ class Incident extends DataClass implements Insertable<Incident> {
     Value<String?> dutySessionId = const Value.absent(),
     Value<String?> patrolSessionId = const Value.absent(),
     Value<String?> checkpointId = const Value.absent(),
+    Value<String?> buildingId = const Value.absent(),
+    Value<String?> zoneId = const Value.absent(),
+    Value<String?> roomId = const Value.absent(),
     Value<DateTime?> occurredAtDevice = const Value.absent(),
     Value<DateTime?> reportedAtDevice = const Value.absent(),
     Value<DateTime?> receivedAtServer = const Value.absent(),
@@ -8613,6 +10002,9 @@ class Incident extends DataClass implements Insertable<Incident> {
         ? patrolSessionId.value
         : this.patrolSessionId,
     checkpointId: checkpointId.present ? checkpointId.value : this.checkpointId,
+    buildingId: buildingId.present ? buildingId.value : this.buildingId,
+    zoneId: zoneId.present ? zoneId.value : this.zoneId,
+    roomId: roomId.present ? roomId.value : this.roomId,
     occurredAtDevice: occurredAtDevice.present
         ? occurredAtDevice.value
         : this.occurredAtDevice,
@@ -8657,6 +10049,11 @@ class Incident extends DataClass implements Insertable<Incident> {
       checkpointId: data.checkpointId.present
           ? data.checkpointId.value
           : this.checkpointId,
+      buildingId: data.buildingId.present
+          ? data.buildingId.value
+          : this.buildingId,
+      zoneId: data.zoneId.present ? data.zoneId.value : this.zoneId,
+      roomId: data.roomId.present ? data.roomId.value : this.roomId,
       occurredAtDevice: data.occurredAtDevice.present
           ? data.occurredAtDevice.value
           : this.occurredAtDevice,
@@ -8692,6 +10089,9 @@ class Incident extends DataClass implements Insertable<Incident> {
           ..write('dutySessionId: $dutySessionId, ')
           ..write('patrolSessionId: $patrolSessionId, ')
           ..write('checkpointId: $checkpointId, ')
+          ..write('buildingId: $buildingId, ')
+          ..write('zoneId: $zoneId, ')
+          ..write('roomId: $roomId, ')
           ..write('occurredAtDevice: $occurredAtDevice, ')
           ..write('reportedAtDevice: $reportedAtDevice, ')
           ..write('receivedAtServer: $receivedAtServer, ')
@@ -8705,7 +10105,7 @@ class Incident extends DataClass implements Insertable<Incident> {
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     id,
     reportNumber,
     title,
@@ -8717,6 +10117,9 @@ class Incident extends DataClass implements Insertable<Incident> {
     dutySessionId,
     patrolSessionId,
     checkpointId,
+    buildingId,
+    zoneId,
+    roomId,
     occurredAtDevice,
     reportedAtDevice,
     receivedAtServer,
@@ -8725,7 +10128,7 @@ class Incident extends DataClass implements Insertable<Incident> {
     gpsAccuracyM,
     resolvedAt,
     closedAt,
-  );
+  ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -8741,6 +10144,9 @@ class Incident extends DataClass implements Insertable<Incident> {
           other.dutySessionId == this.dutySessionId &&
           other.patrolSessionId == this.patrolSessionId &&
           other.checkpointId == this.checkpointId &&
+          other.buildingId == this.buildingId &&
+          other.zoneId == this.zoneId &&
+          other.roomId == this.roomId &&
           other.occurredAtDevice == this.occurredAtDevice &&
           other.reportedAtDevice == this.reportedAtDevice &&
           other.receivedAtServer == this.receivedAtServer &&
@@ -8763,6 +10169,9 @@ class IncidentsCompanion extends UpdateCompanion<Incident> {
   final Value<String?> dutySessionId;
   final Value<String?> patrolSessionId;
   final Value<String?> checkpointId;
+  final Value<String?> buildingId;
+  final Value<String?> zoneId;
+  final Value<String?> roomId;
   final Value<DateTime?> occurredAtDevice;
   final Value<DateTime?> reportedAtDevice;
   final Value<DateTime?> receivedAtServer;
@@ -8784,6 +10193,9 @@ class IncidentsCompanion extends UpdateCompanion<Incident> {
     this.dutySessionId = const Value.absent(),
     this.patrolSessionId = const Value.absent(),
     this.checkpointId = const Value.absent(),
+    this.buildingId = const Value.absent(),
+    this.zoneId = const Value.absent(),
+    this.roomId = const Value.absent(),
     this.occurredAtDevice = const Value.absent(),
     this.reportedAtDevice = const Value.absent(),
     this.receivedAtServer = const Value.absent(),
@@ -8806,6 +10218,9 @@ class IncidentsCompanion extends UpdateCompanion<Incident> {
     this.dutySessionId = const Value.absent(),
     this.patrolSessionId = const Value.absent(),
     this.checkpointId = const Value.absent(),
+    this.buildingId = const Value.absent(),
+    this.zoneId = const Value.absent(),
+    this.roomId = const Value.absent(),
     this.occurredAtDevice = const Value.absent(),
     this.reportedAtDevice = const Value.absent(),
     this.receivedAtServer = const Value.absent(),
@@ -8832,6 +10247,9 @@ class IncidentsCompanion extends UpdateCompanion<Incident> {
     Expression<String>? dutySessionId,
     Expression<String>? patrolSessionId,
     Expression<String>? checkpointId,
+    Expression<String>? buildingId,
+    Expression<String>? zoneId,
+    Expression<String>? roomId,
     Expression<DateTime>? occurredAtDevice,
     Expression<DateTime>? reportedAtDevice,
     Expression<DateTime>? receivedAtServer,
@@ -8854,6 +10272,9 @@ class IncidentsCompanion extends UpdateCompanion<Incident> {
       if (dutySessionId != null) 'duty_session_id': dutySessionId,
       if (patrolSessionId != null) 'patrol_session_id': patrolSessionId,
       if (checkpointId != null) 'checkpoint_id': checkpointId,
+      if (buildingId != null) 'building_id': buildingId,
+      if (zoneId != null) 'zone_id': zoneId,
+      if (roomId != null) 'room_id': roomId,
       if (occurredAtDevice != null) 'occurred_at_device': occurredAtDevice,
       if (reportedAtDevice != null) 'reported_at_device': reportedAtDevice,
       if (receivedAtServer != null) 'received_at_server': receivedAtServer,
@@ -8878,6 +10299,9 @@ class IncidentsCompanion extends UpdateCompanion<Incident> {
     Value<String?>? dutySessionId,
     Value<String?>? patrolSessionId,
     Value<String?>? checkpointId,
+    Value<String?>? buildingId,
+    Value<String?>? zoneId,
+    Value<String?>? roomId,
     Value<DateTime?>? occurredAtDevice,
     Value<DateTime?>? reportedAtDevice,
     Value<DateTime?>? receivedAtServer,
@@ -8900,6 +10324,9 @@ class IncidentsCompanion extends UpdateCompanion<Incident> {
       dutySessionId: dutySessionId ?? this.dutySessionId,
       patrolSessionId: patrolSessionId ?? this.patrolSessionId,
       checkpointId: checkpointId ?? this.checkpointId,
+      buildingId: buildingId ?? this.buildingId,
+      zoneId: zoneId ?? this.zoneId,
+      roomId: roomId ?? this.roomId,
       occurredAtDevice: occurredAtDevice ?? this.occurredAtDevice,
       reportedAtDevice: reportedAtDevice ?? this.reportedAtDevice,
       receivedAtServer: receivedAtServer ?? this.receivedAtServer,
@@ -8948,6 +10375,15 @@ class IncidentsCompanion extends UpdateCompanion<Incident> {
     if (checkpointId.present) {
       map['checkpoint_id'] = Variable<String>(checkpointId.value);
     }
+    if (buildingId.present) {
+      map['building_id'] = Variable<String>(buildingId.value);
+    }
+    if (zoneId.present) {
+      map['zone_id'] = Variable<String>(zoneId.value);
+    }
+    if (roomId.present) {
+      map['room_id'] = Variable<String>(roomId.value);
+    }
     if (occurredAtDevice.present) {
       map['occurred_at_device'] = Variable<DateTime>(occurredAtDevice.value);
     }
@@ -8992,6 +10428,9 @@ class IncidentsCompanion extends UpdateCompanion<Incident> {
           ..write('dutySessionId: $dutySessionId, ')
           ..write('patrolSessionId: $patrolSessionId, ')
           ..write('checkpointId: $checkpointId, ')
+          ..write('buildingId: $buildingId, ')
+          ..write('zoneId: $zoneId, ')
+          ..write('roomId: $roomId, ')
           ..write('occurredAtDevice: $occurredAtDevice, ')
           ..write('reportedAtDevice: $reportedAtDevice, ')
           ..write('receivedAtServer: $receivedAtServer, ')
@@ -12877,6 +14316,536 @@ class CheckpointQrCodesCompanion extends UpdateCompanion<CheckpointQrCode> {
   }
 }
 
+class $CheckpointChecklistItemsTable extends CheckpointChecklistItems
+    with TableInfo<$CheckpointChecklistItemsTable, CheckpointChecklistItem> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CheckpointChecklistItemsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _checkpointIdMeta = const VerificationMeta(
+    'checkpointId',
+  );
+  @override
+  late final GeneratedColumn<String> checkpointId = GeneratedColumn<String>(
+    'checkpoint_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _itemKeyMeta = const VerificationMeta(
+    'itemKey',
+  );
+  @override
+  late final GeneratedColumn<String> itemKey = GeneratedColumn<String>(
+    'item_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _labelMeta = const VerificationMeta('label');
+  @override
+  late final GeneratedColumn<String> label = GeneratedColumn<String>(
+    'label',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _descriptionMeta = const VerificationMeta(
+    'description',
+  );
+  @override
+  late final GeneratedColumn<String> description = GeneratedColumn<String>(
+    'description',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _isRequiredMeta = const VerificationMeta(
+    'isRequired',
+  );
+  @override
+  late final GeneratedColumn<bool> isRequired = GeneratedColumn<bool>(
+    'is_required',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_required" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  static const VerificationMeta _sortOrderMeta = const VerificationMeta(
+    'sortOrder',
+  );
+  @override
+  late final GeneratedColumn<int> sortOrder = GeneratedColumn<int>(
+    'sort_order',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _isActiveMeta = const VerificationMeta(
+    'isActive',
+  );
+  @override
+  late final GeneratedColumn<bool> isActive = GeneratedColumn<bool>(
+    'is_active',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_active" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    checkpointId,
+    itemKey,
+    label,
+    description,
+    isRequired,
+    sortOrder,
+    isActive,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'checkpoint_checklist_items';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CheckpointChecklistItem> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('checkpoint_id')) {
+      context.handle(
+        _checkpointIdMeta,
+        checkpointId.isAcceptableOrUnknown(
+          data['checkpoint_id']!,
+          _checkpointIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_checkpointIdMeta);
+    }
+    if (data.containsKey('item_key')) {
+      context.handle(
+        _itemKeyMeta,
+        itemKey.isAcceptableOrUnknown(data['item_key']!, _itemKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_itemKeyMeta);
+    }
+    if (data.containsKey('label')) {
+      context.handle(
+        _labelMeta,
+        label.isAcceptableOrUnknown(data['label']!, _labelMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_labelMeta);
+    }
+    if (data.containsKey('description')) {
+      context.handle(
+        _descriptionMeta,
+        description.isAcceptableOrUnknown(
+          data['description']!,
+          _descriptionMeta,
+        ),
+      );
+    }
+    if (data.containsKey('is_required')) {
+      context.handle(
+        _isRequiredMeta,
+        isRequired.isAcceptableOrUnknown(data['is_required']!, _isRequiredMeta),
+      );
+    }
+    if (data.containsKey('sort_order')) {
+      context.handle(
+        _sortOrderMeta,
+        sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta),
+      );
+    }
+    if (data.containsKey('is_active')) {
+      context.handle(
+        _isActiveMeta,
+        isActive.isAcceptableOrUnknown(data['is_active']!, _isActiveMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  CheckpointChecklistItem map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CheckpointChecklistItem(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      checkpointId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}checkpoint_id'],
+      )!,
+      itemKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}item_key'],
+      )!,
+      label: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}label'],
+      )!,
+      description: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}description'],
+      ),
+      isRequired: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_required'],
+      )!,
+      sortOrder: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sort_order'],
+      )!,
+      isActive: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_active'],
+      )!,
+    );
+  }
+
+  @override
+  $CheckpointChecklistItemsTable createAlias(String alias) {
+    return $CheckpointChecklistItemsTable(attachedDatabase, alias);
+  }
+}
+
+class CheckpointChecklistItem extends DataClass
+    implements Insertable<CheckpointChecklistItem> {
+  final String id;
+  final String checkpointId;
+  final String itemKey;
+  final String label;
+  final String? description;
+  final bool isRequired;
+  final int sortOrder;
+  final bool isActive;
+  const CheckpointChecklistItem({
+    required this.id,
+    required this.checkpointId,
+    required this.itemKey,
+    required this.label,
+    this.description,
+    required this.isRequired,
+    required this.sortOrder,
+    required this.isActive,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['checkpoint_id'] = Variable<String>(checkpointId);
+    map['item_key'] = Variable<String>(itemKey);
+    map['label'] = Variable<String>(label);
+    if (!nullToAbsent || description != null) {
+      map['description'] = Variable<String>(description);
+    }
+    map['is_required'] = Variable<bool>(isRequired);
+    map['sort_order'] = Variable<int>(sortOrder);
+    map['is_active'] = Variable<bool>(isActive);
+    return map;
+  }
+
+  CheckpointChecklistItemsCompanion toCompanion(bool nullToAbsent) {
+    return CheckpointChecklistItemsCompanion(
+      id: Value(id),
+      checkpointId: Value(checkpointId),
+      itemKey: Value(itemKey),
+      label: Value(label),
+      description: description == null && nullToAbsent
+          ? const Value.absent()
+          : Value(description),
+      isRequired: Value(isRequired),
+      sortOrder: Value(sortOrder),
+      isActive: Value(isActive),
+    );
+  }
+
+  factory CheckpointChecklistItem.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CheckpointChecklistItem(
+      id: serializer.fromJson<String>(json['id']),
+      checkpointId: serializer.fromJson<String>(json['checkpointId']),
+      itemKey: serializer.fromJson<String>(json['itemKey']),
+      label: serializer.fromJson<String>(json['label']),
+      description: serializer.fromJson<String?>(json['description']),
+      isRequired: serializer.fromJson<bool>(json['isRequired']),
+      sortOrder: serializer.fromJson<int>(json['sortOrder']),
+      isActive: serializer.fromJson<bool>(json['isActive']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'checkpointId': serializer.toJson<String>(checkpointId),
+      'itemKey': serializer.toJson<String>(itemKey),
+      'label': serializer.toJson<String>(label),
+      'description': serializer.toJson<String?>(description),
+      'isRequired': serializer.toJson<bool>(isRequired),
+      'sortOrder': serializer.toJson<int>(sortOrder),
+      'isActive': serializer.toJson<bool>(isActive),
+    };
+  }
+
+  CheckpointChecklistItem copyWith({
+    String? id,
+    String? checkpointId,
+    String? itemKey,
+    String? label,
+    Value<String?> description = const Value.absent(),
+    bool? isRequired,
+    int? sortOrder,
+    bool? isActive,
+  }) => CheckpointChecklistItem(
+    id: id ?? this.id,
+    checkpointId: checkpointId ?? this.checkpointId,
+    itemKey: itemKey ?? this.itemKey,
+    label: label ?? this.label,
+    description: description.present ? description.value : this.description,
+    isRequired: isRequired ?? this.isRequired,
+    sortOrder: sortOrder ?? this.sortOrder,
+    isActive: isActive ?? this.isActive,
+  );
+  CheckpointChecklistItem copyWithCompanion(
+    CheckpointChecklistItemsCompanion data,
+  ) {
+    return CheckpointChecklistItem(
+      id: data.id.present ? data.id.value : this.id,
+      checkpointId: data.checkpointId.present
+          ? data.checkpointId.value
+          : this.checkpointId,
+      itemKey: data.itemKey.present ? data.itemKey.value : this.itemKey,
+      label: data.label.present ? data.label.value : this.label,
+      description: data.description.present
+          ? data.description.value
+          : this.description,
+      isRequired: data.isRequired.present
+          ? data.isRequired.value
+          : this.isRequired,
+      sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+      isActive: data.isActive.present ? data.isActive.value : this.isActive,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CheckpointChecklistItem(')
+          ..write('id: $id, ')
+          ..write('checkpointId: $checkpointId, ')
+          ..write('itemKey: $itemKey, ')
+          ..write('label: $label, ')
+          ..write('description: $description, ')
+          ..write('isRequired: $isRequired, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('isActive: $isActive')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    checkpointId,
+    itemKey,
+    label,
+    description,
+    isRequired,
+    sortOrder,
+    isActive,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CheckpointChecklistItem &&
+          other.id == this.id &&
+          other.checkpointId == this.checkpointId &&
+          other.itemKey == this.itemKey &&
+          other.label == this.label &&
+          other.description == this.description &&
+          other.isRequired == this.isRequired &&
+          other.sortOrder == this.sortOrder &&
+          other.isActive == this.isActive);
+}
+
+class CheckpointChecklistItemsCompanion
+    extends UpdateCompanion<CheckpointChecklistItem> {
+  final Value<String> id;
+  final Value<String> checkpointId;
+  final Value<String> itemKey;
+  final Value<String> label;
+  final Value<String?> description;
+  final Value<bool> isRequired;
+  final Value<int> sortOrder;
+  final Value<bool> isActive;
+  final Value<int> rowid;
+  const CheckpointChecklistItemsCompanion({
+    this.id = const Value.absent(),
+    this.checkpointId = const Value.absent(),
+    this.itemKey = const Value.absent(),
+    this.label = const Value.absent(),
+    this.description = const Value.absent(),
+    this.isRequired = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+    this.isActive = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CheckpointChecklistItemsCompanion.insert({
+    required String id,
+    required String checkpointId,
+    required String itemKey,
+    required String label,
+    this.description = const Value.absent(),
+    this.isRequired = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+    this.isActive = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       checkpointId = Value(checkpointId),
+       itemKey = Value(itemKey),
+       label = Value(label);
+  static Insertable<CheckpointChecklistItem> custom({
+    Expression<String>? id,
+    Expression<String>? checkpointId,
+    Expression<String>? itemKey,
+    Expression<String>? label,
+    Expression<String>? description,
+    Expression<bool>? isRequired,
+    Expression<int>? sortOrder,
+    Expression<bool>? isActive,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (checkpointId != null) 'checkpoint_id': checkpointId,
+      if (itemKey != null) 'item_key': itemKey,
+      if (label != null) 'label': label,
+      if (description != null) 'description': description,
+      if (isRequired != null) 'is_required': isRequired,
+      if (sortOrder != null) 'sort_order': sortOrder,
+      if (isActive != null) 'is_active': isActive,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CheckpointChecklistItemsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? checkpointId,
+    Value<String>? itemKey,
+    Value<String>? label,
+    Value<String?>? description,
+    Value<bool>? isRequired,
+    Value<int>? sortOrder,
+    Value<bool>? isActive,
+    Value<int>? rowid,
+  }) {
+    return CheckpointChecklistItemsCompanion(
+      id: id ?? this.id,
+      checkpointId: checkpointId ?? this.checkpointId,
+      itemKey: itemKey ?? this.itemKey,
+      label: label ?? this.label,
+      description: description ?? this.description,
+      isRequired: isRequired ?? this.isRequired,
+      sortOrder: sortOrder ?? this.sortOrder,
+      isActive: isActive ?? this.isActive,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (checkpointId.present) {
+      map['checkpoint_id'] = Variable<String>(checkpointId.value);
+    }
+    if (itemKey.present) {
+      map['item_key'] = Variable<String>(itemKey.value);
+    }
+    if (label.present) {
+      map['label'] = Variable<String>(label.value);
+    }
+    if (description.present) {
+      map['description'] = Variable<String>(description.value);
+    }
+    if (isRequired.present) {
+      map['is_required'] = Variable<bool>(isRequired.value);
+    }
+    if (sortOrder.present) {
+      map['sort_order'] = Variable<int>(sortOrder.value);
+    }
+    if (isActive.present) {
+      map['is_active'] = Variable<bool>(isActive.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CheckpointChecklistItemsCompanion(')
+          ..write('id: $id, ')
+          ..write('checkpointId: $checkpointId, ')
+          ..write('itemKey: $itemKey, ')
+          ..write('label: $label, ')
+          ..write('description: $description, ')
+          ..write('isRequired: $isRequired, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('isActive: $isActive, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -12888,6 +14857,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $CheckpointsTable checkpoints = $CheckpointsTable(this);
   late final $ZonesTable zones = $ZonesTable(this);
   late final $BuildingsTable buildings = $BuildingsTable(this);
+  late final $BuildingFloorsTable buildingFloors = $BuildingFloorsTable(this);
+  late final $BuildingRoomsTable buildingRooms = $BuildingRoomsTable(this);
   late final $RoutesTable routes = $RoutesTable(this);
   late final $RouteCheckpointsTable routeCheckpoints = $RouteCheckpointsTable(
     this,
@@ -12905,6 +14876,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $QrSigningKeysTable qrSigningKeys = $QrSigningKeysTable(this);
   late final $CheckpointQrCodesTable checkpointQrCodes =
       $CheckpointQrCodesTable(this);
+  late final $CheckpointChecklistItemsTable checkpointChecklistItems =
+      $CheckpointChecklistItemsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -12918,6 +14891,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     checkpoints,
     zones,
     buildings,
+    buildingFloors,
+    buildingRooms,
     routes,
     routeCheckpoints,
     shifts,
@@ -12931,6 +14906,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     outboxUploads,
     qrSigningKeys,
     checkpointQrCodes,
+    checkpointChecklistItems,
   ];
 }
 
@@ -14799,6 +16775,7 @@ typedef $$CheckpointsTableCreateCompanionBuilder =
     CheckpointsCompanion Function({
       required String id,
       required String zoneId,
+      Value<String?> roomId,
       required String code,
       required String name,
       Value<bool> requiresPhoto,
@@ -14816,6 +16793,7 @@ typedef $$CheckpointsTableUpdateCompanionBuilder =
     CheckpointsCompanion Function({
       Value<String> id,
       Value<String> zoneId,
+      Value<String?> roomId,
       Value<String> code,
       Value<String> name,
       Value<bool> requiresPhoto,
@@ -14846,6 +16824,11 @@ class $$CheckpointsTableFilterComposer
 
   ColumnFilters<String> get zoneId => $composableBuilder(
     column: $table.zoneId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get roomId => $composableBuilder(
+    column: $table.roomId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -14924,6 +16907,11 @@ class $$CheckpointsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get roomId => $composableBuilder(
+    column: $table.roomId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get code => $composableBuilder(
     column: $table.code,
     builder: (column) => ColumnOrderings(column),
@@ -14994,6 +16982,9 @@ class $$CheckpointsTableAnnotationComposer
 
   GeneratedColumn<String> get zoneId =>
       $composableBuilder(column: $table.zoneId, builder: (column) => column);
+
+  GeneratedColumn<String> get roomId =>
+      $composableBuilder(column: $table.roomId, builder: (column) => column);
 
   GeneratedColumn<String> get code =>
       $composableBuilder(column: $table.code, builder: (column) => column);
@@ -15074,6 +17065,7 @@ class $$CheckpointsTableTableManager
               ({
                 Value<String> id = const Value.absent(),
                 Value<String> zoneId = const Value.absent(),
+                Value<String?> roomId = const Value.absent(),
                 Value<String> code = const Value.absent(),
                 Value<String> name = const Value.absent(),
                 Value<bool> requiresPhoto = const Value.absent(),
@@ -15089,6 +17081,7 @@ class $$CheckpointsTableTableManager
               }) => CheckpointsCompanion(
                 id: id,
                 zoneId: zoneId,
+                roomId: roomId,
                 code: code,
                 name: name,
                 requiresPhoto: requiresPhoto,
@@ -15106,6 +17099,7 @@ class $$CheckpointsTableTableManager
               ({
                 required String id,
                 required String zoneId,
+                Value<String?> roomId = const Value.absent(),
                 required String code,
                 required String name,
                 Value<bool> requiresPhoto = const Value.absent(),
@@ -15121,6 +17115,7 @@ class $$CheckpointsTableTableManager
               }) => CheckpointsCompanion.insert(
                 id: id,
                 zoneId: zoneId,
+                roomId: roomId,
                 code: code,
                 name: name,
                 requiresPhoto: requiresPhoto,
@@ -15491,6 +17486,593 @@ typedef $$BuildingsTableProcessedTableManager =
       Building,
       PrefetchHooks Function()
     >;
+typedef $$BuildingFloorsTableCreateCompanionBuilder =
+    BuildingFloorsCompanion Function({
+      required String id,
+      required String buildingId,
+      required String floorCode,
+      required int floorNumber,
+      required String name,
+      Value<double?> elevationM,
+      Value<double?> floorHeightM,
+      Value<String> verificationStatus,
+      Value<bool> isActive,
+      Value<int> rowid,
+    });
+typedef $$BuildingFloorsTableUpdateCompanionBuilder =
+    BuildingFloorsCompanion Function({
+      Value<String> id,
+      Value<String> buildingId,
+      Value<String> floorCode,
+      Value<int> floorNumber,
+      Value<String> name,
+      Value<double?> elevationM,
+      Value<double?> floorHeightM,
+      Value<String> verificationStatus,
+      Value<bool> isActive,
+      Value<int> rowid,
+    });
+
+class $$BuildingFloorsTableFilterComposer
+    extends Composer<_$AppDatabase, $BuildingFloorsTable> {
+  $$BuildingFloorsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get buildingId => $composableBuilder(
+    column: $table.buildingId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get floorCode => $composableBuilder(
+    column: $table.floorCode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get floorNumber => $composableBuilder(
+    column: $table.floorNumber,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get elevationM => $composableBuilder(
+    column: $table.elevationM,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get floorHeightM => $composableBuilder(
+    column: $table.floorHeightM,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get verificationStatus => $composableBuilder(
+    column: $table.verificationStatus,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isActive => $composableBuilder(
+    column: $table.isActive,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$BuildingFloorsTableOrderingComposer
+    extends Composer<_$AppDatabase, $BuildingFloorsTable> {
+  $$BuildingFloorsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get buildingId => $composableBuilder(
+    column: $table.buildingId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get floorCode => $composableBuilder(
+    column: $table.floorCode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get floorNumber => $composableBuilder(
+    column: $table.floorNumber,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get elevationM => $composableBuilder(
+    column: $table.elevationM,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get floorHeightM => $composableBuilder(
+    column: $table.floorHeightM,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get verificationStatus => $composableBuilder(
+    column: $table.verificationStatus,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isActive => $composableBuilder(
+    column: $table.isActive,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$BuildingFloorsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $BuildingFloorsTable> {
+  $$BuildingFloorsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get buildingId => $composableBuilder(
+    column: $table.buildingId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get floorCode =>
+      $composableBuilder(column: $table.floorCode, builder: (column) => column);
+
+  GeneratedColumn<int> get floorNumber => $composableBuilder(
+    column: $table.floorNumber,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<double> get elevationM => $composableBuilder(
+    column: $table.elevationM,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get floorHeightM => $composableBuilder(
+    column: $table.floorHeightM,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get verificationStatus => $composableBuilder(
+    column: $table.verificationStatus,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get isActive =>
+      $composableBuilder(column: $table.isActive, builder: (column) => column);
+}
+
+class $$BuildingFloorsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $BuildingFloorsTable,
+          BuildingFloor,
+          $$BuildingFloorsTableFilterComposer,
+          $$BuildingFloorsTableOrderingComposer,
+          $$BuildingFloorsTableAnnotationComposer,
+          $$BuildingFloorsTableCreateCompanionBuilder,
+          $$BuildingFloorsTableUpdateCompanionBuilder,
+          (
+            BuildingFloor,
+            BaseReferences<_$AppDatabase, $BuildingFloorsTable, BuildingFloor>,
+          ),
+          BuildingFloor,
+          PrefetchHooks Function()
+        > {
+  $$BuildingFloorsTableTableManager(
+    _$AppDatabase db,
+    $BuildingFloorsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$BuildingFloorsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$BuildingFloorsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$BuildingFloorsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> buildingId = const Value.absent(),
+                Value<String> floorCode = const Value.absent(),
+                Value<int> floorNumber = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<double?> elevationM = const Value.absent(),
+                Value<double?> floorHeightM = const Value.absent(),
+                Value<String> verificationStatus = const Value.absent(),
+                Value<bool> isActive = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => BuildingFloorsCompanion(
+                id: id,
+                buildingId: buildingId,
+                floorCode: floorCode,
+                floorNumber: floorNumber,
+                name: name,
+                elevationM: elevationM,
+                floorHeightM: floorHeightM,
+                verificationStatus: verificationStatus,
+                isActive: isActive,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String buildingId,
+                required String floorCode,
+                required int floorNumber,
+                required String name,
+                Value<double?> elevationM = const Value.absent(),
+                Value<double?> floorHeightM = const Value.absent(),
+                Value<String> verificationStatus = const Value.absent(),
+                Value<bool> isActive = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => BuildingFloorsCompanion.insert(
+                id: id,
+                buildingId: buildingId,
+                floorCode: floorCode,
+                floorNumber: floorNumber,
+                name: name,
+                elevationM: elevationM,
+                floorHeightM: floorHeightM,
+                verificationStatus: verificationStatus,
+                isActive: isActive,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$BuildingFloorsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $BuildingFloorsTable,
+      BuildingFloor,
+      $$BuildingFloorsTableFilterComposer,
+      $$BuildingFloorsTableOrderingComposer,
+      $$BuildingFloorsTableAnnotationComposer,
+      $$BuildingFloorsTableCreateCompanionBuilder,
+      $$BuildingFloorsTableUpdateCompanionBuilder,
+      (
+        BuildingFloor,
+        BaseReferences<_$AppDatabase, $BuildingFloorsTable, BuildingFloor>,
+      ),
+      BuildingFloor,
+      PrefetchHooks Function()
+    >;
+typedef $$BuildingRoomsTableCreateCompanionBuilder =
+    BuildingRoomsCompanion Function({
+      required String id,
+      required String floorId,
+      required String roomCode,
+      required String name,
+      Value<String> aliases,
+      Value<String?> roomType,
+      Value<double?> areaM2,
+      Value<bool> isRestricted,
+      Value<String> verificationStatus,
+      Value<bool> isActive,
+      Value<int> rowid,
+    });
+typedef $$BuildingRoomsTableUpdateCompanionBuilder =
+    BuildingRoomsCompanion Function({
+      Value<String> id,
+      Value<String> floorId,
+      Value<String> roomCode,
+      Value<String> name,
+      Value<String> aliases,
+      Value<String?> roomType,
+      Value<double?> areaM2,
+      Value<bool> isRestricted,
+      Value<String> verificationStatus,
+      Value<bool> isActive,
+      Value<int> rowid,
+    });
+
+class $$BuildingRoomsTableFilterComposer
+    extends Composer<_$AppDatabase, $BuildingRoomsTable> {
+  $$BuildingRoomsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get floorId => $composableBuilder(
+    column: $table.floorId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get roomCode => $composableBuilder(
+    column: $table.roomCode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get aliases => $composableBuilder(
+    column: $table.aliases,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get roomType => $composableBuilder(
+    column: $table.roomType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get areaM2 => $composableBuilder(
+    column: $table.areaM2,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isRestricted => $composableBuilder(
+    column: $table.isRestricted,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get verificationStatus => $composableBuilder(
+    column: $table.verificationStatus,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isActive => $composableBuilder(
+    column: $table.isActive,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$BuildingRoomsTableOrderingComposer
+    extends Composer<_$AppDatabase, $BuildingRoomsTable> {
+  $$BuildingRoomsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get floorId => $composableBuilder(
+    column: $table.floorId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get roomCode => $composableBuilder(
+    column: $table.roomCode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get aliases => $composableBuilder(
+    column: $table.aliases,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get roomType => $composableBuilder(
+    column: $table.roomType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get areaM2 => $composableBuilder(
+    column: $table.areaM2,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isRestricted => $composableBuilder(
+    column: $table.isRestricted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get verificationStatus => $composableBuilder(
+    column: $table.verificationStatus,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isActive => $composableBuilder(
+    column: $table.isActive,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$BuildingRoomsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $BuildingRoomsTable> {
+  $$BuildingRoomsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get floorId =>
+      $composableBuilder(column: $table.floorId, builder: (column) => column);
+
+  GeneratedColumn<String> get roomCode =>
+      $composableBuilder(column: $table.roomCode, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get aliases =>
+      $composableBuilder(column: $table.aliases, builder: (column) => column);
+
+  GeneratedColumn<String> get roomType =>
+      $composableBuilder(column: $table.roomType, builder: (column) => column);
+
+  GeneratedColumn<double> get areaM2 =>
+      $composableBuilder(column: $table.areaM2, builder: (column) => column);
+
+  GeneratedColumn<bool> get isRestricted => $composableBuilder(
+    column: $table.isRestricted,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get verificationStatus => $composableBuilder(
+    column: $table.verificationStatus,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get isActive =>
+      $composableBuilder(column: $table.isActive, builder: (column) => column);
+}
+
+class $$BuildingRoomsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $BuildingRoomsTable,
+          BuildingRoom,
+          $$BuildingRoomsTableFilterComposer,
+          $$BuildingRoomsTableOrderingComposer,
+          $$BuildingRoomsTableAnnotationComposer,
+          $$BuildingRoomsTableCreateCompanionBuilder,
+          $$BuildingRoomsTableUpdateCompanionBuilder,
+          (
+            BuildingRoom,
+            BaseReferences<_$AppDatabase, $BuildingRoomsTable, BuildingRoom>,
+          ),
+          BuildingRoom,
+          PrefetchHooks Function()
+        > {
+  $$BuildingRoomsTableTableManager(_$AppDatabase db, $BuildingRoomsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$BuildingRoomsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$BuildingRoomsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$BuildingRoomsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> floorId = const Value.absent(),
+                Value<String> roomCode = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String> aliases = const Value.absent(),
+                Value<String?> roomType = const Value.absent(),
+                Value<double?> areaM2 = const Value.absent(),
+                Value<bool> isRestricted = const Value.absent(),
+                Value<String> verificationStatus = const Value.absent(),
+                Value<bool> isActive = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => BuildingRoomsCompanion(
+                id: id,
+                floorId: floorId,
+                roomCode: roomCode,
+                name: name,
+                aliases: aliases,
+                roomType: roomType,
+                areaM2: areaM2,
+                isRestricted: isRestricted,
+                verificationStatus: verificationStatus,
+                isActive: isActive,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String floorId,
+                required String roomCode,
+                required String name,
+                Value<String> aliases = const Value.absent(),
+                Value<String?> roomType = const Value.absent(),
+                Value<double?> areaM2 = const Value.absent(),
+                Value<bool> isRestricted = const Value.absent(),
+                Value<String> verificationStatus = const Value.absent(),
+                Value<bool> isActive = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => BuildingRoomsCompanion.insert(
+                id: id,
+                floorId: floorId,
+                roomCode: roomCode,
+                name: name,
+                aliases: aliases,
+                roomType: roomType,
+                areaM2: areaM2,
+                isRestricted: isRestricted,
+                verificationStatus: verificationStatus,
+                isActive: isActive,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$BuildingRoomsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $BuildingRoomsTable,
+      BuildingRoom,
+      $$BuildingRoomsTableFilterComposer,
+      $$BuildingRoomsTableOrderingComposer,
+      $$BuildingRoomsTableAnnotationComposer,
+      $$BuildingRoomsTableCreateCompanionBuilder,
+      $$BuildingRoomsTableUpdateCompanionBuilder,
+      (
+        BuildingRoom,
+        BaseReferences<_$AppDatabase, $BuildingRoomsTable, BuildingRoom>,
+      ),
+      BuildingRoom,
+      PrefetchHooks Function()
+    >;
 typedef $$RoutesTableCreateCompanionBuilder =
     RoutesCompanion Function({
       required String id,
@@ -15499,6 +18081,7 @@ typedef $$RoutesTableCreateCompanionBuilder =
       required String sequenceMode,
       Value<int> selfieMin,
       Value<int> selfieMax,
+      Value<String> selfieChallenges,
       Value<int> version,
       required String createdByUserId,
       Value<int> rowid,
@@ -15511,6 +18094,7 @@ typedef $$RoutesTableUpdateCompanionBuilder =
       Value<String> sequenceMode,
       Value<int> selfieMin,
       Value<int> selfieMax,
+      Value<String> selfieChallenges,
       Value<int> version,
       Value<String> createdByUserId,
       Value<int> rowid,
@@ -15552,6 +18136,11 @@ class $$RoutesTableFilterComposer
 
   ColumnFilters<int> get selfieMax => $composableBuilder(
     column: $table.selfieMax,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get selfieChallenges => $composableBuilder(
+    column: $table.selfieChallenges,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -15605,6 +18194,11 @@ class $$RoutesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get selfieChallenges => $composableBuilder(
+    column: $table.selfieChallenges,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get version => $composableBuilder(
     column: $table.version,
     builder: (column) => ColumnOrderings(column),
@@ -15644,6 +18238,11 @@ class $$RoutesTableAnnotationComposer
 
   GeneratedColumn<int> get selfieMax =>
       $composableBuilder(column: $table.selfieMax, builder: (column) => column);
+
+  GeneratedColumn<String> get selfieChallenges => $composableBuilder(
+    column: $table.selfieChallenges,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<int> get version =>
       $composableBuilder(column: $table.version, builder: (column) => column);
@@ -15688,6 +18287,7 @@ class $$RoutesTableTableManager
                 Value<String> sequenceMode = const Value.absent(),
                 Value<int> selfieMin = const Value.absent(),
                 Value<int> selfieMax = const Value.absent(),
+                Value<String> selfieChallenges = const Value.absent(),
                 Value<int> version = const Value.absent(),
                 Value<String> createdByUserId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -15698,6 +18298,7 @@ class $$RoutesTableTableManager
                 sequenceMode: sequenceMode,
                 selfieMin: selfieMin,
                 selfieMax: selfieMax,
+                selfieChallenges: selfieChallenges,
                 version: version,
                 createdByUserId: createdByUserId,
                 rowid: rowid,
@@ -15710,6 +18311,7 @@ class $$RoutesTableTableManager
                 required String sequenceMode,
                 Value<int> selfieMin = const Value.absent(),
                 Value<int> selfieMax = const Value.absent(),
+                Value<String> selfieChallenges = const Value.absent(),
                 Value<int> version = const Value.absent(),
                 required String createdByUserId,
                 Value<int> rowid = const Value.absent(),
@@ -15720,6 +18322,7 @@ class $$RoutesTableTableManager
                 sequenceMode: sequenceMode,
                 selfieMin: selfieMin,
                 selfieMax: selfieMax,
+                selfieChallenges: selfieChallenges,
                 version: version,
                 createdByUserId: createdByUserId,
                 rowid: rowid,
@@ -16748,6 +19351,9 @@ typedef $$IncidentsTableCreateCompanionBuilder =
       Value<String?> dutySessionId,
       Value<String?> patrolSessionId,
       Value<String?> checkpointId,
+      Value<String?> buildingId,
+      Value<String?> zoneId,
+      Value<String?> roomId,
       Value<DateTime?> occurredAtDevice,
       Value<DateTime?> reportedAtDevice,
       Value<DateTime?> receivedAtServer,
@@ -16771,6 +19377,9 @@ typedef $$IncidentsTableUpdateCompanionBuilder =
       Value<String?> dutySessionId,
       Value<String?> patrolSessionId,
       Value<String?> checkpointId,
+      Value<String?> buildingId,
+      Value<String?> zoneId,
+      Value<String?> roomId,
       Value<DateTime?> occurredAtDevice,
       Value<DateTime?> reportedAtDevice,
       Value<DateTime?> receivedAtServer,
@@ -16843,6 +19452,21 @@ class $$IncidentsTableFilterComposer
 
   ColumnFilters<String> get checkpointId => $composableBuilder(
     column: $table.checkpointId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get buildingId => $composableBuilder(
+    column: $table.buildingId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get zoneId => $composableBuilder(
+    column: $table.zoneId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get roomId => $composableBuilder(
+    column: $table.roomId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -16951,6 +19575,21 @@ class $$IncidentsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get buildingId => $composableBuilder(
+    column: $table.buildingId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get zoneId => $composableBuilder(
+    column: $table.zoneId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get roomId => $composableBuilder(
+    column: $table.roomId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get occurredAtDevice => $composableBuilder(
     column: $table.occurredAtDevice,
     builder: (column) => ColumnOrderings(column),
@@ -17050,6 +19689,17 @@ class $$IncidentsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get buildingId => $composableBuilder(
+    column: $table.buildingId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get zoneId =>
+      $composableBuilder(column: $table.zoneId, builder: (column) => column);
+
+  GeneratedColumn<String> get roomId =>
+      $composableBuilder(column: $table.roomId, builder: (column) => column);
+
   GeneratedColumn<DateTime> get occurredAtDevice => $composableBuilder(
     column: $table.occurredAtDevice,
     builder: (column) => column,
@@ -17124,6 +19774,9 @@ class $$IncidentsTableTableManager
                 Value<String?> dutySessionId = const Value.absent(),
                 Value<String?> patrolSessionId = const Value.absent(),
                 Value<String?> checkpointId = const Value.absent(),
+                Value<String?> buildingId = const Value.absent(),
+                Value<String?> zoneId = const Value.absent(),
+                Value<String?> roomId = const Value.absent(),
                 Value<DateTime?> occurredAtDevice = const Value.absent(),
                 Value<DateTime?> reportedAtDevice = const Value.absent(),
                 Value<DateTime?> receivedAtServer = const Value.absent(),
@@ -17145,6 +19798,9 @@ class $$IncidentsTableTableManager
                 dutySessionId: dutySessionId,
                 patrolSessionId: patrolSessionId,
                 checkpointId: checkpointId,
+                buildingId: buildingId,
+                zoneId: zoneId,
+                roomId: roomId,
                 occurredAtDevice: occurredAtDevice,
                 reportedAtDevice: reportedAtDevice,
                 receivedAtServer: receivedAtServer,
@@ -17168,6 +19824,9 @@ class $$IncidentsTableTableManager
                 Value<String?> dutySessionId = const Value.absent(),
                 Value<String?> patrolSessionId = const Value.absent(),
                 Value<String?> checkpointId = const Value.absent(),
+                Value<String?> buildingId = const Value.absent(),
+                Value<String?> zoneId = const Value.absent(),
+                Value<String?> roomId = const Value.absent(),
                 Value<DateTime?> occurredAtDevice = const Value.absent(),
                 Value<DateTime?> reportedAtDevice = const Value.absent(),
                 Value<DateTime?> receivedAtServer = const Value.absent(),
@@ -17189,6 +19848,9 @@ class $$IncidentsTableTableManager
                 dutySessionId: dutySessionId,
                 patrolSessionId: patrolSessionId,
                 checkpointId: checkpointId,
+                buildingId: buildingId,
+                zoneId: zoneId,
+                roomId: roomId,
                 occurredAtDevice: occurredAtDevice,
                 reportedAtDevice: reportedAtDevice,
                 receivedAtServer: receivedAtServer,
@@ -19156,6 +21818,288 @@ typedef $$CheckpointQrCodesTableProcessedTableManager =
       CheckpointQrCode,
       PrefetchHooks Function()
     >;
+typedef $$CheckpointChecklistItemsTableCreateCompanionBuilder =
+    CheckpointChecklistItemsCompanion Function({
+      required String id,
+      required String checkpointId,
+      required String itemKey,
+      required String label,
+      Value<String?> description,
+      Value<bool> isRequired,
+      Value<int> sortOrder,
+      Value<bool> isActive,
+      Value<int> rowid,
+    });
+typedef $$CheckpointChecklistItemsTableUpdateCompanionBuilder =
+    CheckpointChecklistItemsCompanion Function({
+      Value<String> id,
+      Value<String> checkpointId,
+      Value<String> itemKey,
+      Value<String> label,
+      Value<String?> description,
+      Value<bool> isRequired,
+      Value<int> sortOrder,
+      Value<bool> isActive,
+      Value<int> rowid,
+    });
+
+class $$CheckpointChecklistItemsTableFilterComposer
+    extends Composer<_$AppDatabase, $CheckpointChecklistItemsTable> {
+  $$CheckpointChecklistItemsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get checkpointId => $composableBuilder(
+    column: $table.checkpointId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get itemKey => $composableBuilder(
+    column: $table.itemKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get label => $composableBuilder(
+    column: $table.label,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isRequired => $composableBuilder(
+    column: $table.isRequired,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isActive => $composableBuilder(
+    column: $table.isActive,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$CheckpointChecklistItemsTableOrderingComposer
+    extends Composer<_$AppDatabase, $CheckpointChecklistItemsTable> {
+  $$CheckpointChecklistItemsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get checkpointId => $composableBuilder(
+    column: $table.checkpointId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get itemKey => $composableBuilder(
+    column: $table.itemKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get label => $composableBuilder(
+    column: $table.label,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isRequired => $composableBuilder(
+    column: $table.isRequired,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isActive => $composableBuilder(
+    column: $table.isActive,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$CheckpointChecklistItemsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CheckpointChecklistItemsTable> {
+  $$CheckpointChecklistItemsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get checkpointId => $composableBuilder(
+    column: $table.checkpointId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get itemKey =>
+      $composableBuilder(column: $table.itemKey, builder: (column) => column);
+
+  GeneratedColumn<String> get label =>
+      $composableBuilder(column: $table.label, builder: (column) => column);
+
+  GeneratedColumn<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get isRequired => $composableBuilder(
+    column: $table.isRequired,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get sortOrder =>
+      $composableBuilder(column: $table.sortOrder, builder: (column) => column);
+
+  GeneratedColumn<bool> get isActive =>
+      $composableBuilder(column: $table.isActive, builder: (column) => column);
+}
+
+class $$CheckpointChecklistItemsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CheckpointChecklistItemsTable,
+          CheckpointChecklistItem,
+          $$CheckpointChecklistItemsTableFilterComposer,
+          $$CheckpointChecklistItemsTableOrderingComposer,
+          $$CheckpointChecklistItemsTableAnnotationComposer,
+          $$CheckpointChecklistItemsTableCreateCompanionBuilder,
+          $$CheckpointChecklistItemsTableUpdateCompanionBuilder,
+          (
+            CheckpointChecklistItem,
+            BaseReferences<
+              _$AppDatabase,
+              $CheckpointChecklistItemsTable,
+              CheckpointChecklistItem
+            >,
+          ),
+          CheckpointChecklistItem,
+          PrefetchHooks Function()
+        > {
+  $$CheckpointChecklistItemsTableTableManager(
+    _$AppDatabase db,
+    $CheckpointChecklistItemsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CheckpointChecklistItemsTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$CheckpointChecklistItemsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$CheckpointChecklistItemsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> checkpointId = const Value.absent(),
+                Value<String> itemKey = const Value.absent(),
+                Value<String> label = const Value.absent(),
+                Value<String?> description = const Value.absent(),
+                Value<bool> isRequired = const Value.absent(),
+                Value<int> sortOrder = const Value.absent(),
+                Value<bool> isActive = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CheckpointChecklistItemsCompanion(
+                id: id,
+                checkpointId: checkpointId,
+                itemKey: itemKey,
+                label: label,
+                description: description,
+                isRequired: isRequired,
+                sortOrder: sortOrder,
+                isActive: isActive,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String checkpointId,
+                required String itemKey,
+                required String label,
+                Value<String?> description = const Value.absent(),
+                Value<bool> isRequired = const Value.absent(),
+                Value<int> sortOrder = const Value.absent(),
+                Value<bool> isActive = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CheckpointChecklistItemsCompanion.insert(
+                id: id,
+                checkpointId: checkpointId,
+                itemKey: itemKey,
+                label: label,
+                description: description,
+                isRequired: isRequired,
+                sortOrder: sortOrder,
+                isActive: isActive,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CheckpointChecklistItemsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CheckpointChecklistItemsTable,
+      CheckpointChecklistItem,
+      $$CheckpointChecklistItemsTableFilterComposer,
+      $$CheckpointChecklistItemsTableOrderingComposer,
+      $$CheckpointChecklistItemsTableAnnotationComposer,
+      $$CheckpointChecklistItemsTableCreateCompanionBuilder,
+      $$CheckpointChecklistItemsTableUpdateCompanionBuilder,
+      (
+        CheckpointChecklistItem,
+        BaseReferences<
+          _$AppDatabase,
+          $CheckpointChecklistItemsTable,
+          CheckpointChecklistItem
+        >,
+      ),
+      CheckpointChecklistItem,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -19176,6 +22120,10 @@ class $AppDatabaseManager {
       $$ZonesTableTableManager(_db, _db.zones);
   $$BuildingsTableTableManager get buildings =>
       $$BuildingsTableTableManager(_db, _db.buildings);
+  $$BuildingFloorsTableTableManager get buildingFloors =>
+      $$BuildingFloorsTableTableManager(_db, _db.buildingFloors);
+  $$BuildingRoomsTableTableManager get buildingRooms =>
+      $$BuildingRoomsTableTableManager(_db, _db.buildingRooms);
   $$RoutesTableTableManager get routes =>
       $$RoutesTableTableManager(_db, _db.routes);
   $$RouteCheckpointsTableTableManager get routeCheckpoints =>
@@ -19202,4 +22150,9 @@ class $AppDatabaseManager {
       $$QrSigningKeysTableTableManager(_db, _db.qrSigningKeys);
   $$CheckpointQrCodesTableTableManager get checkpointQrCodes =>
       $$CheckpointQrCodesTableTableManager(_db, _db.checkpointQrCodes);
+  $$CheckpointChecklistItemsTableTableManager get checkpointChecklistItems =>
+      $$CheckpointChecklistItemsTableTableManager(
+        _db,
+        _db.checkpointChecklistItems,
+      );
 }

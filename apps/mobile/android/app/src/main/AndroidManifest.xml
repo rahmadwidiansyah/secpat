@@ -25,6 +25,7 @@
 
     <application
         android:label="SecPat PoC"
+        android:allowBackup="false"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

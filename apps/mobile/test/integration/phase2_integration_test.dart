@@ -46,6 +46,7 @@ import 'package:secpat_mobile/features/face_verification/data/repositories/face_
 import 'package:secpat_mobile/features/face_verification/domain/usecases/record_face_verification_usecase.dart';
 import 'package:secpat_mobile/features/incident/data/datasources/incident_local_datasource.dart';
 import 'package:secpat_mobile/features/incident/data/datasources/incident_remote_datasource.dart';
+import 'package:secpat_mobile/features/incident/data/models/incident_detail.dart';
 import 'package:secpat_mobile/features/incident/data/repositories/incident_repository_impl.dart';
 import 'package:secpat_mobile/features/incident/domain/entities/incident.dart';
 import 'package:secpat_mobile/features/incident/domain/repositories/incident_repository.dart';
@@ -64,6 +65,7 @@ import 'package:secpat_mobile/features/patrol/domain/entities/patrol_event.dart'
 import 'package:secpat_mobile/features/patrol/domain/entities/patrol_session.dart';
 import 'package:secpat_mobile/features/patrol/domain/entities/route.dart';
 import 'package:secpat_mobile/features/patrol/domain/entities/route_checkpoint.dart';
+import 'package:secpat_mobile/features/patrol/domain/entities/checklist_item.dart';
 import 'package:secpat_mobile/features/patrol/domain/entities/scan_result.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/scan_checkpoint_usecase.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/take_checkpoint_photo_usecase.dart';
@@ -94,11 +96,19 @@ void main() {
 
     await harness.syncMaster();
     expect(await harness.db.select(harness.db.checkpoints).get(), hasLength(3));
+    final checklistItems =
+        await harness.db.checkpointChecklistItemsDao.getForCheckpoint('cp-1');
+    expect(checklistItems.map((item) => item.itemKey).toList(), ['kondisi']);
+    expect(checklistItems.single.label, 'Kondisi area 1');
     final routeCheckpoints =
         await harness.patrolRepository.getRouteCheckpoints('route-1');
     expect(
       routeCheckpoints.map((checkpoint) => checkpoint.sequenceOrder).toList(),
       [1, 2, 3],
+    );
+    expect(
+      routeCheckpoints.map((checkpoint) => checkpoint.checkpointName).toList(),
+      ['Checkpoint 1', 'Checkpoint 2', 'Checkpoint 3'],
     );
 
     final duty = await harness.dutyRepository.checkIn(
@@ -120,6 +130,18 @@ void main() {
     );
     await harness.syncOnce();
     expect(await harness.pendingCount(), 0);
+
+    // Tapping "Mulai Patroli" twice must resume the same run instead of
+    // leaving a second active session that blocks check-out.
+    final resumed = await harness.patrolRepository.startPatrolSession(
+      dutySessionId: duty.id,
+      guardUserId: 'guard-1',
+      assignmentId: 'assignment-1',
+      routeId: 'route-1',
+      routeVersion: 1,
+      sequenceMode: 'fixed',
+    );
+    expect(resumed.id, patrol.id);
 
     for (final routeCheckpoint in routeCheckpoints) {
       final scan = await harness.scan(patrol, routeCheckpoint.checkpointId);
@@ -151,15 +173,42 @@ void main() {
     // status duplicate, bukan event kedua di server.
     harness.syncRemote.dropResponseOnce = true;
     await harness.syncOnce();
-    expect(await harness.pendingCount(), 1);
+    // Events are pushed as one batch, so a lost response leaves the whole
+    // batch pending for a duplicate-safe retry.
+    expect(await harness.pendingCount(), 3);
     await harness.drainSync();
     expect(await harness.pendingCount(), 0);
-    expect(harness.syncRemote.checkpointEvents, hasLength(3));
+    final scannedEvents = harness.syncRemote.checkpointEvents
+        .where((event) => event['event_type'] == 'patrol.checkpoint_scanned')
+        .toList();
+    expect(scannedEvents, hasLength(3));
     expect(
-      harness.syncRemote.checkpointEvents
-          .map((event) => event['event_id'])
-          .toSet(),
+      scannedEvents.map((event) => event['event_id']).toSet(),
       hasLength(3),
+    );
+
+    await harness.patrolRepository.recordChecklistResults(
+      patrolSessionId: patrol.id,
+      checkpointId: routeCheckpoints.first.checkpointId,
+      results: const [
+        ChecklistResult(
+          itemKey: 'kondisi',
+          label: 'Kondisi area',
+          result: 'fail',
+          note: 'Lampu mati',
+        ),
+      ],
+      checkedAt: DateTime.now().toUtc(),
+    );
+    await harness.syncOnce();
+    expect(await harness.pendingCount(), 0);
+    final checklistEvents = harness.syncRemote.checkpointEvents
+        .where((event) => event['event_type'] == 'checklist.submitted')
+        .toList();
+    expect(checklistEvents, hasLength(1));
+    expect(
+      (checklistEvents.single['data'] as Map)['results'],
+      hasLength(1),
     );
 
     final mediaAssets = await harness.db.select(harness.db.mediaAssets).get();
@@ -170,6 +219,11 @@ void main() {
     }
 
     await harness.patrolRepository.completePatrolSession(patrol.id);
+    expect(
+      await harness.db.patrolSessionsDao
+          .getActivePatrolSessionForDuty(duty.id),
+      isNull,
+    );
     await harness.syncOnce();
     expect(await harness.pendingCount(), 0);
     expect(harness.syncRemote.completedPatrolSessions, hasLength(1));
@@ -187,7 +241,11 @@ void main() {
     expect(harness.syncRemote.endedDutySessions, hasLength(1));
 
     await harness.syncOnce();
-    expect(harness.syncRemote.checkpointEvents, hasLength(3));
+    expect(
+      harness.syncRemote.checkpointEvents
+          .where((event) => event['event_type'] == 'patrol.checkpoint_scanned'),
+      hasLength(3),
+    );
     expect(harness.syncRemote.dutyStartCount, 1);
     expect(harness.syncRemote.patrolStartCount, 1);
     expect(harness.syncRemote.dutyEndCount, 1);
@@ -535,6 +593,7 @@ class _Harness {
       sequenceGenerator,
       mediaAssetsDao: db.mediaAssetsDao,
       outboxUploadsDao: db.outboxUploadsDao,
+      syncStateDao: db.syncStateDao,
     );
     incidentRepository = IncidentRepositoryImpl(
       IncidentLocalDataSourceImpl(
@@ -764,6 +823,18 @@ Map<String, dynamic> _bootstrapFixture(String publicKeyBase64) {
           'qr_key_version': 1,
           'qr_validity_days': 3650,
           'qr_grace_days': 0,
+          'checklist_items': [
+            {
+              'id': 'cli-$index',
+              'checkpoint_id': 'cp-$index',
+              'item_key': 'kondisi',
+              'label': 'Kondisi area $index',
+              'description': 'Periksa area.',
+              'is_required': true,
+              'sort_order': 1,
+              'is_active': true,
+            },
+          ],
           'zone': {
             'id': 'zone-1',
             'building_id': 'building-1',
@@ -1012,10 +1083,14 @@ class _FakeIncidentRemote implements IncidentRemoteDataSource {
   }
 
   @override
+  Future<IncidentDetail> getIncidentDetail(String incidentId) async =>
+      throw UnimplementedError();
+
+  @override
   Future<Incident> createIncident(Incident incident) async => incident;
 
   @override
-  Future<List<Incident>> getMyIncidents(String userId) async => const [];
+  Future<List<Incident>> getMyIncidents(String userId, {DateTime? from, DateTime? to}) async => const [];
 
   @override
   Future<List<IncidentPriority>> getPriorities() async => const [];
@@ -1075,6 +1150,7 @@ class _FakeSyncRemote implements SyncRemoteDataSource {
   Future<String> startPatrolSession({
     required String dutySessionId,
     String? routeId,
+    List<String>? selfieChallenges,
     DateTime? startedAtDevice,
   }) async {
     _ensureOnline();
@@ -1110,6 +1186,7 @@ class _FakeSyncRemote implements SyncRemoteDataSource {
       results.add({
         'event_id': eventId,
         'status': duplicate ? 'duplicate' : 'accepted',
+        'server_event_id': eventId,
         'retryable': false,
       });
     }
@@ -1158,6 +1235,7 @@ class _FakeSyncRemote implements SyncRemoteDataSource {
     required String mediaId,
     required String mediaRole,
     required List<int> bytes,
+    String? patrolEventId,
     required String sha256,
   }) async {
     _ensureOnline();

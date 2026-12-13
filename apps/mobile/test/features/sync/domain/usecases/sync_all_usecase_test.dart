@@ -52,6 +52,7 @@ class _FakeSyncRemoteDataSource implements SyncRemoteDataSource {
   Future<String> startPatrolSession({
     required String dutySessionId,
     String? routeId,
+    List<String>? selfieChallenges,
     DateTime? startedAtDevice,
   }) async {
     calls.add('patrol.start');
@@ -130,6 +131,7 @@ class _FakeSyncRemoteDataSource implements SyncRemoteDataSource {
     required String mediaId,
     required String mediaRole,
     required List<int> bytes,
+    String? patrolEventId,
     required String sha256,
   }) async {
     calls.add('media.put_content');

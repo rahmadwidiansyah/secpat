@@ -1,12 +1,19 @@
+import 'package:secpat_mobile/features/incident/data/models/incident_detail.dart';
 import 'package:secpat_mobile/features/incident/domain/entities/incident.dart';
 
 abstract class IncidentRepository {
   Future<Incident> createIncident(CreateIncidentParams params);
   Future<List<IncidentPriority>> getPriorities();
   Future<List<Incident>> getMyIncidents(String userId);
+  Future<List<Incident>> getIncidentHistory({
+    String? userId,
+    DateTime? from,
+    DateTime? to,
+  });
   Future<void> acknowledgeIncident(String incidentId);
   Future<void> upsertIncident(Incident incident);
   Future<List<Incident>> getUrgentIncidents();
+  Future<IncidentDetail> getIncidentDetail(String incidentId);
 }
 
 class CreateIncidentParams {
@@ -17,6 +24,9 @@ class CreateIncidentParams {
   final String? dutySessionId;
   final String? patrolSessionId;
   final String? checkpointId;
+  final String? buildingId;
+  final String? zoneId;
+  final String? roomId;
   final double? latitude;
   final double? longitude;
   final double? gpsAccuracyM;
@@ -31,6 +41,9 @@ class CreateIncidentParams {
     this.dutySessionId,
     this.patrolSessionId,
     this.checkpointId,
+    this.buildingId,
+    this.zoneId,
+    this.roomId,
     this.latitude,
     this.longitude,
     this.gpsAccuracyM,

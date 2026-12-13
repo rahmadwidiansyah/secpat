@@ -14,6 +14,13 @@ class CheckpointsDao {
     return (_db.select(_db.checkpoints)..where((t) => t.id.equals(id))).getSingleOrNull();
   }
 
+  Future<List<CheckpointChecklistItem>> getChecklistItems(String checkpointId) {
+    return (_db.select(_db.checkpointChecklistItems)
+          ..where((t) => t.checkpointId.equals(checkpointId) & t.isActive.equals(true))
+          ..orderBy([(t) => OrderingTerm.asc(t.sortOrder)]))
+        .get();
+  }
+
   Future<List<Checkpoint>> getCheckpointsByZone(String zoneId) async {
     return (_db.select(_db.checkpoints)
           ..where((t) => t.zoneId.equals(zoneId) & t.isActive.equals(true))

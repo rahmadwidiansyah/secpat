@@ -1,3 +1,5 @@
+import 'package:secpat_mobile/core/navigation/slide_page_route.dart';
+
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -58,6 +60,7 @@ class IncidentPhotoSection extends StatefulWidget {
 class _IncidentPhotoSectionState extends State<IncidentPhotoSection> {
   late List<IncidentPhotoParams> _photos;
   bool _busy = false;
+  String? _error;
 
   @override
   void initState() {
@@ -67,7 +70,10 @@ class _IncidentPhotoSectionState extends State<IncidentPhotoSection> {
 
   Future<void> _addPhoto() async {
     if (_busy || _photos.length >= widget.maxPhotos) return;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     try {
       final capture = widget.capturePhoto ?? _openIncidentCamera;
       final bytes = await capture(context);
@@ -96,7 +102,12 @@ class _IncidentPhotoSectionState extends State<IncidentPhotoSection> {
       });
       widget.onPhotosChanged(_photos);
     } catch (_) {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = 'Gagal mengambil foto. Coba lagi.';
+        });
+      }
     }
   }
 
@@ -127,9 +138,7 @@ class _IncidentPhotoSectionState extends State<IncidentPhotoSection> {
 
   Future<Uint8List?> _openIncidentCamera(BuildContext context) async {
     final result = await Navigator.of(context).push<Uint8List?>(
-      MaterialPageRoute(
-        builder: (_) => const _IncidentCameraCaptureScreen(),
-      ),
+      SlidePageRoute(builder: (_) => const _IncidentCameraCaptureScreen()),
     );
     return result;
   }
@@ -139,10 +148,7 @@ class _IncidentPhotoSectionState extends State<IncidentPhotoSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Lampirkan Foto',
-          style: Theme.of(context).textTheme.titleSmall,
-        ),
+        Text('Lampirkan Foto', style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: 8),
         if (_photos.isNotEmpty)
           Wrap(
@@ -158,6 +164,16 @@ class _IncidentPhotoSectionState extends State<IncidentPhotoSection> {
             ],
           ),
         const SizedBox(height: 8),
+        if (_error != null) ...[
+          const SizedBox(height: 6),
+          Text(
+            _error!,
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.error,
+              fontSize: 12,
+            ),
+          ),
+        ],
         OutlinedButton.icon(
           onPressed: (_busy || _photos.length >= widget.maxPhotos)
               ? null
@@ -312,9 +328,7 @@ class _IncidentCameraCaptureScreenState
           ? const Center(child: CircularProgressIndicator())
           : Column(
               children: [
-                Expanded(
-                  child: CameraPreview(_controller!),
-                ),
+                Expanded(child: CameraPreview(_controller!)),
                 Padding(
                   padding: const EdgeInsets.all(12),
                   child: FilledButton.icon(

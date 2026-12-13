@@ -61,6 +61,57 @@ void main() {
     expect(find.textContaining('2 putaran'), findsOneWidget);
   });
 
+  testWidgets('enables check-in for an assignment the server marks assigned',
+      (tester) async {
+    final now = DateTime.now();
+    final assignedSchedule = DutyAssignment(
+      assignmentId: 'assignment-assigned',
+      scheduleId: 'schedule-1',
+      guardUserId: 'guard-1',
+      routeId: 'route-1',
+      routeName: 'Rute Utama',
+      shiftName: 'Pagi',
+      sequenceMode: 'fixed',
+      routeVersion: 1,
+      dutyDate: DateTime.utc(now.year, now.month, now.day),
+      startsAt: now.subtract(const Duration(minutes: 30)),
+      endsAt: now.add(const Duration(hours: 7)),
+      windowStartAt: now.subtract(const Duration(minutes: 30)),
+      windowEndAt: now.add(const Duration(hours: 7)),
+      expectedPatrolCount: 2,
+      assignmentStatus: 'assigned',
+      scheduleStatus: 'published',
+      earlyStartMinutes: 30,
+      lateGraceMinutes: 30,
+    );
+    final bloc = _MockDutyBloc();
+    whenListen(
+      bloc,
+      Stream<DutyState>.value(
+        SchedulesLoaded(schedules: [assignedSchedule]),
+      ),
+      initialState: const DutyInitial(),
+    );
+
+    await tester.pumpWidget(
+      BlocProvider<DutyBloc>.value(
+        value: bloc,
+        child: const MaterialApp(
+          home: ScheduleListScreen(
+            guardUserId: 'guard-1',
+            deviceId: 'device-1',
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final button = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Check-in'),
+    );
+    expect(button.onPressed, isNotNull);
+  });
+
   testWidgets('shows an empty state when there are no schedules', (tester) async {
     final bloc = _MockDutyBloc();
     whenListen(

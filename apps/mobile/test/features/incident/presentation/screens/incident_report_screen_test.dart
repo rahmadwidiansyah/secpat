@@ -61,6 +61,11 @@ void main() {
     );
 
     repository = _MockIncidentRepository();
+    when(() => repository.getIncidentHistory(
+          userId: any(named: 'userId'),
+          from: null,
+          to: null,
+        )).thenAnswer((_) async => []);
     when(() => repository.getPriorities()).thenAnswer((_) async => [
           IncidentPriority(
             id: 'priority-urgent',
@@ -79,7 +84,6 @@ void main() {
             createdAt: DateTime.utc(2026, 12, 1),
           ),
         ]);
-    when(() => repository.getMyIncidents(any())).thenAnswer((_) async => []);
     when(() => repository.createIncident(any())).thenAnswer(
       (_) async => _makeIncident('inc-new', 'Lampu mati', 'submitted'),
     );
@@ -103,11 +107,16 @@ void main() {
     await tester.pump();
     await tester.pump();
 
+    await tester.tap(find.text('Buat Laporan'));
+    await tester.pumpAndSettle();
+
     final fields = find.byType(TextFormField);
     expect(fields, findsNWidgets(2));
     await tester.enterText(fields.at(0), 'Lampu mati');
     await tester.enterText(fields.at(1), 'Lampu koridor mati sejak pagi');
 
+    await tester.ensureVisible(find.text('Simpan Laporan'));
+    await tester.pump();
     await tester.tap(find.text('Simpan Laporan'));
     await tester.pump();
     await tester.pump();
@@ -133,6 +142,11 @@ void main() {
     await tester.pump();
     await tester.pump();
 
+    await tester.tap(find.text('Buat Laporan'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Simpan Laporan'));
+    await tester.pump();
     await tester.tap(find.text('Simpan Laporan'));
     await tester.pump();
 
@@ -142,15 +156,30 @@ void main() {
   });
 
   testWidgets('menampilkan riwayat laporan lokal user', (tester) async {
-    when(() => repository.getMyIncidents(any())).thenAnswer(
+    when(() => repository.getIncidentHistory(
+          userId: 'guard-1',
+          from: null,
+          to: null,
+        )).thenAnswer(
       (_) async => [_makeIncident('inc-1', 'Pintu rusak', 'submitted')],
     );
 
     await tester.pumpWidget(wrap());
     await tester.pump();
     await tester.pump();
+    await tester.pump();
 
-    expect(find.text('Riwayat Laporan'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('RIWAYAT LAPORAN'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('RIWAYAT LAPORAN'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Pintu rusak'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Pintu rusak'), findsOneWidget);
   });
 }

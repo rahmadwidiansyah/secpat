@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
@@ -9,6 +10,8 @@ import 'package:secpat_mobile/core/database/dao/outbox_dao.dart';
 import 'package:secpat_mobile/core/database/dao/outbox_uploads_dao.dart';
 import 'package:secpat_mobile/core/sync/local_sequence_generator.dart';
 import 'package:secpat_mobile/features/incident/data/datasources/incident_local_datasource.dart';
+import 'package:secpat_mobile/features/incident/data/models/incident_detail.dart';
+import 'package:secpat_mobile/features/incident/data/datasources/incident_remote_datasource.dart';
 import 'package:secpat_mobile/features/incident/domain/entities/incident.dart';
 import 'package:secpat_mobile/features/incident/domain/repositories/incident_repository.dart';
 
@@ -17,6 +20,7 @@ class IncidentRepositoryImpl implements IncidentRepository {
   final OutboxDao _outboxDao;
   final MediaAssetsDao _mediaAssetsDao;
   final OutboxUploadsDao? _outboxUploadsDao;
+  final IncidentRemoteDataSource? _remoteDataSource;
   final LocalSequenceGenerator _sequenceGenerator;
   final Uuid _uuid;
 
@@ -26,8 +30,10 @@ class IncidentRepositoryImpl implements IncidentRepository {
     this._mediaAssetsDao,
     this._sequenceGenerator, {
     OutboxUploadsDao? outboxUploadsDao,
-  })  : _outboxUploadsDao = outboxUploadsDao,
-        _uuid = const Uuid();
+    IncidentRemoteDataSource? remoteDataSource,
+  }) : _outboxUploadsDao = outboxUploadsDao,
+       _remoteDataSource = remoteDataSource,
+       _uuid = const Uuid();
 
   @override
   Future<Incident> createIncident(CreateIncidentParams params) async {
@@ -44,6 +50,9 @@ class IncidentRepositoryImpl implements IncidentRepository {
       dutySessionId: params.dutySessionId,
       patrolSessionId: params.patrolSessionId,
       checkpointId: params.checkpointId,
+      buildingId: params.buildingId,
+      zoneId: params.zoneId,
+      roomId: params.roomId,
       occurredAtDevice: params.occurredAtDevice,
       reportedAtDevice: now,
       latitude: params.latitude,
@@ -81,6 +90,9 @@ class IncidentRepositoryImpl implements IncidentRepository {
       'duty_session_id': incident.dutySessionId,
       'patrol_session_id': incident.patrolSessionId,
       'checkpoint_id': incident.checkpointId,
+      'building_id': incident.buildingId,
+      'zone_id': incident.zoneId,
+      'room_id': incident.roomId,
       'occurred_at_device': incident.occurredAtDevice?.toIso8601String(),
       'reported_at_device': incident.reportedAtDevice?.toIso8601String(),
       'latitude': incident.latitude,
@@ -93,14 +105,16 @@ class IncidentRepositoryImpl implements IncidentRepository {
     final uploadsDao = _outboxUploadsDao;
     if (uploadsDao != null && photoMediaAssetIds.isNotEmpty) {
       for (final assetId in photoMediaAssetIds) {
-        await uploadsDao.insertOutboxUpload(db.OutboxUploadsCompanion(
-          id: Value(_uuid.v7()),
-          outboxId: Value(outboxId),
-          mediaAssetId: Value(assetId),
-          status: const Value('pending'),
-          attempts: const Value(0),
-          createdAt: Value(now),
-        ));
+        await uploadsDao.insertOutboxUpload(
+          db.OutboxUploadsCompanion(
+            id: Value(_uuid.v7()),
+            outboxId: Value(outboxId),
+            mediaAssetId: Value(assetId),
+            status: const Value('pending'),
+            attempts: const Value(0),
+            createdAt: Value(now),
+          ),
+        );
       }
     }
 
@@ -116,22 +130,67 @@ class IncidentRepositoryImpl implements IncidentRepository {
     required int fileSize,
     String? caption,
   }) async {
-    await _mediaAssetsDao.insertMediaAsset(db.MediaAssetsCompanion.insert(
-      id: mediaAssetId,
-      incidentId: Value(incidentId),
-      attachmentType: attachmentType,
-      filePath: filePath,
-      sha256: sha256,
-      fileSize: fileSize,
-      caption: Value(caption),
-      createdAt: DateTime.now().toUtc(),
-    ));
+    await _mediaAssetsDao.insertMediaAsset(
+      db.MediaAssetsCompanion.insert(
+        id: mediaAssetId,
+        incidentId: Value(incidentId),
+        attachmentType: attachmentType,
+        filePath: filePath,
+        sha256: sha256,
+        fileSize: fileSize,
+        caption: Value(caption),
+        createdAt: DateTime.now().toUtc(),
+      ),
+    );
     return mediaAssetId;
   }
 
   @override
   Future<List<IncidentPriority>> getPriorities() async {
     return _localDataSource.getPriorities();
+  }
+
+  @override
+  Future<List<Incident>> getIncidentHistory({
+    String? userId,
+    DateTime? from,
+    DateTime? to,
+  }) async {
+    final remote = _remoteDataSource;
+    if (remote != null) {
+      try {
+        final incidents = await remote.getMyIncidents(
+          userId ?? '',
+          from: from,
+          to: to,
+        );
+        for (final incident in incidents) {
+          await upsertIncident(incident);
+        }
+        return incidents;
+      } catch (_) {
+        // Fall through to the local cache when offline.
+      }
+    }
+    if (userId == null) return _localDataSource.getOpenIncidents();
+    return _localDataSource.getIncidentsByUser(userId);
+  }
+
+  @override
+  Future<IncidentDetail> getIncidentDetail(String incidentId) async {
+    final remote = _remoteDataSource;
+    if (remote != null) {
+      try {
+        return await remote.getIncidentDetail(incidentId);
+      } catch (_) {
+        // Fall through to the cached incident when offline.
+      }
+    }
+    final cached = await _localDataSource.getIncident(incidentId);
+    if (cached == null) {
+      throw Exception('Detail insiden tidak tersedia di perangkat.');
+    }
+    return IncidentDetail(incident: cached);
   }
 
   @override
@@ -212,20 +271,22 @@ class IncidentRepositoryImpl implements IncidentRepository {
     final payloadHash = sha256.convert(utf8.encode(payloadJson)).toString();
 
     final outboxId = _uuid.v7();
-    await _outboxDao.insertOutbox(db.OutboxCompanion.insert(
-      id: outboxId,
-      eventType: eventType,
-      payloadJson: payloadJson,
-      idempotencyKey: payload['idempotency_key'] ?? _uuid.v7(),
-      status: const Value('pending'),
-      attempts: const Value(0),
-      createdAt: now,
-      localSequence: Value(localSequence),
-      payloadHash: Value(payloadHash),
-      recordedAtDevice: Value(now),
-      deviceTimezone: Value(now.timeZoneName),
-      schemaVersion: const Value(1),
-    ));
+    await _outboxDao.insertOutbox(
+      db.OutboxCompanion.insert(
+        id: outboxId,
+        eventType: eventType,
+        payloadJson: payloadJson,
+        idempotencyKey: payload['idempotency_key'] ?? _uuid.v7(),
+        status: const Value('pending'),
+        attempts: const Value(0),
+        createdAt: now,
+        localSequence: Value(localSequence),
+        payloadHash: Value(payloadHash),
+        recordedAtDevice: Value(now),
+        deviceTimezone: Value(now.timeZoneName),
+        schemaVersion: const Value(1),
+      ),
+    );
     return outboxId;
   }
 }

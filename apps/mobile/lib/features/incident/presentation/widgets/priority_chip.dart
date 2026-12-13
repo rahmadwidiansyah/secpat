@@ -1,35 +1,49 @@
 import 'package:flutter/material.dart';
 
+import 'package:secpat_mobile/core/theme/app_theme.dart';
+
 class PriorityChip extends StatelessWidget {
   final String label;
   final String? colorHex;
 
   const PriorityChip({super.key, required this.label, this.colorHex});
 
-  Color get _color {
+  Color? get _color {
     final raw = colorHex;
     if (raw != null && raw.length == 7 && raw.startsWith('#')) {
-      return Color(int.parse('FF${raw.substring(1)}', radix: 16));
+      final value = int.tryParse('FF${raw.substring(1)}', radix: 16);
+      if (value != null) return Color(value);
     }
-    return Colors.red;
+    return null;
   }
 
   @override
   Widget build(BuildContext context) {
-    final color = _color;
+    final glass = GlassColors.of(context);
+    final color = _color ?? glass.textSecondary;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 10,
-          fontWeight: FontWeight.bold,
-          color: color,
+        color: _color?.withValues(alpha: 0.12) ?? glass.card,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(
+          color: _color?.withValues(alpha: 0.28) ?? glass.border,
         ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.circle, size: 8, color: color),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: color,
+            ),
+          ),
+        ],
       ),
     );
   }

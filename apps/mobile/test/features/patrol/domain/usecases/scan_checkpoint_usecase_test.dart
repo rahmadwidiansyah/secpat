@@ -38,7 +38,7 @@ void main() {
         sequenceModeSnapshot: mode,
       );
 
-  Route routeWith({int selfieMin = 0}) => Route(
+  Route routeWith({int selfieMin = 0, List<String> selfieChallenges = const []}) => Route(
         id: 'route-1',
         code: 'R-1',
         name: 'Rute 1',
@@ -47,11 +47,13 @@ void main() {
         selfieMax: 2,
         version: 1,
         createdByUserId: 'admin',
+        selfieChallengeCheckpointIds: selfieChallenges,
       );
 
   Checkpoint checkpointWith({
     int? validityDays = 1,
     int? graceDays = 0,
+    bool includeQrPublicKey = true,
   }) =>
       Checkpoint(
         id: 'cp-1',
@@ -60,7 +62,7 @@ void main() {
         name: 'Checkpoint 1',
         requiresPhoto: false,
         isActive: true,
-        qrPublicKey: publicKeyBase64,
+        qrPublicKey: includeQrPublicKey ? publicKeyBase64 : null,
         qrKeyVersion: 1,
         qrValidityDays: validityDays,
         qrGraceDays: graceDays,
@@ -112,6 +114,30 @@ void main() {
     });
   }
 
+  Future<String> buildV2Qr({
+    String checkpointId = 'cp-1',
+    DateTime? notAfter,
+    String keyId = 'test-key',
+    bool tamperAfterSigning = false,
+  }) async {
+    final fields = <String, dynamic>{
+      'v': 2,
+      'site_id': 'BLD-A',
+      'checkpoint_id': checkpointId,
+      'checkpoint_code': 'CP-1',
+      'key_id': keyId,
+      if (notAfter != null) 'not_after': notAfter.toUtc().toIso8601String(),
+    };
+    final canonical = QrSignatureVerifier.canonicalize(fields);
+    final signature = await algorithm.sign(utf8.encode(canonical), keyPair: keyPair);
+    final payload = <String, dynamic>{
+      ...fields,
+      'signature': base64.encode(signature.bytes),
+    };
+    if (tamperAfterSigning) payload['checkpoint_code'] = 'CP-X';
+    return jsonEncode(payload);
+  }
+
   PatrolEvent eventFor(String checkpointId) => PatrolEvent(
         id: 'pe-$checkpointId',
         patrolSessionId: session.id,
@@ -126,20 +152,26 @@ void main() {
 
   ScanCheckpointUseCase useCase({
     int selfieMin = 0,
+    List<String> selfieChallenges = const [],
     List<PatrolEvent> events = const [],
+    bool includeQrPublicKey = true,
+    Future<String?> Function(String keyId)? publicKeyLookup,
   }) {
     when(() => repository.getRouteCheckpoints('route-1'))
         .thenAnswer((_) async => routeCheckpoints);
     when(() => repository.getCheckpoint(any()))
-        .thenAnswer((_) async => checkpointWith());
+        .thenAnswer((_) async => checkpointWith(includeQrPublicKey: includeQrPublicKey));
     when(() => repository.getPatrolEvents(session.id))
         .thenAnswer((_) async => events);
+    when(() => repository.getChecklistItems(any()))
+        .thenAnswer((_) async => const []);
     when(() => repository.getRoute('route-1'))
-        .thenAnswer((_) async => routeWith(selfieMin: selfieMin));
+        .thenAnswer((_) async => routeWith(selfieMin: selfieMin, selfieChallenges: selfieChallenges));
 
     return ScanCheckpointUseCase(
       repository,
       now: () => now,
+      publicKeyLookup: publicKeyLookup,
     );
   }
 
@@ -162,6 +194,59 @@ void main() {
 
       expect(result, isA<ScanValid>());
       expect((result as ScanValid).checkpoint.id, 'cp-1');
+    });
+
+    test('validates the server v2 payload with the synced signing key', () async {
+      final qr = await buildV2Qr(notAfter: now.add(const Duration(days: 1)));
+      final scanner = useCase(
+        includeQrPublicKey: false,
+        publicKeyLookup: (keyId) async =>
+            keyId == 'test-key' ? publicKeyBase64 : null,
+      );
+
+      final result = await scanner(session: session, qrPayload: qr);
+
+      expect(result, isA<ScanValid>());
+      expect((result as ScanValid).checkpoint.id, 'cp-1');
+    });
+
+    test('rejects a v2 payload whose key is not cached', () async {
+      final qr = await buildV2Qr();
+      final scanner = useCase(
+        includeQrPublicKey: false,
+        publicKeyLookup: (_) async => null,
+      );
+
+      final result = await scanner(session: session, qrPayload: qr);
+
+      expect(result, isA<ScanInvalid>());
+      expect((result as ScanInvalid).reason, contains('Kunci publik'));
+    });
+
+    test('rejects an expired v2 payload', () async {
+      final qr = await buildV2Qr(notAfter: now.subtract(const Duration(hours: 1)));
+      final scanner = useCase(
+        includeQrPublicKey: false,
+        publicKeyLookup: (_) async => publicKeyBase64,
+      );
+
+      final result = await scanner(session: session, qrPayload: qr);
+
+      expect(result, isA<ScanInvalid>());
+      expect((result as ScanInvalid).reason, contains('kedaluwarsa'));
+    });
+
+    test('rejects a tampered v2 payload', () async {
+      final qr = await buildV2Qr(tamperAfterSigning: true);
+      final scanner = useCase(
+        includeQrPublicKey: false,
+        publicKeyLookup: (_) async => publicKeyBase64,
+      );
+
+      final result = await scanner(session: session, qrPayload: qr);
+
+      expect(result, isA<ScanInvalid>());
+      expect((result as ScanInvalid).reason, contains('signature'));
     });
 
     test('rejects a tampered QR payload', () async {
@@ -224,14 +309,24 @@ void main() {
       expect((result as ScanDuplicate).checkpointId, 'cp-1');
     });
 
-    test('requires a selfie when route.selfie_min > 0', () async {
+    test('requires a selfie only for checkpoints in the server challenge plan', () async {
       final qr = await buildQr();
-      final scanner = useCase(selfieMin: 1);
+      final scanner = useCase(selfieChallenges: ['cp-1']);
 
       final result = await scanner(session: session, qrPayload: qr);
 
       expect(result, isA<ScanValid>());
       expect((result as ScanValid).selfieRequired, isTrue);
+    });
+
+    test('does not require a selfie for a checkpoint outside the challenge plan', () async {
+      final qr = await buildQr();
+      final scanner = useCase(selfieChallenges: ['cp-2']);
+
+      final result = await scanner(session: session, qrPayload: qr);
+
+      expect(result, isA<ScanValid>());
+      expect((result as ScanValid).selfieRequired, isFalse);
     });
   });
 }

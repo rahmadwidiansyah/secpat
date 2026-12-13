@@ -29,6 +29,18 @@ Future<String> getOrCreateEncryptionKey(SecureStorage storage) async {
   return key;
 }
 
+/// Must run AFTER `PRAGMA key` on an encrypted database.
+///
+/// WAL lets the UI read while sync push/pull write; the busy timeout turns
+/// transient SQLITE_BUSY contention into a short wait instead of an error.
+void applySqlitePragmas(dynamic database) {
+  // Wait for locks before WAL itself needs one: concurrent isolates can open
+  // the same database while another writes.
+  database.execute('PRAGMA busy_timeout = 5000');
+  database.execute('PRAGMA journal_mode = WAL');
+  database.execute('PRAGMA synchronous = NORMAL');
+}
+
 /// Opens a SQLCipher encrypted database at [file] using [key].
 QueryExecutor openEncryptedDatabase({
   required File file,
@@ -37,8 +49,10 @@ QueryExecutor openEncryptedDatabase({
   return NativeDatabase(
     file,
     setup: (database) {
+      // The key must be the first pragma on an encrypted database.
       database.execute("PRAGMA key = '$key'");
       database.execute('PRAGMA foreign_keys = ON');
+      applySqlitePragmas(database);
     },
   );
 }

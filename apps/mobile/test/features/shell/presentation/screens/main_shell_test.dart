@@ -8,15 +8,26 @@ import 'package:secpat_mobile/features/auth/domain/entities/user.dart';
 import 'package:secpat_mobile/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:secpat_mobile/features/auth/presentation/bloc/auth_state.dart';
 import 'package:secpat_mobile/features/duty/presentation/bloc/duty_bloc.dart';
+import 'package:secpat_mobile/features/duty/presentation/bloc/duty_event.dart';
 import 'package:secpat_mobile/features/duty/presentation/bloc/duty_state.dart';
 import 'package:secpat_mobile/features/incident/presentation/bloc/incident_bloc.dart';
 import 'package:secpat_mobile/features/incident/domain/repositories/incident_repository.dart';
+import 'package:secpat_mobile/features/map/presentation/screens/map_tab.dart';
+import 'package:secpat_mobile/features/patrol/presentation/bloc/patrol_bloc.dart';
+import 'package:secpat_mobile/features/patrol/presentation/bloc/patrol_event.dart';
+import 'package:secpat_mobile/features/patrol/domain/entities/patrol_event.dart' as patrol_entity;
+import 'package:secpat_mobile/features/patrol/domain/entities/patrol_session.dart' as patrol_entity;
+import 'package:secpat_mobile/features/patrol/domain/entities/route_checkpoint.dart' as patrol_entity;
+import 'package:secpat_mobile/features/patrol/presentation/bloc/patrol_state.dart';
 import 'package:secpat_mobile/features/shell/presentation/screens/main_shell.dart';
+import 'package:secpat_mobile/features/shell/presentation/screens/profile_screen.dart';
 import 'package:secpat_mobile/features/sync/presentation/bloc/sync_bloc.dart';
 
 class _MockAuthBloc extends Mock implements AuthBloc {}
 
 class _MockDutyBloc extends Mock implements DutyBloc {}
+
+class _MockPatrolBloc extends Mock implements PatrolBloc {}
 
 class _MockSyncBloc extends Mock implements SyncBloc {}
 
@@ -35,6 +46,7 @@ void main() {
 
   late _MockAuthBloc authBloc;
   late _MockDutyBloc dutyBloc;
+  late _MockPatrolBloc patrolBloc;
   late _MockSyncBloc syncBloc;
   late _MockIncidentBloc incidentBloc;
   late _MockIncidentRepository incidentRepository;
@@ -52,6 +64,13 @@ void main() {
       dutyBloc,
       const Stream<DutyState>.empty(),
       initialState: const DutyInitial(),
+    );
+
+    patrolBloc = _MockPatrolBloc();
+    whenListen(
+      patrolBloc,
+      const Stream<PatrolState>.empty(),
+      initialState: const PatrolInitial(),
     );
 
     syncBloc = _MockSyncBloc();
@@ -72,15 +91,17 @@ void main() {
 
     incidentRepository = _MockIncidentRepository();
     when(() => incidentRepository.getPriorities()).thenAnswer((_) async => []);
-    when(() => incidentRepository.getMyIncidents(any()))
-        .thenAnswer((_) async => []);
+    when(() => incidentRepository.getIncidentHistory(
+          userId: any(named: 'userId'),
+        )).thenAnswer((_) async => []);
   });
 
-  Widget wrap() {
+  Widget harness() {
     return MultiBlocProvider(
       providers: [
         BlocProvider<AuthBloc>.value(value: authBloc),
         BlocProvider<DutyBloc>.value(value: dutyBloc),
+        BlocProvider<PatrolBloc>.value(value: patrolBloc),
         BlocProvider<SyncBloc>.value(value: syncBloc),
         BlocProvider<IncidentBloc>.value(value: incidentBloc),
       ],
@@ -91,54 +112,151 @@ void main() {
     );
   }
 
-  testWidgets('menampilkan 5 tab navigasi dengan label yang benar',
+  testWidgets('dua tab atas mengganti konten tanpa membuang kamera peta',
       (tester) async {
-    await tester.pumpWidget(wrap());
+    await tester.pumpWidget(harness());
     await tester.pump();
 
+    expect(find.text('Peta'), findsOneWidget);
     expect(find.text('Tugas'), findsOneWidget);
-    expect(find.text('Patroli'), findsOneWidget);
-    expect(find.text('Insiden'), findsOneWidget);
-    expect(find.text('Inbox'), findsOneWidget);
-    expect(find.text('Profil'), findsOneWidget);
 
-    expect(find.byIcon(Icons.badge), findsOneWidget);
-    expect(find.byIcon(Icons.route_outlined), findsOneWidget);
-    expect(find.byIcon(Icons.report_problem_outlined), findsOneWidget);
-    expect(find.byIcon(Icons.mark_email_unread_outlined), findsOneWidget);
-    expect(find.byIcon(Icons.person_outline), findsOneWidget);
+    final mapTab = tester.widget<MapTab>(find.byType(MapTab));
+    mapTab.controller.rotateBy(const Offset(50, 0));
+    final yaw = mapTab.controller.camera.yaw;
+
+    await tester.tap(find.text('Tugas'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('Peta'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    final same = tester.widget<MapTab>(find.byType(MapTab));
+    expect(same.controller.camera.yaw, yaw);
   });
 
-  testWidgets('tab Profil menampilkan data user dan tombol keluar',
+  testWidgets('drawer memuat semua tujuan lama', (tester) async {
+    await tester.pumpWidget(harness());
+    await tester.pump();
+
+    await tester.tap(find.byTooltip('Buka menu'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('Semua Laporan Insiden'), findsOneWidget);
+    expect(find.text('Profil & Verifikasi Wajah'), findsOneWidget);
+    expect(find.text('Jadwal & Tugas'), findsOneWidget);
+    expect(find.text('Panggil Posko (SOS)'), findsOneWidget);
+  });
+
+  testWidgets('drawer membuka layar profil lama sebagai rute', (tester) async {
+    await tester.pumpWidget(harness());
+    await tester.pump();
+
+    await tester.tap(find.byTooltip('Buka menu'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('Profil & Verifikasi Wajah'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.byType(ProfileScreen), findsOneWidget);
+    expect(find.byType(MainShell), findsOneWidget);
+  });
+
+  testWidgets('SOS memakai dialog konfirmasi, bukan panggilan langsung',
       (tester) async {
-    await tester.pumpWidget(wrap());
+    await tester.pumpWidget(harness());
     await tester.pump();
 
-    await tester.tap(find.text('Profil'));
+    await tester.tap(find.byTooltip('Buka menu'));
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('Panggil Posko (SOS)'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('Batal'), findsOneWidget);
+    expect(find.textContaining('Telepon ke'), findsOneWidget);
+  });
+
+  testWidgets('bottom nav tidak ada lagi', (tester) async {
+    await tester.pumpWidget(harness());
     await tester.pump();
 
-    expect(find.text('Guard Satu'), findsOneWidget);
-    expect(find.text('guard1'), findsOneWidget);
-    // Tile "Verifikasi Wajah" membuat tombol keluar berada di bawah fold;
-    // gulir daftar profil untuk menampakkannya.
-    await tester.dragUntilVisible(
-      find.text('Keluar'),
-      find.text('Verifikasi Wajah'),
-      const Offset(0, -300),
+    expect(find.byType(NavigationBar), findsNothing);
+  });
+
+  testWidgets('shell memuat jadwal dan sesi aktif sekali per pengguna',
+      (tester) async {
+    await tester.pumpWidget(harness());
+    await tester.pump();
+
+    verify(() => dutyBloc.add(const LoadSchedules('guard-1'))).called(1);
+    verify(() => dutyBloc
+            .add(const ActiveDutySessionSubscriptionRequested('guard-1')))
+        .called(1);
+    verify(() => patrolBloc.add(const ActivePatrolSessionLoaded('guard-1')))
+        .called(1);
+    verify(() => patrolBloc
+            .add(const ActivePatrolSessionSubscriptionRequested('guard-1')))
+        .called(1);
+  });
+
+  testWidgets('sesi patroli yang dipulihkan tampil sebagai putaran aktif',
+      (tester) async {
+    whenListen(
+      patrolBloc,
+      const Stream<PatrolState>.empty(),
+      initialState: PatrolActive(
+        patrolSession: const patrol_entity.PatrolSession(
+          id: 'ps-1',
+          dutySessionId: 'ds-1',
+          guardUserId: 'guard-1',
+          assignmentId: 'as-1',
+          routeId: 'route-1',
+          routeVersionSnapshot: 1,
+          runNumber: 1,
+          sequenceModeSnapshot: 'fixed',
+          status: 'active',
+        ),
+        routeCheckpoints: const [
+          patrol_entity.RouteCheckpoint(
+            id: 'rc-1',
+            routeId: 'route-1',
+            checkpointId: 'cp-1',
+            sequenceOrder: 1,
+            isRequired: true,
+            photoRequired: false,
+          ),
+          patrol_entity.RouteCheckpoint(
+            id: 'rc-2',
+            routeId: 'route-1',
+            checkpointId: 'cp-2',
+            sequenceOrder: 2,
+            isRequired: true,
+            photoRequired: false,
+          ),
+        ],
+        completedEvents: [
+          patrol_entity.PatrolEvent(
+            id: 'ev-1',
+            patrolSessionId: 'ps-1',
+            checkpointId: 'cp-1',
+            guardUserId: 'guard-1',
+            sequenceNumber: 1,
+            scannedAtDevice: DateTime.utc(2026, 12, 12),
+            photoRequired: false,
+            status: 'pending',
+            idempotencyKey: 'idem-1',
+          ),
+        ],
+      ),
     );
-    expect(find.text('Keluar'), findsOneWidget);
-  });
 
-  testWidgets('tab Inbox menampilkan empty state insiden urgent',
-      (tester) async {
-    await tester.pumpWidget(wrap());
+    await tester.pumpWidget(harness());
     await tester.pump();
 
-    await tester.tap(find.text('Inbox'));
-    await tester.pump();
-    await tester.pump();
-
-    expect(find.text('Tidak ada insiden urgent'), findsOneWidget);
+    expect(find.text('1/2'), findsOneWidget);
   });
 }

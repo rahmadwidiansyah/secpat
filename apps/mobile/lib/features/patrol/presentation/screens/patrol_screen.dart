@@ -1,3 +1,4 @@
+import 'package:secpat_mobile/core/navigation/slide_page_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:secpat_mobile/features/auth/presentation/bloc/auth_bloc.dart';
@@ -6,12 +7,16 @@ import 'package:secpat_mobile/features/auth/presentation/bloc/auth_state.dart';
 import 'package:secpat_mobile/features/duty/presentation/bloc/duty_bloc.dart';
 import 'package:secpat_mobile/features/duty/presentation/bloc/duty_state.dart';
 import 'package:secpat_mobile/features/patrol/domain/entities/patrol_session.dart';
-import 'package:secpat_mobile/features/patrol/domain/entities/patrol_event.dart' as domain_patrol;
+import 'package:secpat_mobile/features/patrol/domain/entities/patrol_event.dart'
+    as domain_patrol;
 import 'package:secpat_mobile/features/patrol/domain/entities/route_checkpoint.dart';
 import 'package:secpat_mobile/features/patrol/presentation/bloc/patrol_bloc.dart';
 import 'package:secpat_mobile/features/patrol/presentation/bloc/patrol_event.dart';
 import 'package:secpat_mobile/features/patrol/presentation/bloc/patrol_state.dart';
 import 'package:secpat_mobile/features/patrol/presentation/widgets/qr_scanner_widget.dart';
+import 'package:secpat_mobile/core/theme/app_theme.dart';
+import 'package:secpat_mobile/core/widgets/glass_card.dart';
+import 'package:secpat_mobile/core/widgets/status_chip.dart';
 
 class PatrolScreen extends StatefulWidget {
   const PatrolScreen({
@@ -66,7 +71,8 @@ class _PatrolScreenState extends State<PatrolScreen> {
     _sequenceMode = widget.sequenceMode;
 
     final authState = context.read<AuthBloc>().state;
-    _guardUserId = widget.guardUserId ??
+    _guardUserId =
+        widget.guardUserId ??
         (authState is Authenticated ? authState.user.id : null);
   }
 
@@ -125,45 +131,47 @@ class _PatrolScreenState extends State<PatrolScreen> {
           }
         },
         child: BlocListener<PatrolBloc, PatrolState>(
-        listener: (context, state) {
-          if (state is PatrolError) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(state.message),
-                backgroundColor: Theme.of(context).colorScheme.error,
-              ),
-            );
-          }
-        },
-        child: BlocBuilder<PatrolBloc, PatrolState>(
-          builder: (context, state) {
-            return switch (state) {
-              PatrolInitial() => _buildNotStarted(),
-              PatrolLoading() => _buildLoading(),
-              PatrolNotStarted() => _buildNotStarted(),
-              PatrolStartProgress() => _buildStartProgress(),
-              PatrolActive(
-                patrolSession: final session,
-                routeCheckpoints: final checkpoints,
-                completedEvents: final events,
-              ) =>
-                  _buildActive(session, checkpoints, events),
-              PatrolCompleteProgress() => _buildCompleteProgress(),
-              PatrolCompleted(patrolSession: final session) =>
-                  _buildCompleted(session),
-              PatrolError(message: final message) => _buildError(message),
-              RouteCheckpointsLoadedState(routeCheckpoints: final checkpoints) =>
-                  _buildRouteCheckpoints(checkpoints),
-              PatrolScanning() => _buildLoading(),
-              PatrolScanResultState(
-                session: final session,
-                routeCheckpoints: final checkpoints,
-                completedEvents: final events,
-              ) =>
-                  _buildActive(session, checkpoints, events),
-            };
+          listener: (context, state) {
+            if (state is PatrolError) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(state.message),
+                  backgroundColor: Theme.of(context).colorScheme.error,
+                ),
+              );
+            }
           },
-        ),
+          child: BlocBuilder<PatrolBloc, PatrolState>(
+            builder: (context, state) {
+              return switch (state) {
+                PatrolInitial() => _buildNotStarted(),
+                PatrolLoading() => _buildLoading(),
+                PatrolNotStarted() => _buildNotStarted(),
+                PatrolStartProgress() => _buildStartProgress(),
+                PatrolActive(
+                  patrolSession: final session,
+                  routeCheckpoints: final checkpoints,
+                  completedEvents: final events,
+                ) =>
+                  _buildActive(session, checkpoints, events),
+                PatrolCompleteProgress() => _buildCompleteProgress(),
+                PatrolCompleted(patrolSession: final session) =>
+                  _buildCompleted(session),
+                PatrolError(message: final message) => _buildError(message),
+                RouteCheckpointsLoadedState(
+                  routeCheckpoints: final checkpoints,
+                ) =>
+                  _buildRouteCheckpoints(checkpoints),
+                PatrolScanning() => _buildLoading(),
+                PatrolScanResultState(
+                  session: final session,
+                  routeCheckpoints: final checkpoints,
+                  completedEvents: final events,
+                ) =>
+                  _buildActive(session, checkpoints, events),
+              };
+            },
+          ),
         ),
       ),
     );
@@ -184,40 +192,48 @@ class _PatrolScreenState extends State<PatrolScreen> {
             const SizedBox(height: 24),
             Text(
               'Belum Memulai Patroli',
-              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
+              style: Theme.of(context).textTheme.headlineSmall
+                  ?.copyWith(fontWeight: FontWeight.bold),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 12),
             Text(
               'Tekan tombol di bawah untuk memulai sesi patroli.',
               style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 32),
             FilledButton.icon(
-              onPressed: _guardUserId != null &&
+              onPressed:
+                  _guardUserId != null &&
                       _dutySessionId != null &&
                       _assignmentId != null &&
                       _routeId != null &&
                       _routeVersion != null &&
                       _sequenceMode != null
-                  ? () => context.read<PatrolBloc>().add(StartPatrolRequested(
+                  ? () => context.read<PatrolBloc>().add(
+                      StartPatrolRequested(
                         dutySessionId: _dutySessionId!,
                         guardUserId: _guardUserId!,
                         assignmentId: _assignmentId!,
                         routeId: _routeId!,
                         routeVersion: _routeVersion!,
                         sequenceMode: _sequenceMode!,
-                      ))
+                      ),
+                    )
                   : null,
               icon: const Icon(Icons.play_arrow),
-              label: const Text('Mulai Patroli', style: TextStyle(fontSize: 16)),
+              label: const Text(
+                'Mulai Patroli',
+                style: TextStyle(fontSize: 16),
+              ),
               style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 32,
+                  vertical: 16,
+                ),
               ),
             ),
           ],
@@ -248,37 +264,45 @@ class _PatrolScreenState extends State<PatrolScreen> {
     List<RouteCheckpoint> checkpoints,
     List<domain_patrol.PatrolEvent> events,
   ) {
+    final glass = GlassColors.of(context);
+    final requiredCheckpoints = checkpoints
+        .where((checkpoint) => checkpoint.isRequired)
+        .toList();
+    final completedCount = requiredCheckpoints
+        .where(
+          (checkpoint) => events.any(
+            (event) => event.checkpointId == checkpoint.checkpointId,
+          ),
+        )
+        .length;
+    final nextCheckpointIndex = checkpoints.indexWhere(
+      (checkpoint) =>
+          checkpoint.isRequired &&
+          !events.any((event) => event.checkpointId == checkpoint.checkpointId),
+    );
+
     return Column(
       children: [
         // Header with session info
-        Card(
-          margin: const EdgeInsets.all(16),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+          child: GlassCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
-                    Icon(
-                      Icons.circle,
-                      size: 12,
-                      color: Colors.green,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Patroli Aktif',
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.bold,
-                            color: Colors.green,
-                          ),
+                    const StatusChip(
+                      label: 'Patroli Aktif',
+                      status: AppStatus.success,
+                      icon: Icons.radio_button_checked,
                     ),
                     const Spacer(),
                     Text(
                       'Run #${session.runNumber}',
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          ),
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   ],
                 ),
@@ -296,25 +320,37 @@ class _PatrolScreenState extends State<PatrolScreen> {
         if (checkpoints.isNotEmpty) ...[
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: LinearProgressIndicator(
-              value: checkpoints.where((c) => c.isRequired).isEmpty
-                  ? 0
-                  : checkpoints
-                          .where((c) => c.isRequired)
-                          .where((c) => events.any((e) => e.checkpointId == c.checkpointId))
-                          .length /
-                      checkpoints.where((c) => c.isRequired).length,
-              backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
-              valueColor: AlwaysStoppedAnimation<Color>(
-                Theme.of(context).colorScheme.primary,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: LinearProgressIndicator(
+                minHeight: 8,
+                value: requiredCheckpoints.isEmpty
+                    ? 0
+                    : completedCount / requiredCheckpoints.length,
+                backgroundColor: glass.border,
+                valueColor: AlwaysStoppedAnimation<Color>(glass.success),
               ),
             ),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Text(
-              'Checkpoint: ${events.where((e) => checkpoints.where((c) => c.isRequired).any((c) => c.checkpointId == e.checkpointId)).length} / ${checkpoints.where((c) => c.isRequired).length}',
-              style: Theme.of(context).textTheme.bodySmall,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Progres checkpoint wajib',
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: glass.textSecondary),
+                  ),
+                ),
+                Text(
+                  '$completedCount / ${requiredCheckpoints.length}',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: glass.textPrimary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -326,64 +362,119 @@ class _PatrolScreenState extends State<PatrolScreen> {
             itemCount: checkpoints.length,
             itemBuilder: (context, index) {
               final rc = checkpoints[index];
-              final isCompleted = events.any((e) => e.checkpointId == rc.checkpointId);
-              final isNext = checkpoints.indexWhere((c) => c.checkpointId == rc.checkpointId) ==
-                  checkpoints.indexWhere((c) => !events.any((e) => e.checkpointId == c.checkpointId) && c.isRequired);
+              final isCompleted = events.any(
+                (event) => event.checkpointId == rc.checkpointId,
+              );
+              final isNext = index == nextCheckpointIndex;
 
-              return Card(
-                margin: const EdgeInsets.only(bottom: 8),
-                color: isCompleted
-                    ? Colors.green.withValues(alpha: 0.1)
-                    : isNext
-                        ? Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.3)
-                        : null,
-                child: ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: isCompleted
-                        ? Colors.green
-                        : isNext
-                            ? Theme.of(context).colorScheme.primary
-                            : Theme.of(context).colorScheme.surfaceContainerHighest,
-                    child: isCompleted
-                        ? const Icon(Icons.check, color: Colors.white)
-                        : Text(
-                            rc.sequenceOrder.toString(),
-                            style: TextStyle(
-                              color: isNext ? Colors.white : Theme.of(context).colorScheme.onSurface,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                  ),
-                  title: Text(
-                    'Checkpoint ${rc.sequenceOrder}: ${rc.checkpointId}',
-                    style: TextStyle(
-                      fontWeight: isNext ? FontWeight.bold : FontWeight.normal,
-                    ),
-                  ),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+              return Padding(
+                padding: EdgeInsets.only(
+                  bottom: index == checkpoints.length - 1 ? 0 : 8,
+                ),
+                child: IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (rc.photoRequired)
-                        Chip(
-                          label: const Text('Foto'),
-                          avatar: const Icon(Icons.camera_alt, size: 16),
-                          backgroundColor: Theme.of(context).colorScheme.secondaryContainer,
+                      SizedBox(
+                        width: 32,
+                        child: Column(
+                          children: [
+                            Container(
+                              width: 28,
+                              height: 28,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: isCompleted
+                                    ? glass.successBg
+                                    : isNext
+                                    ? glass.textPrimary
+                                    : glass.elevated,
+                                border: Border.all(
+                                  color: isCompleted
+                                      ? glass.success.withValues(alpha: 0.3)
+                                      : glass.border,
+                                ),
+                              ),
+                              alignment: Alignment.center,
+                              child: isCompleted
+                                  ? Icon(
+                                      Icons.check,
+                                      size: 16,
+                                      color: glass.success,
+                                    )
+                                  : Text(
+                                      '${rc.sequenceOrder}',
+                                      style: TextStyle(
+                                        color: isNext
+                                            ? glass.canvas
+                                            : glass.textMuted,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                            ),
+                            if (index < checkpoints.length - 1)
+                              Expanded(
+                                child: Container(
+                                  width: 2,
+                                  margin: const EdgeInsets.symmetric(
+                                    vertical: 4,
+                                  ),
+                                  color: isCompleted
+                                      ? glass.success.withValues(alpha: 0.7)
+                                      : glass.border,
+                                ),
+                              ),
+                          ],
                         ),
-                      if (rc.isRequired)
-                        Chip(
-                          label: const Text('Wajib'),
-                          avatar: const Icon(Icons.star, size: 16),
-                          backgroundColor: Theme.of(context).colorScheme.errorContainer,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: GlassCard(
+                          padding: EdgeInsets.zero,
+                          elevated: isNext,
+                          child: ListTile(
+                            title: Text(
+                              'Checkpoint ${rc.sequenceOrder}: ${rc.displayName}',
+                              style: TextStyle(
+                                fontWeight: isNext
+                                    ? FontWeight.w600
+                                    : FontWeight.w500,
+                              ),
+                            ),
+                            subtitle: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (rc.photoRequired)
+                                  const Padding(
+                                    padding: EdgeInsets.only(bottom: 4),
+                                    child: StatusChip(
+                                      label: 'Foto',
+                                      status: AppStatus.info,
+                                      icon: Icons.camera_alt_outlined,
+                                    ),
+                                  ),
+                                if (rc.isRequired)
+                                  const StatusChip(
+                                    label: 'Wajib',
+                                    status: AppStatus.warning,
+                                    icon: Icons.star_outline,
+                                  ),
+                              ],
+                            ),
+                            trailing: isCompleted
+                                ? Icon(Icons.check_circle, color: glass.success)
+                                : FilledButton(
+                                    onPressed: () =>
+                                        _showCheckpointDialog(rc, session),
+                                    child: const Text('Scan'),
+                                  ),
+                            onTap: () => _showCheckpointDialog(rc, session),
+                          ),
                         ),
+                      ),
                     ],
                   ),
-                  trailing: isCompleted
-                      ? const Icon(Icons.check_circle, color: Colors.green)
-                      : FilledButton(
-                          onPressed: () => _showCheckpointDialog(rc, session),
-                          child: const Text('Scan'),
-                        ),
-                  onTap: () => _showCheckpointDialog(rc, session),
                 ),
               );
             },
@@ -394,14 +485,24 @@ class _PatrolScreenState extends State<PatrolScreen> {
         Padding(
           padding: const EdgeInsets.all(16),
           child: FilledButton.icon(
-            onPressed: checkpoints.where((c) => c.isRequired).every((c) => events.any((e) => e.checkpointId == c.checkpointId))
-                ? () => context.read<PatrolBloc>().add(CompletePatrolRequested(session.id))
+            onPressed:
+                checkpoints
+                    .where((c) => c.isRequired)
+                    .every(
+                      (c) =>
+                          events.any((e) => e.checkpointId == c.checkpointId),
+                    )
+                ? () => context.read<PatrolBloc>().add(
+                    CompletePatrolRequested(session.id),
+                  )
                 : null,
             icon: const Icon(Icons.flag),
-            label: const Text('Selesai Patroli', style: TextStyle(fontSize: 16)),
+            label: const Text(
+              'Selesai Patroli',
+              style: TextStyle(fontSize: 16),
+            ),
             style: FilledButton.styleFrom(
               minimumSize: const Size(double.infinity, 50),
-              backgroundColor: Theme.of(context).colorScheme.secondary,
             ),
           ),
         ),
@@ -429,40 +530,59 @@ class _PatrolScreenState extends State<PatrolScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              Icons.flag_circle_outlined,
-              size: 80,
-              color: Colors.green,
-            ),
+            Icon(Icons.flag_circle_outlined, size: 80, color: Colors.green),
             const SizedBox(height: 24),
             Text(
               'Patroli Selesai',
-              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: Colors.green,
-                  ),
+              style: Theme.of(context).textTheme.headlineSmall
+                  ?.copyWith(fontWeight: FontWeight.bold, color: Colors.green),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 16),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  children: [
-                    _buildInfoRow('ID Sesi', session.id),
-                    _buildInfoRow('Mulai', _formatDateTime(session.startedAtDevice)),
-                    _buildInfoRow('Selesai', _formatDateTime(session.completedAtDevice)),
-                    _buildInfoRow('Mode', session.sequenceModeSnapshot),
-                    _buildInfoRow('Run', '#${session.runNumber}'),
-                  ],
-                ),
+            GlassCard(
+              child: Column(
+                children: [
+                  _buildInfoRow(
+                    'Status',
+                    session.status == 'completed' ? 'Selesai' : session.status,
+                  ),
+                  _buildInfoRow(
+                    'Mulai',
+                    _formatDateTime(session.startedAtDevice),
+                  ),
+                  _buildInfoRow(
+                    'Selesai',
+                    _formatDateTime(session.completedAtDevice),
+                  ),
+                  _buildInfoRow(
+                    'Mode',
+                    session.sequenceModeSnapshot == 'fixed'
+                        ? 'Urutan tetap'
+                        : 'Fleksibel',
+                  ),
+                  _buildInfoRow('Putaran', '#${session.runNumber}'),
+                  ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    title: const Text('Detail teknis'),
+                    children: [
+                      ListTile(
+                        dense: true,
+                        title: const Text('ID sesi'),
+                        subtitle: SelectableText(session.id),
+                      ),
+                      ListTile(
+                        dense: true,
+                        title: const Text('ID rute'),
+                        subtitle: SelectableText(session.routeId),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 24),
             TextButton(
-              onPressed: () {
-                // Navigate back to duty screen
-              },
+              onPressed: () => Navigator.of(context).pop(),
               child: const Text('Kembali ke Tugas'),
             ),
           ],
@@ -487,9 +607,9 @@ class _PatrolScreenState extends State<PatrolScreen> {
             Text(
               'Terjadi Kesalahan',
               style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: Theme.of(context).colorScheme.error,
-                  ),
+                fontWeight: FontWeight.bold,
+                color: Theme.of(context).colorScheme.error,
+              ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 12),
@@ -502,7 +622,9 @@ class _PatrolScreenState extends State<PatrolScreen> {
             FilledButton(
               onPressed: () {
                 if (_guardUserId != null) {
-                  context.read<PatrolBloc>().add(ActivePatrolSessionLoaded(_guardUserId!));
+                  context.read<PatrolBloc>().add(
+                    ActivePatrolSessionLoaded(_guardUserId!),
+                  );
                 }
               },
               child: const Text('Coba Lagi'),
@@ -521,19 +643,22 @@ class _PatrolScreenState extends State<PatrolScreen> {
         itemCount: checkpoints.length,
         itemBuilder: (context, index) {
           final rc = checkpoints[index];
-          return Card(
-            margin: const EdgeInsets.only(bottom: 8),
-            child: ListTile(
-              leading: CircleAvatar(child: Text(rc.sequenceOrder.toString())),
-              title: Text('Checkpoint ${rc.sequenceOrder}: ${rc.checkpointId}'),
-              subtitle: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (rc.photoRequired)
-                    const Chip(label: Text('Foto')),
-                  if (rc.isRequired)
-                    const Chip(label: Text('Wajib')),
-                ],
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: GlassCard(
+              padding: EdgeInsets.zero,
+              child: ListTile(
+                leading: CircleAvatar(child: Text(rc.sequenceOrder.toString())),
+                title: Text(
+                  'Checkpoint ${rc.sequenceOrder}: ${rc.displayName}',
+                ),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (rc.photoRequired) const Chip(label: Text('Foto')),
+                    if (rc.isRequired) const Chip(label: Text('Wajib')),
+                  ],
+                ),
               ),
             ),
           );
@@ -553,16 +678,15 @@ class _PatrolScreenState extends State<PatrolScreen> {
             child: Text(
               label,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
           Expanded(
             child: Text(
               value,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w500,
-                  ),
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(fontWeight: FontWeight.w500),
             ),
           ),
         ],
@@ -583,7 +707,8 @@ class _PatrolScreenState extends State<PatrolScreen> {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('Checkpoint ID: ${rc.checkpointId}'),
+            Text('Checkpoint: ${rc.displayName}'),
+            if (rc.checkpointCode != null) Text('Kode: ${rc.checkpointCode}'),
             if (rc.photoRequired) const Text('Foto diperlukan'),
             if (rc.isRequired) const Text('Checkpoint wajib'),
           ],
@@ -608,11 +733,9 @@ class _PatrolScreenState extends State<PatrolScreen> {
   void _navigateToScanner(RouteCheckpoint rc, PatrolSession session) {
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (context) => QrScannerScreen(
-          session: session,
-          routeCheckpoint: rc,
-        ),
+      SlidePageRoute(
+        builder: (context) =>
+            QrScannerScreen(session: session, routeCheckpoint: rc),
       ),
     );
   }

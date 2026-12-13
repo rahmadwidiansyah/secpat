@@ -19,10 +19,7 @@ class IncidentLocalDataSourceImpl implements IncidentLocalDataSource {
   final IncidentsDao _incidentsDao;
   final IncidentPrioritiesDao _prioritiesDao;
 
-  IncidentLocalDataSourceImpl(
-    this._incidentsDao,
-    this._prioritiesDao,
-  );
+  IncidentLocalDataSourceImpl(this._incidentsDao, this._prioritiesDao);
 
   @override
   Future<void> insertIncident(Incident incident) async {
@@ -48,7 +45,9 @@ class IncidentLocalDataSourceImpl implements IncidentLocalDataSource {
 
   @override
   Future<List<Incident>> getOpenIncidentsForPriority(String priorityId) async {
-    final dbIncidents = await _incidentsDao.getOpenIncidentsForPriority(priorityId);
+    final dbIncidents = await _incidentsDao.getOpenIncidentsForPriority(
+      priorityId,
+    );
     return dbIncidents.map(_mapIncidentToEntity).toList();
   }
 
@@ -82,6 +81,9 @@ class IncidentLocalDataSourceImpl implements IncidentLocalDataSource {
       dutySessionId: Value(incident.dutySessionId),
       patrolSessionId: Value(incident.patrolSessionId),
       checkpointId: Value(incident.checkpointId),
+      buildingId: Value(incident.buildingId),
+      zoneId: Value(incident.zoneId),
+      roomId: Value(incident.roomId),
       occurredAtDevice: Value(incident.occurredAtDevice),
       reportedAtDevice: Value(incident.reportedAtDevice),
       receivedAtServer: Value(incident.receivedAtServer),
@@ -93,7 +95,9 @@ class IncidentLocalDataSourceImpl implements IncidentLocalDataSource {
     );
   }
 
-  db.IncidentPrioritiesCompanion _mapPriorityToCompanion(IncidentPriority priority) {
+  db.IncidentPrioritiesCompanion _mapPriorityToCompanion(
+    IncidentPriority priority,
+  ) {
     return db.IncidentPrioritiesCompanion(
       id: Value(priority.id),
       code: Value(priority.code),
@@ -128,6 +132,9 @@ class IncidentLocalDataSourceImpl implements IncidentLocalDataSource {
       dutySessionId: dbIncident.dutySessionId,
       patrolSessionId: dbIncident.patrolSessionId,
       checkpointId: dbIncident.checkpointId,
+      buildingId: dbIncident.buildingId,
+      zoneId: dbIncident.zoneId,
+      roomId: dbIncident.roomId,
       occurredAtDevice: dbIncident.occurredAtDevice,
       reportedAtDevice: dbIncident.reportedAtDevice,
       receivedAtServer: dbIncident.receivedAtServer,

@@ -12,6 +12,7 @@ import 'package:secpat_mobile/features/patrol/domain/usecases/complete_patrol_us
 import 'package:secpat_mobile/features/patrol/domain/usecases/get_active_patrol_session_usecase.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/get_patrol_events_usecase.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/get_route_checkpoints_usecase.dart';
+import 'package:secpat_mobile/features/patrol/domain/usecases/record_checklist_usecase.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/record_patrol_event_usecase.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/scan_checkpoint_usecase.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/start_patrol_usecase.dart';
@@ -48,6 +49,9 @@ class _MockTakePhotoUseCase extends Mock
     implements TakeCheckpointPhotoUseCase {}
 
 class _MockTakeSelfieUseCase extends Mock implements TakeSelfieUseCase {}
+
+class _MockRecordChecklistUseCase extends Mock
+    implements RecordChecklistUseCase {}
 
 void main() {
   const session = PatrolSession(
@@ -107,6 +111,7 @@ void main() {
   late _MockScanCheckpointUseCase scanCheckpointUseCase;
   late _MockTakePhotoUseCase takePhotoUseCase;
   late _MockTakeSelfieUseCase takeSelfieUseCase;
+  late _MockRecordChecklistUseCase recordChecklistUseCase;
 
   setUpAll(() {
     registerFallbackValue(Uint8List(0));
@@ -124,6 +129,7 @@ void main() {
     scanCheckpointUseCase = _MockScanCheckpointUseCase();
     takePhotoUseCase = _MockTakePhotoUseCase();
     takeSelfieUseCase = _MockTakeSelfieUseCase();
+    recordChecklistUseCase = _MockRecordChecklistUseCase();
   });
 
   PatrolBloc buildBloc() {
@@ -131,6 +137,7 @@ void main() {
       startPatrolUseCase: startPatrolUseCase,
       completePatrolUseCase: completePatrolUseCase,
       recordPatrolEventUseCase: recordPatrolEventUseCase,
+      recordChecklistUseCase: recordChecklistUseCase,
       getActivePatrolSessionUseCase: getActivePatrolSessionUseCase,
       watchActivePatrolSessionUseCase: watchActivePatrolSessionUseCase,
       getRouteCheckpointsUseCase: getRouteCheckpointsUseCase,

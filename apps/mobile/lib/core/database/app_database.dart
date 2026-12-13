@@ -17,6 +17,8 @@ import 'dao/users_dao.dart';
 import 'dao/outbox_uploads_dao.dart';
 import 'dao/qr_signing_keys_dao.dart';
 import 'dao/checkpoint_qr_codes_dao.dart';
+import 'dao/checkpoint_checklist_items_dao.dart';
+import 'dao/building_directory_dao.dart';
 
 part 'app_database.g.dart';
 
@@ -130,6 +132,7 @@ class PatrolEvents extends Table {
 class Checkpoints extends Table {
   TextColumn get id => text()();
   TextColumn get zoneId => text().named('zone_id')();
+  TextColumn get roomId => text().named('room_id').nullable()();
   TextColumn get code => text()();
   TextColumn get name => text()();
   BoolColumn get requiresPhoto => boolean().named('requires_photo').withDefault(const Constant(false))();
@@ -141,6 +144,21 @@ class Checkpoints extends Table {
   IntColumn get qrKeyVersion => integer().named('qr_key_version').nullable()();
   IntColumn get qrValidityDays => integer().named('qr_validity_days').nullable()();
   IntColumn get qrGraceDays => integer().named('qr_grace_days').nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Per-checkpoint checklist items synced from the server.
+class CheckpointChecklistItems extends Table {
+  TextColumn get id => text()();
+  TextColumn get checkpointId => text().named('checkpoint_id')();
+  TextColumn get itemKey => text().named('item_key')();
+  TextColumn get label => text()();
+  TextColumn get description => text().nullable()();
+  BoolColumn get isRequired => boolean().named('is_required').withDefault(const Constant(true))();
+  IntColumn get sortOrder => integer().named('sort_order').withDefault(const Constant(0))();
+  BoolColumn get isActive => boolean().named('is_active').withDefault(const Constant(true))();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -167,6 +185,44 @@ class Buildings extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// Floors synced from the server's building directory.
+class BuildingFloors extends Table {
+  TextColumn get id => text()();
+  TextColumn get buildingId => text().named('building_id')();
+  TextColumn get floorCode => text().named('floor_code')();
+  IntColumn get floorNumber => integer().named('floor_number')();
+  TextColumn get name => text()();
+  RealColumn get elevationM => real().named('elevation_m').nullable()();
+  RealColumn get floorHeightM => real().named('floor_height_m').nullable()();
+  TextColumn get verificationStatus =>
+      text().named('verification_status').withDefault(const Constant('draft'))();
+  BoolColumn get isActive =>
+      boolean().named('is_active').withDefault(const Constant(true))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Rooms synced from the server's building directory.
+class BuildingRooms extends Table {
+  TextColumn get id => text()();
+  TextColumn get floorId => text().named('floor_id')();
+  TextColumn get roomCode => text().named('room_code')();
+  TextColumn get name => text()();
+  TextColumn get aliases => text().withDefault(const Constant('[]'))();
+  TextColumn get roomType => text().named('room_type').nullable()();
+  RealColumn get areaM2 => real().named('area_m2').nullable()();
+  BoolColumn get isRestricted =>
+      boolean().named('is_restricted').withDefault(const Constant(false))();
+  TextColumn get verificationStatus =>
+      text().named('verification_status').withDefault(const Constant('draft'))();
+  BoolColumn get isActive =>
+      boolean().named('is_active').withDefault(const Constant(true))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 /// Routes table
 class Routes extends Table {
   TextColumn get id => text()();
@@ -175,6 +231,7 @@ class Routes extends Table {
   TextColumn get sequenceMode => text().named('sequence_mode')();
   IntColumn get selfieMin => integer().named('selfie_min').withDefault(const Constant(0))();
   IntColumn get selfieMax => integer().named('selfie_max').withDefault(const Constant(0))();
+  TextColumn get selfieChallenges => text().named('selfie_challenges').withDefault(const Constant('[]'))();
   IntColumn get version => integer().withDefault(const Constant(1))();
   TextColumn get createdByUserId => text().named('created_by_user_id')();
 
@@ -252,6 +309,9 @@ class Incidents extends Table {
   TextColumn get dutySessionId => text().named('duty_session_id').nullable()();
   TextColumn get patrolSessionId => text().named('patrol_session_id').nullable()();
   TextColumn get checkpointId => text().named('checkpoint_id').nullable()();
+  TextColumn get buildingId => text().named('building_id').nullable()();
+  TextColumn get zoneId => text().named('zone_id').nullable()();
+  TextColumn get roomId => text().named('room_id').nullable()();
   DateTimeColumn get occurredAtDevice => dateTime().named('occurred_at_device').nullable()();
   DateTimeColumn get reportedAtDevice => dateTime().named('reported_at_device').nullable()();
   DateTimeColumn get receivedAtServer => dateTime().named('received_at_server').nullable()();
@@ -392,6 +452,8 @@ class CheckpointQrCodes extends Table {
   Checkpoints,
   Zones,
   Buildings,
+  BuildingFloors,
+  BuildingRooms,
   Routes,
   RouteCheckpoints,
   Shifts,
@@ -405,6 +467,7 @@ class CheckpointQrCodes extends Table {
   OutboxUploads,
   QrSigningKeys,
   CheckpointQrCodes,
+  CheckpointChecklistItems,
 ])
 class AppDatabase extends _$AppDatabase {
   late final UsersDao usersDao;
@@ -428,6 +491,8 @@ class AppDatabase extends _$AppDatabase {
   late final OutboxUploadsDao outboxUploadsDao;
   late final QrSigningKeysDao qrSigningKeysDao;
   late final CheckpointQrCodesDao checkpointQrCodesDao;
+  late final CheckpointChecklistItemsDao checkpointChecklistItemsDao;
+  late final BuildingDirectoryDao buildingDirectoryDao;
 
   AppDatabase(QueryExecutor executor) : super(executor) {
     usersDao = UsersDao(this);
@@ -451,6 +516,8 @@ class AppDatabase extends _$AppDatabase {
     outboxUploadsDao = OutboxUploadsDao(this);
     qrSigningKeysDao = QrSigningKeysDao(this);
     checkpointQrCodesDao = CheckpointQrCodesDao(this);
+    checkpointChecklistItemsDao = CheckpointChecklistItemsDao(this);
+    buildingDirectoryDao = BuildingDirectoryDao(this);
   }
 
   /// Opens the encrypted database using the SQLCipher key from [storage].
@@ -464,7 +531,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration {
@@ -503,6 +570,26 @@ class AppDatabase extends _$AppDatabase {
 
           // Add server_media_id to media_assets
           await m.addColumn(mediaAssets, mediaAssets.serverMediaId);
+        }
+
+        if (from < 3) {
+          await m.addColumn(routes, routes.selfieChallenges);
+        }
+
+        if (from < 4) {
+          await m.createTable(checkpointChecklistItems);
+        }
+
+        if (from < 5) {
+          await m.addColumn(incidents, incidents.buildingId);
+          await m.addColumn(incidents, incidents.zoneId);
+        }
+
+        if (from < 6) {
+          await m.createTable(buildingFloors);
+          await m.createTable(buildingRooms);
+          await m.addColumn(checkpoints, checkpoints.roomId);
+          await m.addColumn(incidents, incidents.roomId);
         }
       },
     );

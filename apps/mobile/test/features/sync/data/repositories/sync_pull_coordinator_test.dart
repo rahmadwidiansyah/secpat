@@ -8,6 +8,7 @@ import 'package:secpat_mobile/features/sync/data/repositories/sync_pull_processo
 class _PagedPullRemote implements SyncRemoteDataSource {
   final List<int> requestedCursors = [];
   bool expireFirst = false;
+  Map<String, dynamic> bootstrapRaw = const {};
 
   @override
   Future<SyncPullResponse> pull({
@@ -17,7 +18,7 @@ class _PagedPullRemote implements SyncRemoteDataSource {
     requestedCursors.add(cursor);
 
     if (expireFirst && requestedCursors.length == 1) {
-      throw Exception('CURSOR_EXPIRED');
+      throw const SyncCursorExpiredException();
     }
 
     if (requestedCursors.length == 1 || (expireFirst && requestedCursors.length == 2)) {
@@ -50,6 +51,7 @@ class _PagedPullRemote implements SyncRemoteDataSource {
   Future<String> startPatrolSession({
     required String dutySessionId,
     String? routeId,
+    List<String>? selfieChallenges,
     DateTime? startedAtDevice,
   }) => throw UnimplementedError();
 
@@ -83,6 +85,7 @@ class _PagedPullRemote implements SyncRemoteDataSource {
     required String mediaId,
     required String mediaRole,
     required List<int> bytes,
+    String? patrolEventId,
     required String sha256,
   }) => throw UnimplementedError();
 
@@ -106,7 +109,11 @@ class _PagedPullRemote implements SyncRemoteDataSource {
 
   @override
   Future<BootstrapResponse> bootstrap() async {
-    return const BootstrapResponse(cursor: 0, syncToken: 'test-token');
+    return BootstrapResponse(
+      cursor: (bootstrapRaw['initial_change_cursor'] as num?)?.toInt() ?? 0,
+      syncToken: 'test-token',
+      raw: bootstrapRaw,
+    );
   }
 }
 
@@ -169,5 +176,34 @@ void main() {
       coordinator(remote).syncPull(),
       throwsA(isA<SyncCursorExpiredException>()),
     );
+  });
+
+  test('recovery applies bootstrap entities and advances the cursor',
+      () async {
+    final remote = _PagedPullRemote()
+      ..bootstrapRaw = {
+        'initial_change_cursor': 9,
+        'checkpoints': [
+          {
+            'id': 'cp-bootstrap',
+            'code': 'CP-B',
+            'name': 'Checkpoint Bootstrap',
+            'zone': {
+              'id': 'zone-1',
+              'building_id': 'building-1',
+              'code': 'Z1',
+              'name': 'Zone 1',
+            },
+          },
+        ],
+      };
+
+    final cursor = await coordinator(remote).recoverFromExpiredCursor();
+
+    expect(cursor, 9);
+    final checkpoint =
+        await database.checkpointsDao.getCheckpoint('cp-bootstrap');
+    expect(checkpoint?.name, 'Checkpoint Bootstrap');
+    expect(await database.syncStateDao.getSyncState('last_pull_cursor'), '9');
   });
 }

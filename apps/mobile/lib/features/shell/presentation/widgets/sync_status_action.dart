@@ -19,6 +19,22 @@ class SyncStatusAction extends StatelessWidget {
           return const SizedBox.shrink();
         }
 
+        // A push backlog must stay visible even when the last pull failed or
+        // succeeded: never hide it behind another status.
+        if (pending > 0 &&
+            status != SyncStatus.inProgress &&
+            status != SyncStatus.needsReview) {
+          final pullNote =
+              state.pullFailed && state.pullError != null
+                  ? ' · ${state.pullError}'
+                  : '';
+          return IconButton(
+            icon: const Icon(Icons.cloud_upload, color: Colors.grey),
+            tooltip: '$pending event menunggu terkirim$pullNote',
+            onPressed: null,
+          );
+        }
+
         IconData icon;
         Color color;
         String tooltip;
@@ -51,9 +67,9 @@ class SyncStatusAction extends StatelessWidget {
             break;
           default:
             if (pending > 0) {
-              icon = Icons.cloud_queue;
+              icon = Icons.cloud_upload;
               color = Colors.grey;
-              tooltip = '$pending event menunggu sinkron';
+              tooltip = '$pending event menunggu terkirim';
             } else {
               return const SizedBox.shrink();
             }
@@ -71,7 +87,7 @@ class SyncStatusAction extends StatelessWidget {
           onPressed:
               status == SyncStatus.error || status == SyncStatus.needsReview
                   ? () {
-                      context.read<SyncBloc>().add(const SyncRequested());
+                      context.read<SyncBloc>().add(const SyncRequested(force: true));
                     }
                   : null,
         );

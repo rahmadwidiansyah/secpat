@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:secpat_mobile/features/duty/domain/entities/duty_session.dart';
+import 'package:secpat_mobile/core/widgets/glass_card.dart';
+import 'package:secpat_mobile/core/widgets/primitives.dart';
+import 'package:secpat_mobile/core/theme/app_theme.dart';
 
 class DutySessionCard extends StatelessWidget {
   const DutySessionCard({super.key, required this.session});
@@ -9,40 +12,33 @@ class DutySessionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.circle, size: 12, color: colorScheme.primary),
-                const SizedBox(width: 8),
-                Text(
-                  'Tugas Aktif',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: colorScheme.primary,
-                      ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            _InfoRow(label: 'ID Sesi', value: session.id),
+    return GlassCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Eyebrow('Sesi Tugas Aktif'),
+          const SizedBox(height: 10),
+          const AppBadge(
+            'Tugas Aktif',
+            tone: BadgeTone.green,
+            dot: true,
+          ),
+          const SizedBox(height: 14),
+          _InfoRow(
+            label: 'Status',
+            value: session.status == 'active' ? 'Aktif' : session.status,
+          ),
+          _InfoRow(
+            label: 'Mulai (Perangkat)',
+            value: _formatDateTime(session.checkInDeviceAt),
+          ),
+          if (session.checkInServerAt != null)
             _InfoRow(
-              label: 'Mulai (Perangkat)',
-              value: _formatDateTime(session.checkInDeviceAt),
+              label: 'Mulai (Server)',
+              value: _formatDateTime(session.checkInServerAt),
             ),
-            if (session.checkInServerAt != null)
-              _InfoRow(
-                label: 'Mulai (Server)',
-                value: _formatDateTime(session.checkInServerAt),
-              ),
-          ],
-        ),
+        ],
       ),
     );
   }
@@ -70,17 +66,15 @@ class _InfoRow extends StatelessWidget {
             width: 130,
             child: Text(
               label,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: GlassColors.of(context).textSecondary),
             ),
           ),
           Expanded(
             child: Text(
               value ?? '-',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w500,
-                  ),
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(fontWeight: FontWeight.w500),
             ),
           ),
         ],

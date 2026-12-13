@@ -82,4 +82,20 @@ void main() {
     expect(payload['liveness_result'], 'passed');
     expect(entry.status, 'pending');
   });
+
+  test('onRecorded dipanggil setelah hasil wajah tersimpan', () async {
+    var calls = 0;
+    final withCallback = RecordFaceVerificationUseCase(
+      repository,
+      onRecorded: () => calls++,
+    );
+
+    await withCallback(FaceVerificationParams(
+      purpose: 'manual',
+      result: 'unavailable',
+      performedAtDevice: DateTime.utc(2026, 12, 8, 12),
+    ));
+
+    expect(calls, 1);
+  });
 }

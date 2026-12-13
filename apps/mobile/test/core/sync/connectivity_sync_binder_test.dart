@@ -37,4 +37,25 @@ void main() {
     await binder.stop();
     await controller.close();
   });
+
+  test('reports every connectivity change, including disconnect', () async {
+    final controller = StreamController<bool>();
+    final changes = <bool>[];
+    final binder = ConnectivitySyncBinder(
+      connectedStream: controller.stream,
+      requestSync: () {},
+      onConnectionChanged: changes.add,
+    );
+
+    await binder.start();
+    controller.add(false);
+    await pumpEventQueue();
+    controller.add(true);
+    await pumpEventQueue();
+
+    expect(changes, [false, true]);
+
+    await binder.stop();
+    await controller.close();
+  });
 }

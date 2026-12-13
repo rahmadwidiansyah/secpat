@@ -4,11 +4,14 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:secpat_mobile/core/background/sync_worker.dart';
+import 'package:secpat_mobile/core/crypto/qr_key_material.dart';
 import 'package:secpat_mobile/core/notifications/fcm_placeholder.dart';
 import 'package:secpat_mobile/core/database/app_database.dart' hide SyncState;
 import 'package:secpat_mobile/core/network/api_client.dart';
 import 'package:secpat_mobile/core/security/secure_storage.dart';
 import 'package:secpat_mobile/core/sync/connectivity_sync_binder.dart';
+import 'package:secpat_mobile/core/theme/app_theme.dart';
+import 'package:secpat_mobile/core/theme/theme_mode_scope.dart';
 import 'package:secpat_mobile/features/auth/data/datasources/auth_local_datasource.dart';
 import 'package:secpat_mobile/features/auth/data/datasources/auth_remote_datasource.dart';
 import 'package:secpat_mobile/features/auth/data/repositories/auth_repository_impl.dart';
@@ -43,6 +46,7 @@ import 'package:secpat_mobile/features/patrol/domain/usecases/complete_patrol_us
 import 'package:secpat_mobile/features/patrol/domain/usecases/get_active_patrol_session_usecase.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/get_patrol_events_usecase.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/get_route_checkpoints_usecase.dart';
+import 'package:secpat_mobile/features/patrol/domain/usecases/record_checklist_usecase.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/record_patrol_event_usecase.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/scan_checkpoint_usecase.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/start_patrol_usecase.dart';
@@ -58,7 +62,9 @@ import 'package:secpat_mobile/features/sync/data/repositories/media_upload_coord
 import 'package:secpat_mobile/features/sync/data/repositories/sync_pull_coordinator.dart';
 import 'package:secpat_mobile/features/sync/data/repositories/sync_pull_processor.dart';
 import 'package:secpat_mobile/features/sync/data/repositories/sync_repository_impl.dart';
-import 'package:secpat_mobile/features/sync/domain/usecases/sync_all_usecase.dart';
+import 'package:secpat_mobile/features/sync/domain/usecases/sync_pull_usecase.dart';
+import 'package:secpat_mobile/features/sync/domain/usecases/sync_push_usecase.dart';
+import 'package:secpat_mobile/features/sync/domain/sync_urgency.dart';
 import 'package:secpat_mobile/features/sync/presentation/bloc/sync_bloc.dart';
 import 'package:secpat_mobile/features/incident/data/datasources/incident_local_datasource.dart';
 import 'package:secpat_mobile/features/incident/data/datasources/incident_remote_datasource.dart';
@@ -95,11 +101,16 @@ class _SecPatAppState extends State<SecPatApp> {
   late final RecordFaceVerificationUseCase _recordFaceVerificationUseCase;
   late final SyncMasterDataUseCase _syncMasterDataUseCase;
   AppLifecycleListener? _lifecycle;
+  ThemeMode _themeMode = ThemeMode.system;
   StreamSubscription<AuthState>? _authSyncSubscription;
   StreamSubscription<DutyState>? _dutySyncSubscription;
   StreamSubscription<PatrolState>? _patrolSyncSubscription;
+  StreamSubscription<IncidentState>? _incidentSyncSubscription;
+  PatrolState? _lastPatrolState;
   StreamSubscription<Map<String, dynamic>>? _fcmSubscription;
   ConnectivitySyncBinder? _connectivitySyncBinder;
+  Timer? _syncDebounce;
+  Timer? _foregroundSyncTimer;
 
   @override
   void initState() {
@@ -157,11 +168,13 @@ class _SecPatAppState extends State<SecPatApp> {
       sequenceGenerator,
       mediaAssetsDao: database.mediaAssetsDao,
       outboxUploadsDao: database.outboxUploadsDao,
+      syncStateDao: database.syncStateDao,
     );
     _patrolBloc = PatrolBloc(
       startPatrolUseCase: StartPatrolUseCase(patrolRepository),
       completePatrolUseCase: CompletePatrolUseCase(patrolRepository),
       recordPatrolEventUseCase: RecordPatrolEventUseCase(patrolRepository),
+      recordChecklistUseCase: RecordChecklistUseCase(patrolRepository),
       getActivePatrolSessionUseCase:
           GetActivePatrolSessionUseCase(patrolRepository),
       watchActivePatrolSessionUseCase:
@@ -169,11 +182,19 @@ class _SecPatAppState extends State<SecPatApp> {
       getRouteCheckpointsUseCase:
           GetRouteCheckpointsUseCase(patrolRepository),
       getPatrolEventsUseCase: GetPatrolEventsUseCase(patrolRepository),
-      scanCheckpointUseCase: ScanCheckpointUseCase(patrolRepository),
+      scanCheckpointUseCase: ScanCheckpointUseCase(
+        patrolRepository,
+        // v2 QR names its signing key; resolve the cached public key by id.
+        publicKeyLookup: (keyId) async {
+          final key = await database.qrSigningKeysDao.getKey(keyId);
+          return rawPublicKeyBase64(key?.publicKeyRaw);
+        },
+      ),
       takePhotoUseCase: TakeCheckpointPhotoUseCase(),
       takeSelfieUseCase: TakeSelfieUseCase(),
     );
 
+    final incidentRemoteDataSource = IncidentRemoteDataSourceImpl(apiClient);
     final incidentRepository = IncidentRepositoryImpl(
       IncidentLocalDataSourceImpl(
         database.incidentsDao,
@@ -183,9 +204,9 @@ class _SecPatAppState extends State<SecPatApp> {
       database.mediaAssetsDao,
       LocalSequenceGenerator(database.syncStateDao),
       outboxUploadsDao: database.outboxUploadsDao,
+      remoteDataSource: incidentRemoteDataSource,
     );
     _incidentRepository = incidentRepository;
-    final incidentRemoteDataSource = IncidentRemoteDataSourceImpl(apiClient);
     final pullUrgentIncidentsUseCase = PullUrgentIncidentsUseCase(
       incidentRepository,
       incidentRemoteDataSource,
@@ -203,6 +224,7 @@ class _SecPatAppState extends State<SecPatApp> {
         database.outboxDao,
         sequenceGenerator,
       ),
+      onRecorded: _requestSyncNow,
     );
 
     final syncRemoteDataSource = SyncRemoteDataSourceImpl(apiClient);
@@ -233,23 +255,37 @@ class _SecPatAppState extends State<SecPatApp> {
       incidentsDao: database.incidentsDao,
     );
     _syncBloc = SyncBloc(
-      syncAllUseCase: SyncAllUseCase(syncRepository),
+      syncPushUseCase: SyncPushUseCase(syncRepository),
+      syncPullUseCase: SyncPullUseCase(syncRepository),
       getPendingCount: syncRepository.getPendingCount,
+      syncMasterData: _syncMasterDataUseCase.call,
+      resetRetryBackoff: syncRepository.clearRetrySchedule,
     );
 
     _authSyncSubscription = _authBloc.stream.listen((state) {
       if (state is Authenticated) {
-        unawaited(_syncMasterThenOutbox());
+        _requestMasterSync();
+        _startForegroundSync();
         unawaited(registerSyncWorkManager());
       } else if (state is Unauthenticated) {
+        _syncDebounce?.cancel();
+        _foregroundSyncTimer?.cancel();
+        _foregroundSyncTimer = null;
         unawaited(cancelSyncWorkManager());
       }
     });
     // Every local duty/patrol write that emits a state change asks sync to
     // coalesce a follow-up run. SyncBloc + repository single-flight prevent a
     // retry storm; retryable events are picked up by backoff/periodic sync.
-    _dutySyncSubscription = _dutyBloc.stream.listen((_) => _requestSync());
-    _patrolSyncSubscription = _patrolBloc.stream.listen((_) => _requestSync());
+    _dutySyncSubscription = _dutyBloc.stream
+        .listen((state) => _requestSync(urgencyForDutyState(state)));
+    _patrolSyncSubscription = _patrolBloc.stream.listen((state) {
+      final previous = _lastPatrolState;
+      _lastPatrolState = state;
+      _requestSync(urgencyForPatrolState(state, previous: previous));
+    });
+    _incidentSyncSubscription =
+        _incidentBloc.stream.listen((_) => _requestSync(SyncUrgency.immediate));
 
     _connectivitySyncBinder = ConnectivitySyncBinder(
       connectedStream: Connectivity().onConnectivityChanged.map(
@@ -257,11 +293,18 @@ class _SecPatAppState extends State<SecPatApp> {
               (result) => result != ConnectivityResult.none,
             ),
           ),
-      requestSync: _requestSync,
+      requestSync: _requestSyncNow,
+      onConnectionChanged: (connected) =>
+          _syncBloc.add(SyncConnectivityChanged(connected)),
     );
     unawaited(_connectivitySyncBinder!.start());
 
-    _lifecycle = AppLifecycleListener(onResume: _requestSync);
+    // onPause fires before onDetach on Android; registering in both would call
+    // the WorkManager platform channel twice for the same transition.
+    _lifecycle = AppLifecycleListener(
+      onResume: _requestSyncNow,
+      onPause: () => unawaited(_scheduleBackgroundSync()),
+    );
 
     // FCM placeholder: Phase 3 menggantikan init() dengan registrasi
     // FirebaseMessaging. Payload insiden urgent memicu pull fallback.
@@ -271,31 +314,75 @@ class _SecPatAppState extends State<SecPatApp> {
     });
   }
 
-  void _requestSync() {
+  void _requestMasterSync() {
     if (!widget.autoSync) return;
     if (_authBloc.state is! Authenticated) return;
+    _syncBloc.add(const MasterSyncRequested());
+  }
+
+  void _requestSync([SyncUrgency urgency = SyncUrgency.debounced]) {
+    if (!widget.autoSync) return;
+    if (_authBloc.state is! Authenticated) return;
+
+    if (urgency == SyncUrgency.immediate) {
+      // Drop a queued debounce so it cannot fire a redundant sync afterwards.
+      _syncDebounce?.cancel();
+      _requestSyncNow();
+      return;
+    }
+
+    // Bloc emissions arrive in bursts (session + events + checklist); coalesce
+    // them into one sync instead of one run per emission.
+    _syncDebounce?.cancel();
+    _syncDebounce = Timer(syncBatchDebounce, _requestSyncNow);
+  }
+
+  /// Immediate sync for connectivity changes and app resume.
+  void _requestSyncNow() {
+    if (!widget.autoSync) return;
+    if (_authBloc.state is! Authenticated) return;
+    _syncDebounce?.cancel();
     _syncBloc.add(const SyncRequested());
   }
 
-  /// Master data ditarik lebih dulu agar outbox langsung punya referensi
-  /// checkpoint/route/assignment terbaru. Kegagalan jaringan tidak fatal:
-  /// aplikasi tetap memakai data lokal yang sudah ada.
-  Future<void> _syncMasterThenOutbox() async {
-    if (!widget.autoSync) return;
+  /// Keeps foreground data fresh: pull every 60 s while the app is resumed and
+  /// the guard is logged in. Background sync is handled by WorkManager.
+  void _startForegroundSync() {
+    _foregroundSyncTimer?.cancel();
+    _foregroundSyncTimer = Timer.periodic(const Duration(seconds: 60), (_) {
+      if (_authBloc.state is! Authenticated) return;
+      if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+        return;
+      }
+      _syncBloc.add(const SyncRequested());
+    });
+  }
+
+  /// Schedules one background sync when the app leaves the foreground with
+  /// unsent work. Reads SQLite directly because the bloc count can be stale.
+  Future<void> _scheduleBackgroundSync() async {
+    _syncDebounce?.cancel();
+    if (_authBloc.state is! Authenticated) return;
+
     try {
-      await _syncMasterDataUseCase();
+      if (!await hasPendingWork(widget.database)) return;
+      // Auth may have changed during the await.
+      if (_authBloc.state is! Authenticated) return;
+      await registerOneTimeSync();
     } catch (_) {
-      // Abaikan; sync berikutnya akan mencoba lagi.
+      // Background scheduling is best-effort; the periodic worker remains.
     }
-    _requestSync();
   }
 
   @override
   void dispose() {
     _lifecycle?.dispose();
+    _syncDebounce?.cancel();
+    _foregroundSyncTimer?.cancel();
     _authSyncSubscription?.cancel();
     _dutySyncSubscription?.cancel();
     _patrolSyncSubscription?.cancel();
+    _incidentSyncSubscription?.cancel();
     _fcmSubscription?.cancel();
     _connectivitySyncBinder?.stop();
     _authBloc.close();
@@ -318,24 +405,22 @@ class _SecPatAppState extends State<SecPatApp> {
           BlocProvider<SyncBloc>.value(value: _syncBloc),
           BlocProvider<IncidentBloc>.value(value: _incidentBloc),
           RepositoryProvider<IncidentRepository>.value(value: _incidentRepository),
+          RepositoryProvider<AppDatabase>.value(value: widget.database),
           RepositoryProvider<RecordFaceVerificationUseCase>.value(
             value: _recordFaceVerificationUseCase,
           ),
         ],
-        child: MaterialApp(
-          title: 'SecPat',
-          debugShowCheckedModeBanner: false,
-          theme: ThemeData(
-            colorScheme:
-                ColorScheme.fromSeed(seedColor: const Color(0xFF1565C0)),
-            useMaterial3: true,
-            appBarTheme: const AppBarTheme(
-              backgroundColor: Color(0xFF1565C0),
-              foregroundColor: Colors.white,
-              elevation: 2,
-            ),
+        child: ThemeModeScope(
+          themeMode: _themeMode,
+          onChanged: (mode) => setState(() => _themeMode = mode),
+          child: MaterialApp(
+            title: 'SecPat',
+            debugShowCheckedModeBanner: false,
+            theme: buildAppTheme(Brightness.light),
+            darkTheme: buildAppTheme(Brightness.dark),
+            themeMode: _themeMode,
+            home: const AuthGate(),
           ),
-          home: const AuthGate(),
         ),
       ),
     );
@@ -352,7 +437,8 @@ class AuthGate extends StatelessWidget {
     return BlocBuilder<AuthBloc, AuthState>(
       builder: (context, state) {
         if (state is Authenticated) {
-          return authenticatedBuilder?.call(context) ?? const MainShell();
+          return authenticatedBuilder?.call(context) ??
+              MainShell(database: context.read<AppDatabase>());
         }
         return const LoginScreen();
       },

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 import 'package:secpat_mobile/core/database/app_database.dart' as db;
 import 'package:secpat_mobile/core/database/dao/patrol_events_dao.dart';
@@ -9,6 +11,7 @@ import 'package:secpat_mobile/features/patrol/domain/entities/patrol_event.dart'
 import 'package:secpat_mobile/features/patrol/domain/entities/patrol_session.dart';
 import 'package:secpat_mobile/features/patrol/domain/entities/route.dart';
 import 'package:secpat_mobile/features/patrol/domain/entities/route_checkpoint.dart';
+import 'package:secpat_mobile/features/patrol/domain/entities/checklist_item.dart';
 
 abstract class PatrolLocalDataSource {
   // Patrol Session
@@ -16,6 +19,10 @@ abstract class PatrolLocalDataSource {
   Future<PatrolSession?> getActivePatrolSessionForDuty(String dutySessionId);
   Future<void> insertPatrolSession(PatrolSession session);
   Future<void> updatePatrolSession(PatrolSession session);
+  Future<void> completeActivePatrolSessionsForDuty(
+    String dutySessionId,
+    DateTime completedTime,
+  );
   Future<PatrolSession?> getPatrolSession(String id);
   Stream<PatrolSession?> watchActivePatrolSession(String guardUserId);
 
@@ -33,6 +40,7 @@ abstract class PatrolLocalDataSource {
   // Routes
   Future<Route?> getRoute(String id);
   Future<List<RouteCheckpoint>> getRouteCheckpoints(String routeId);
+  Future<List<ChecklistItem>> getChecklistItems(String checkpointId);
   Future<void> insertRoute(Route route);
   Future<void> insertRouteCheckpoints(List<RouteCheckpoint> checkpoints);
 }
@@ -74,6 +82,15 @@ class PatrolLocalDataSourceImpl implements PatrolLocalDataSource {
   @override
   Future<void> updatePatrolSession(PatrolSession session) async {
     await _patrolSessionsDao.updatePatrolSession(_mapPatrolSessionToCompanion(session));
+  }
+
+  @override
+  Future<void> completeActivePatrolSessionsForDuty(
+    String dutySessionId,
+    DateTime completedTime,
+  ) async {
+    await _patrolSessionsDao
+        .completeActivePatrolSessionsForDuty(dutySessionId, completedTime);
   }
 
   @override
@@ -140,7 +157,32 @@ class PatrolLocalDataSourceImpl implements PatrolLocalDataSource {
   @override
   Future<List<RouteCheckpoint>> getRouteCheckpoints(String routeId) async {
     final dbRouteCheckpoints = await _routeCheckpointsDao.getRouteCheckpoints(routeId);
-    return dbRouteCheckpoints.map(_mapRouteCheckpointToEntity).toList();
+    final result = <RouteCheckpoint>[];
+    for (final dbRouteCheckpoint in dbRouteCheckpoints) {
+      final checkpoint = await _checkpointsDao.getCheckpoint(dbRouteCheckpoint.checkpointId);
+      result.add(_mapRouteCheckpointToEntity(
+        dbRouteCheckpoint,
+        checkpointCode: checkpoint?.code,
+        checkpointName: checkpoint?.name,
+      ));
+    }
+    return result;
+  }
+
+  @override
+  Future<List<ChecklistItem>> getChecklistItems(String checkpointId) async {
+    final rows = await _checkpointsDao.getChecklistItems(checkpointId);
+    return rows
+        .map((row) => ChecklistItem(
+              id: row.id,
+              checkpointId: row.checkpointId,
+              itemKey: row.itemKey,
+              label: row.label,
+              description: row.description,
+              isRequired: row.isRequired,
+              sortOrder: row.sortOrder,
+            ))
+        .toList();
   }
 
   @override
@@ -287,6 +329,8 @@ class PatrolLocalDataSourceImpl implements PatrolLocalDataSource {
       sequenceMode: dbRoute.sequenceMode,
       selfieMin: dbRoute.selfieMin,
       selfieMax: dbRoute.selfieMax,
+      selfieChallengeCheckpointIds:
+          (jsonDecode(dbRoute.selfieChallenges) as List<dynamic>).cast<String>(),
       version: dbRoute.version,
       createdByUserId: dbRoute.createdByUserId,
     );
@@ -300,12 +344,17 @@ class PatrolLocalDataSourceImpl implements PatrolLocalDataSource {
       sequenceMode: Value(route.sequenceMode),
       selfieMin: Value(route.selfieMin),
       selfieMax: Value(route.selfieMax),
+      selfieChallenges: Value(jsonEncode(route.selfieChallengeCheckpointIds)),
       version: Value(route.version),
       createdByUserId: Value(route.createdByUserId),
     );
   }
 
-  RouteCheckpoint _mapRouteCheckpointToEntity(db.RouteCheckpoint dbRouteCheckpoint) {
+  RouteCheckpoint _mapRouteCheckpointToEntity(
+    db.RouteCheckpoint dbRouteCheckpoint, {
+    String? checkpointCode,
+    String? checkpointName,
+  }) {
     return RouteCheckpoint(
       id: dbRouteCheckpoint.id,
       routeId: dbRouteCheckpoint.routeId,
@@ -313,6 +362,8 @@ class PatrolLocalDataSourceImpl implements PatrolLocalDataSource {
       sequenceOrder: dbRouteCheckpoint.sequenceOrder,
       isRequired: dbRouteCheckpoint.isRequired,
       photoRequired: dbRouteCheckpoint.photoRequired,
+      checkpointCode: checkpointCode,
+      checkpointName: checkpointName,
     );
   }
 

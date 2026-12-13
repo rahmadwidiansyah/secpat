@@ -49,6 +49,13 @@ class DutyAssignment extends Equatable {
   DateTime get checkInClosesAt =>
       windowEndAt.add(Duration(minutes: lateGraceMinutes));
 
+  /// The server uses `assigned`/`accepted` (AssignmentStatus enum); older
+  /// local rows may still store `active`.
+  bool get isActive =>
+      assignmentStatus == 'active' ||
+      assignmentStatus == 'assigned' ||
+      assignmentStatus == 'accepted';
+
   bool canCheckInAt(DateTime at) {
     final utc = at.toUtc();
     return !utc.isBefore(checkInOpensAt) && !utc.isAfter(checkInClosesAt);

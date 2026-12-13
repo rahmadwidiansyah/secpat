@@ -9,6 +9,7 @@ import 'package:secpat_mobile/features/patrol/domain/usecases/complete_patrol_us
 import 'package:secpat_mobile/features/patrol/domain/usecases/get_active_patrol_session_usecase.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/get_patrol_events_usecase.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/get_route_checkpoints_usecase.dart';
+import 'package:secpat_mobile/features/patrol/domain/usecases/record_checklist_usecase.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/record_patrol_event_usecase.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/scan_checkpoint_usecase.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/start_patrol_usecase.dart';
@@ -22,6 +23,7 @@ class PatrolBloc extends Bloc<PatrolEvent, PatrolState> {
   final StartPatrolUseCase _startPatrolUseCase;
   final CompletePatrolUseCase _completePatrolUseCase;
   final RecordPatrolEventUseCase _recordPatrolEventUseCase;
+  final RecordChecklistUseCase _recordChecklistUseCase;
   final GetActivePatrolSessionUseCase _getActivePatrolSessionUseCase;
   final WatchActivePatrolSessionUseCase _watchActivePatrolSessionUseCase;
   final GetRouteCheckpointsUseCase _getRouteCheckpointsUseCase;
@@ -38,6 +40,7 @@ class PatrolBloc extends Bloc<PatrolEvent, PatrolState> {
     required StartPatrolUseCase startPatrolUseCase,
     required CompletePatrolUseCase completePatrolUseCase,
     required RecordPatrolEventUseCase recordPatrolEventUseCase,
+    required RecordChecklistUseCase recordChecklistUseCase,
     required GetActivePatrolSessionUseCase getActivePatrolSessionUseCase,
     required WatchActivePatrolSessionUseCase watchActivePatrolSessionUseCase,
     required GetRouteCheckpointsUseCase getRouteCheckpointsUseCase,
@@ -48,6 +51,7 @@ class PatrolBloc extends Bloc<PatrolEvent, PatrolState> {
   })  : _startPatrolUseCase = startPatrolUseCase,
         _completePatrolUseCase = completePatrolUseCase,
         _recordPatrolEventUseCase = recordPatrolEventUseCase,
+        _recordChecklistUseCase = recordChecklistUseCase,
         _getActivePatrolSessionUseCase = getActivePatrolSessionUseCase,
         _watchActivePatrolSessionUseCase = watchActivePatrolSessionUseCase,
         _getRouteCheckpointsUseCase = getRouteCheckpointsUseCase,
@@ -59,6 +63,7 @@ class PatrolBloc extends Bloc<PatrolEvent, PatrolState> {
     on<StartPatrolRequested>(_onStartPatrolRequested);
     on<CompletePatrolRequested>(_onCompletePatrolRequested);
     on<RecordPatrolEventRequested>(_onRecordPatrolEventRequested);
+    on<RecordChecklistRequested>(_onRecordChecklistRequested);
     on<ScanQrRequested>(_onScanQrRequested);
     on<CaptureCheckpointMediaRequested>(_onCaptureCheckpointMediaRequested);
     on<ActivePatrolSessionLoaded>(_onActivePatrolSessionLoaded);
@@ -126,20 +131,39 @@ class PatrolBloc extends Bloc<PatrolEvent, PatrolState> {
         photoPath: event.photoPath,
         photoSha256: event.photoSha256,
         photoFileSize: event.photoFileSize,
+        photoUnavailableReason: event.photoUnavailableReason,
         selfiePath: event.selfiePath,
         selfieSha256: event.selfieSha256,
         selfieFileSize: event.selfieFileSize,
+        selfieUnavailableReason: event.selfieUnavailableReason,
         qrSignature: event.qrSignature,
         qrPublicKeyUsed: event.qrPublicKeyUsed,
         gpsLatitude: event.gpsLatitude,
         gpsLongitude: event.gpsLongitude,
         gpsAccuracyM: event.gpsAccuracyM,
+        extraPhotos: event.extraPhotos,
       );
 
       _cachedEvents = [..._cachedEvents, patrolEvent];
       _emitActiveIfPossible(emit);
     } catch (e) {
       emit(PatrolError('Mencatat kejadian patroli gagal: $e'));
+    }
+  }
+
+  Future<void> _onRecordChecklistRequested(
+    RecordChecklistRequested event,
+    Emitter<PatrolState> emit,
+  ) async {
+    try {
+      await _recordChecklistUseCase(
+        patrolSessionId: event.patrolSessionId,
+        checkpointId: event.checkpointId,
+        results: event.results,
+        checkedAt: event.checkedAt,
+      );
+    } catch (e) {
+      emit(PatrolError('Menyimpan checklist gagal: $e'));
     }
   }
 
@@ -274,36 +298,11 @@ class PatrolBloc extends Bloc<PatrolEvent, PatrolState> {
     Emitter<PatrolState> emit,
   ) async {
     await _activePatrolSubscription?.cancel();
+    // Never emit from a stream listener: the event handler has already
+    // completed by then. Re-dispatch and let the loaded handler emit.
     _activePatrolSubscription = _watchActivePatrolSessionUseCase(event.guardUserId).listen(
-      (patrolSession) {
-        if (patrolSession == null) {
-          add(const ActivePatrolSessionLoaded(''));
-        } else if (patrolSession.status == 'completed') {
-          emit(PatrolCompleted(patrolSession));
-        } else {
-          // Load route checkpoints if not cached
-          if (_cachedRouteCheckpoints.isEmpty) {
-            _getRouteCheckpointsUseCase(patrolSession.routeId).then((checkpoints) async {
-              _cachedRouteCheckpoints = checkpoints;
-              _cachedEvents = await _getPatrolEventsUseCase(patrolSession.id);
-              emit(PatrolActive(
-                patrolSession: patrolSession,
-                routeCheckpoints: checkpoints,
-                completedEvents: List.from(_cachedEvents),
-              ));
-            });
-          } else {
-            emit(PatrolActive(
-              patrolSession: patrolSession,
-              routeCheckpoints: _cachedRouteCheckpoints,
-              completedEvents: _cachedEvents,
-            ));
-          }
-        }
-      },
-      onError: (e) {
-        emit(PatrolError('Error streaming patrol session: $e'));
-      },
+      (_) => add(ActivePatrolSessionLoaded(event.guardUserId)),
+      onError: (_) {},
     );
   }
 
