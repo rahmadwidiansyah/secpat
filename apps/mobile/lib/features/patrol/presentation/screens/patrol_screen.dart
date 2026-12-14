@@ -1,3 +1,4 @@
+import 'package:secpat_mobile/core/emergency/emergency_action_button.dart';
 import 'package:secpat_mobile/core/navigation/slide_page_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -113,6 +114,7 @@ class _PatrolScreenState extends State<PatrolScreen> {
         title: const Text('Sesi Patroli'),
         automaticallyImplyLeading: false,
         actions: [
+          const EmergencyActionButton(),
           IconButton(
             icon: const Icon(Icons.logout),
             onPressed: () {
