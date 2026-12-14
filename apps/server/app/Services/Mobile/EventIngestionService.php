@@ -3,6 +3,7 @@
 namespace App\Services\Mobile;
 
 use App\Exceptions\ApiException;
+use App\Models\Checkpoint;
 use App\Models\CheckpointChecklistItem;
 use App\Models\Device;
 use App\Models\FaceVerification;
@@ -13,6 +14,7 @@ use App\Models\PatrolSessionCheckpoint;
 use App\Models\SyncReceipt;
 use App\Models\User;
 use App\Support\AuditLogger;
+use App\Support\Geo\Coordinates;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -287,8 +289,51 @@ class EventIngestionService
             }
         }
 
-        $revisited = $sessionCheckpoint->visit_count > 0 || $sessionCheckpoint->status === 'visited';
+        $checkpoint = Checkpoint::find($sessionCheckpoint->checkpoint_id);
+        $gps = is_array($data['data']['gps'] ?? null) ? $data['data']['gps'] : [];
+        $hasFix = isset($gps['latitude'], $gps['longitude']);
+        $integrityReason = null;
 
+        if ($checkpoint?->gps_required && ! $hasFix) {
+            $integrityReason = 'GPS_REQUIRED';
+        } elseif ($hasFix && $checkpoint?->gps_radius_m !== null
+            && $checkpoint->latitude !== null && $checkpoint->longitude !== null) {
+            $distance = Coordinates::haversineMeters(
+                (float) $gps['latitude'],
+                (float) $gps['longitude'],
+                (float) $checkpoint->latitude,
+                (float) $checkpoint->longitude,
+            );
+            // Akurasi perangkat dibatasi 30 m agar fix buruk tidak menghukum satpam.
+            $tolerance = min((float) ($gps['accuracy_meters'] ?? 0), 30.0);
+            if ($distance > (float) $checkpoint->gps_radius_m + $tolerance) {
+                $integrityReason = 'OUTSIDE_GEOFENCE';
+            }
+        }
+
+        if ($integrityReason === null && $sessionCheckpoint->minimum_dwell_seconds > 0) {
+            $claimedDwell = (int) ($data['data']['dwell_seconds'] ?? 0);
+            if ($claimedDwell < $sessionCheckpoint->minimum_dwell_seconds) {
+                $integrityReason = 'MINIMUM_DWELL_NOT_MET';
+            }
+        }
+
+        if ($integrityReason !== null) {
+            $event = $this->persistEvent($actor, $device, $session, $data, [
+                'session_checkpoint_id' => $sessionCheckpoint->id,
+                'checkpoint_id' => $sessionCheckpoint->checkpoint_id,
+                'validation_status' => 'rejected',
+                'validation_reason' => $integrityReason,
+                'occurred_at' => $occurredAt,
+                'hash' => $hash,
+            ]);
+
+            $this->persistReceipt($device, $data['event_id'], $data, 'rejected', $hash);
+
+            return $this->rejected($integrityReason, 422, $event);
+        }
+
+        $revisited = $sessionCheckpoint->visit_count > 0 || $sessionCheckpoint->status === 'visited';
         $result = DB::transaction(function () use ($actor, $device, $session, $sessionCheckpoint, $data, $occurredAt, $hash, $revisited) {
             $sessionCheckpoint->forceFill([
                 'status' => 'visited',
