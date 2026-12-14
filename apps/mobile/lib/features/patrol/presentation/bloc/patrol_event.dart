@@ -68,6 +68,7 @@ class RecordPatrolEventRequested extends PatrolEvent {
   final double? gpsLatitude;
   final double? gpsLongitude;
   final double? gpsAccuracyM;
+  final int dwellSeconds;
   final List<CapturedPhoto> extraPhotos;
 
   const RecordPatrolEventRequested({
@@ -91,6 +92,7 @@ class RecordPatrolEventRequested extends PatrolEvent {
     this.gpsLatitude,
     this.gpsLongitude,
     this.gpsAccuracyM,
+    this.dwellSeconds = 0,
     this.extraPhotos = const [],
   });
 
@@ -116,6 +118,7 @@ class RecordPatrolEventRequested extends PatrolEvent {
         gpsLatitude,
         gpsLongitude,
         gpsAccuracyM,
+        dwellSeconds,
         extraPhotos,
       ];
 }

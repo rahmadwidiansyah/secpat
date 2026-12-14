@@ -42,6 +42,7 @@ abstract class PatrolRepository {
     double? gpsLatitude,
     double? gpsLongitude,
     double? gpsAccuracyM,
+    int dwellSeconds = 0,
     List<CapturedPhoto> extraPhotos,
   });
   Future<List<PatrolEvent>> getPatrolEvents(String patrolSessionId);

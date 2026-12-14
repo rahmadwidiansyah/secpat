@@ -252,6 +252,7 @@ class PatrolRepositoryImpl implements PatrolRepository {
     double? gpsLatitude,
     double? gpsLongitude,
     double? gpsAccuracyM,
+    int dwellSeconds = 0,
     List<CapturedPhoto> extraPhotos = const [],
   }) async {
     final idempotencyKey = _uuid.v7();
@@ -341,6 +342,7 @@ class PatrolRepositoryImpl implements PatrolRepository {
         'gps_latitude': gpsLatitude,
         'gps_longitude': gpsLongitude,
         'gps_accuracy_m': gpsAccuracyM,
+        'dwell_seconds': dwellSeconds,
         'idempotency_key': idempotencyKey,
       },
       idempotencyKey: idempotencyKey,

@@ -141,6 +141,7 @@ class PatrolBloc extends Bloc<PatrolEvent, PatrolState> {
         gpsLatitude: event.gpsLatitude,
         gpsLongitude: event.gpsLongitude,
         gpsAccuracyM: event.gpsAccuracyM,
+        dwellSeconds: event.dwellSeconds,
         extraPhotos: event.extraPhotos,
       );
 

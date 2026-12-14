@@ -14,6 +14,7 @@ import 'package:secpat_mobile/features/patrol/domain/entities/route_checkpoint.d
 import 'package:secpat_mobile/features/patrol/domain/entities/scan_result.dart';
 import 'package:secpat_mobile/features/patrol/domain/checklist_validation.dart';
 import 'package:secpat_mobile/features/patrol/domain/evidence_validation.dart';
+import 'package:secpat_mobile/features/patrol/domain/geo_guard.dart';
 import 'package:secpat_mobile/features/patrol/presentation/bloc/patrol_bloc.dart';
 import 'package:secpat_mobile/features/patrol/presentation/bloc/patrol_event.dart';
 import 'package:secpat_mobile/features/patrol/presentation/bloc/patrol_state.dart';
@@ -286,6 +287,7 @@ class _QrScannerScreenState extends State<QrScannerScreen>
   }
 
   Future<void> _handleValidScan(ScanValid valid) async {
+    final validatedAt = DateTime.now();
     final bloc = context.read<PatrolBloc>();
     // Same rule as the server snapshot: route override, else checkpoint flag.
     final photoRequired =
@@ -324,6 +326,37 @@ class _QrScannerScreenState extends State<QrScannerScreen>
     final first = photos.isNotEmpty ? photos.first : null;
     final extras = photos.length > 1 ? photos.sublist(1) : const <CapturedPhoto>[];
     final position = await _captureLocation();
+    if (!mounted) return;
+
+    final outsideRadius = geofenceIssue(
+      checkpointLat: valid.checkpoint.latitude,
+      checkpointLon: valid.checkpoint.longitude,
+      radiusM: valid.checkpoint.gpsRadiusM,
+      gpsLat: position?.latitude,
+      gpsLon: position?.longitude,
+      accuracyM: position?.accuracy,
+    );
+    if (outsideRadius != null) {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Di luar radius checkpoint'),
+          content: Text('$outsideRadius Dekati titik checkpoint lalu scan ulang.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Mengerti'),
+            ),
+          ],
+        ),
+      );
+      if (mounted) _resetProcessing();
+      return;
+    }
+
+    // Durasi dari QR tervalidasi sampai bukti dikirim; server menolak bila
+    // kurang dari minimum dwell checkpoint.
+    final dwellSeconds = DateTime.now().difference(validatedAt).inSeconds;
 
     bloc.add(RecordPatrolEventRequested(
       patrolSessionId: widget.session.id,
@@ -345,6 +378,7 @@ class _QrScannerScreenState extends State<QrScannerScreen>
       gpsLatitude: position?.latitude,
       gpsLongitude: position?.longitude,
       gpsAccuracyM: position?.accuracy,
+      dwellSeconds: dwellSeconds,
       extraPhotos: extras,
     ));
     _recordChecklist(bloc, valid, outcome);

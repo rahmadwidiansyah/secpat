@@ -477,6 +477,8 @@ class SyncRepositoryImpl implements SyncRepository {
             'data': {
               'checkpoint_id': checkpointId,
               if (gps != null) 'gps': gps,
+              if (payload['dwell_seconds'] != null)
+                'dwell_seconds': payload['dwell_seconds'],
               if (payload['photo_status'] != null)
                 'photo_status': payload['photo_status'],
               if (payload['photo_unavailable_reason'] != null)

@@ -28,6 +28,7 @@ class RecordPatrolEventUseCase {
     double? gpsLatitude,
     double? gpsLongitude,
     double? gpsAccuracyM,
+    int dwellSeconds = 0,
     List<CapturedPhoto> extraPhotos = const [],
   }) async {
     return _repository.recordPatrolEvent(
@@ -51,6 +52,7 @@ class RecordPatrolEventUseCase {
       gpsLatitude: gpsLatitude,
       gpsLongitude: gpsLongitude,
       gpsAccuracyM: gpsAccuracyM,
+      dwellSeconds: dwellSeconds,
       extraPhotos: extraPhotos,
     );
   }

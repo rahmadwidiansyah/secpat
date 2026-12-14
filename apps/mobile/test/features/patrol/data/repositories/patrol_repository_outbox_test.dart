@@ -111,8 +111,22 @@ void main() {
     expect(assets.single.fileSize, 4096);
   });
 
-  test('writes evidence exception status and reasons to the outbox', () async {
+  test('meneruskan dwell_seconds ke outbox', () async {
     await repository.recordPatrolEvent(
+      patrolSessionId: 'ps-1',
+      checkpointId: 'cp-1',
+      guardUserId: 'user-1',
+      sequenceNumber: 1,
+      scannedAt: DateTime.utc(2026, 12, 7, 12),
+      photoRequired: false,
+      dwellSeconds: 31,
+    );
+
+    final outbox = await db.select(db.outbox).get();
+    expect(outbox.single.payloadJson, contains('"dwell_seconds":31'));
+  });
+
+  test('writes evidence exception status and reasons to the outbox', () async {    await repository.recordPatrolEvent(
       patrolSessionId: 'ps-1',
       checkpointId: 'cp-1',
       guardUserId: 'user-1',
