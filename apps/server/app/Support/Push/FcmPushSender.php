@@ -9,10 +9,12 @@ use Illuminate\Support\Facades\Http;
  */
 class FcmPushSender implements PushSender
 {
+    public function __construct(private readonly ?FcmAccessTokenProvider $tokens = null) {}
+
     public function send(PushMessage $message): ?string
     {
         $projectId = (string) config('push.fcm.project_id');
-        $accessToken = (string) config('push.fcm.access_token');
+        $accessToken = $this->accessToken();
 
         $response = Http::withToken($accessToken)
             ->acceptJson()
@@ -40,5 +42,17 @@ class FcmPushSender implements PushSender
         $name = (string) $response->json('name');
 
         return $name === '' ? null : basename($name);
+    }
+
+    /** Static token for quick tests; service-account minting otherwise. */
+    private function accessToken(): string
+    {
+        $static = (string) config('push.fcm.access_token');
+
+        if ($static !== '') {
+            return $static;
+        }
+
+        return ($this->tokens ?? app(FcmAccessTokenProvider::class))->token();
     }
 }

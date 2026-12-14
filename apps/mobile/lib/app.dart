@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:secpat_mobile/core/background/sync_worker.dart';
 import 'package:secpat_mobile/core/crypto/qr_key_material.dart';
-import 'package:secpat_mobile/core/notifications/fcm_placeholder.dart';
+import 'package:secpat_mobile/core/notifications/fcm_service.dart';
 import 'package:secpat_mobile/core/database/app_database.dart' hide SyncState;
 import 'package:secpat_mobile/core/network/api_client.dart';
 import 'package:secpat_mobile/core/security/secure_storage.dart';
@@ -107,7 +107,7 @@ class _SecPatAppState extends State<SecPatApp> {
   StreamSubscription<PatrolState>? _patrolSyncSubscription;
   StreamSubscription<IncidentState>? _incidentSyncSubscription;
   PatrolState? _lastPatrolState;
-  StreamSubscription<Map<String, dynamic>>? _fcmSubscription;
+  FcmService? _fcmService;
   ConnectivitySyncBinder? _connectivitySyncBinder;
   Timer? _syncDebounce;
   Timer? _foregroundSyncTimer;
@@ -306,12 +306,24 @@ class _SecPatAppState extends State<SecPatApp> {
       onPause: () => unawaited(_scheduleBackgroundSync()),
     );
 
-    // FCM placeholder: Phase 3 menggantikan init() dengan registrasi
-    // FirebaseMessaging. Payload insiden urgent memicu pull fallback.
-    FcmPlaceholder.init();
-    _fcmSubscription = FcmPlaceholder.messages.listen((_) {
-      _incidentBloc.add(const RefreshUrgentIncidents());
-    });
+    // Push insiden urgent memicu pull inbox; token perangkat diunggah ke
+    // server agar broadcast bisa dikirim ke HP ini.
+    _fcmService = FcmService(
+      onRoute: (route, data) {
+        // Deep-link ke detail insiden dimiliki shell; di sini cukup segarkan
+        // inbox agar insiden yang dibuka dari notifikasi sudah tersedia.
+        _incidentBloc.add(const RefreshUrgentIncidents());
+      },
+      uploadToken: (token) async {
+        final deviceId = await widget.secureStorage.getServerDeviceId();
+        if (deviceId == null) return;
+        await apiClient.post('/devices/fcm-token', data: {
+          'device_id': deviceId,
+          'fcm_token': token,
+        });
+      },
+    );
+    unawaited(_fcmService!.init());
   }
 
   void _requestMasterSync() {
@@ -383,7 +395,7 @@ class _SecPatAppState extends State<SecPatApp> {
     _dutySyncSubscription?.cancel();
     _patrolSyncSubscription?.cancel();
     _incidentSyncSubscription?.cancel();
-    _fcmSubscription?.cancel();
+    unawaited(_fcmService?.dispose());
     _connectivitySyncBinder?.stop();
     _authBloc.close();
     _dutyBloc.close();

@@ -18,6 +18,8 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(\App\Support\Push\PushSender::class, fn () => config('push.driver') === 'fcm'
             ? new \App\Support\Push\FcmPushSender()
             : new \App\Support\Push\LogPushSender());
+        // Singleton agar token OAuth di-cache antar pengiriman.
+        $this->app->singleton(\App\Support\Push\FcmAccessTokenProvider::class);
     }
 
     /**
