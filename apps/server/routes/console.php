@@ -9,3 +9,4 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('audit:prune')->dailyAt('02:30');
+Schedule::command('reports:send-operations')->weeklyOn(1, '06:00');
