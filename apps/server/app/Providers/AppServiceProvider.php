@@ -15,7 +15,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(\App\Support\Push\PushSender::class, fn () => config('push.driver') === 'fcm'
+            ? new \App\Support\Push\FcmPushSender()
+            : new \App\Support\Push\LogPushSender());
     }
 
     /**
