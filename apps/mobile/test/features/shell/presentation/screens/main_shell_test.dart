@@ -121,7 +121,7 @@ void main() {
     expect(find.text('Tugas'), findsOneWidget);
 
     final mapTab = tester.widget<MapTab>(find.byType(MapTab));
-    mapTab.controller.rotateBy(const Offset(50, 0));
+    mapTab.controller.setYaw(0.5);
     final yaw = mapTab.controller.camera.yaw;
 
     await tester.tap(find.text('Tugas'));

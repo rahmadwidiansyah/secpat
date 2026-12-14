@@ -29,7 +29,7 @@ void main() {
   test('gestur pengguna menghentikan auto-fit saat viewport berubah', () {
     final controller = SiteMapController.forTesting(_snapshot());
     controller.updateViewport(const Size(400, 700));
-    controller.rotateBy(const Offset(40, 0));
+    controller.panBy(const Offset(40, 0));
     final zoom = controller.camera.zoom;
 
     controller.updateViewport(const Size(320, 500));

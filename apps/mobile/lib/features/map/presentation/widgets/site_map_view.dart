@@ -42,7 +42,9 @@ class _SiteMapViewState extends State<SiteMapView> {
         controller.panBy(Offset(delta.dx, 0));
       }
     } else {
-      controller.rotateBy(details.focalPointDelta);
+      // One finger pans; rotation is reserved for the two-finger twist so a
+      // normal drag cannot spin the map off screen.
+      controller.panBy(details.focalPointDelta);
     }
   }
 
@@ -78,9 +80,10 @@ class _SiteMapViewState extends State<SiteMapView> {
                   );
                 }
 
-                return CustomPaint(
-                  size: size,
-                  painter: SiteMapPainter(
+                return ClipRect(
+                  child: CustomPaint(
+                    size: size,
+                    painter: SiteMapPainter(
                     snapshot: snapshot,
                     camera: controller.camera,
                     palette: MapPalette.fromGlass(
@@ -95,6 +98,7 @@ class _SiteMapViewState extends State<SiteMapView> {
                     showSatellite: controller.layer == MapLayer.satellite,
                     satelliteAttribution: controller.satelliteAttribution,
                   ),
+                ),
                 );
               },
             ),

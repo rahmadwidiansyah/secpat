@@ -84,12 +84,12 @@ void main() {
   test('clamp menjaga pitch minimum agar peta tidak terbalik', () {
     final clamped = clampCamera(cam.copyWith(pitch: 0));
 
-    expect(clamped.pitch, 0.35);
+    expect(clamped.pitch, 0.62);
   });
 
   test('camera 3D dan 2D memakai sudut desain', () {
     expect(mapCamera3D.is3D, isTrue);
-    expect(mapCamera3D.pitch, closeTo(0.74, 1e-9));
+    expect(mapCamera3D.pitch, closeTo(0.95, 1e-9));
     expect(mapCamera3D.yaw, closeTo(0.32, 1e-9));
     expect(mapCamera2D.is3D, isFalse);
     expect(mapCamera2D.pitch, closeTo(1.54, 1e-9));

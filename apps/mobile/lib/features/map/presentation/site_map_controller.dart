@@ -159,18 +159,6 @@ class SiteMapController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void rotateBy(Offset delta) {
-    _userAdjusted = true;
-    _gestureHintVisible = false;
-    _camera = clampCamera(
-      _camera.copyWith(
-        yaw: _camera.yaw + delta.dx * 0.008,
-        pitch: _camera.pitch + delta.dy * 0.006,
-      ),
-    );
-    notifyListeners();
-  }
-
   void panBy(Offset delta) {
     _userAdjusted = true;
     _gestureHintVisible = false;
@@ -207,7 +195,7 @@ class SiteMapController extends ChangeNotifier {
   void tiltBy(double delta) {
     _userAdjusted = true;
     _gestureHintVisible = false;
-    final pitch = (_camera.pitch + delta).clamp(0.42, 1.54);
+    final pitch = (_camera.pitch + delta).clamp(0.62, 1.54);
     _camera = clampCamera(
       _camera.copyWith(pitch: pitch, is3D: pitch < 1.2),
     );

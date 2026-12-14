@@ -5,12 +5,12 @@ import 'map_models.dart';
 
 const double _minZoom = 0.2;
 const double _maxZoom = 4.0;
-const double _minPitch = 0.35;
+const double _minPitch = 0.62;
 const double _maxPitch = 1.54;
 const double _pi = math.pi;
 
 const MapCamera mapCamera3D =
-    MapCamera(yaw: 0.32, pitch: 0.74, zoom: 1, is3D: true);
+    MapCamera(yaw: 0.32, pitch: 0.95, zoom: 1, is3D: true);
 const MapCamera mapCamera2D =
     MapCamera(yaw: 0, pitch: 1.54, zoom: 1, is3D: false);
 
