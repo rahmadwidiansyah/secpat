@@ -15,6 +15,7 @@ import '../../../incident/presentation/bloc/incident_bloc.dart';
 import '../../../incident/domain/repositories/incident_repository.dart';
 import '../../../incident/presentation/screens/incident_feed_screen.dart';
 import '../../../incident/presentation/screens/incident_report_screen.dart';
+import '../../../incident/presentation/widgets/incident_detail_error.dart';
 import '../../../incident/presentation/widgets/incident_detail_sheet.dart';
 import '../../../notifications/domain/app_notification.dart';
 import '../../../notifications/presentation/screens/notifications_screen.dart';
@@ -389,10 +390,11 @@ class _MainShellState extends State<MainShell> {
           },
         ),
       );
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Detail insiden belum bisa dimuat: $e')),
+      showIncidentDetailError(
+        context,
+        onRetry: () => _openIncidentDetail(placement),
       );
     }
   }
