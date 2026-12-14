@@ -27,6 +27,18 @@ class FcmPushSender implements PushSender
                     ],
                     'android' => [
                         'priority' => $message->highPriority ? 'HIGH' : 'NORMAL',
+                        // Channel, sound, and vibration are defined by the
+                        // Android app; the payload only selects them.
+                        'notification' => $message->urgent
+                            ? [
+                                'channel_id' => 'secpat_urgent',
+                                'sound' => 'urgent_bib',
+                                'notification_priority' => 'PRIORITY_MAX',
+                                'visibility' => 'PUBLIC',
+                                'default_vibrate_timings' => false,
+                                'vibrate_timings' => ['0s', '0.8s', '0.4s', '0.8s', '0.4s', '0.8s', '0.4s', '0.8s', '0.4s', '1.5s'],
+                            ]
+                            : ['channel_id' => 'secpat_normal'],
                     ],
                     'data' => array_map('strval', $message->data),
                 ],

@@ -55,6 +55,7 @@ class DispatchUrgentIncidentPush implements ShouldQueue
                         'incident_id' => $incident->id,
                         'report_number' => $incident->report_number,
                     ],
+                    urgent: true,
                 ));
 
                 $recipient->forceFill([

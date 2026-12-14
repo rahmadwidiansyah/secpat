@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:secpat_mobile/core/background/sync_worker.dart';
 import 'package:secpat_mobile/core/crypto/qr_key_material.dart';
+import 'package:secpat_mobile/core/notifications/fcm_route.dart';
 import 'package:secpat_mobile/core/notifications/fcm_service.dart';
+import 'package:secpat_mobile/core/notifications/urgent_alarm.dart';
 import 'package:secpat_mobile/core/database/app_database.dart' hide SyncState;
 import 'package:secpat_mobile/core/network/api_client.dart';
 import 'package:secpat_mobile/core/security/secure_storage.dart';
@@ -108,6 +110,7 @@ class _SecPatAppState extends State<SecPatApp> {
   StreamSubscription<IncidentState>? _incidentSyncSubscription;
   PatrolState? _lastPatrolState;
   FcmService? _fcmService;
+  final UrgentAlarm _urgentAlarm = UrgentAlarm();
   ConnectivitySyncBinder? _connectivitySyncBinder;
   Timer? _syncDebounce;
   Timer? _foregroundSyncTimer;
@@ -310,6 +313,11 @@ class _SecPatAppState extends State<SecPatApp> {
     // server agar broadcast bisa dikirim ke HP ini.
     _fcmService = FcmService(
       onRoute: (route, data) {
+        if (route == FcmRoute.openIncident) {
+          _urgentAlarm.stop();
+        } else if (route == FcmRoute.pullUrgent) {
+          _urgentAlarm.start();
+        }
         // Deep-link ke detail insiden dimiliki shell; di sini cukup segarkan
         // inbox agar insiden yang dibuka dari notifikasi sudah tersedia.
         _incidentBloc.add(const RefreshUrgentIncidents());
@@ -394,6 +402,7 @@ class _SecPatAppState extends State<SecPatApp> {
     _dutySyncSubscription?.cancel();
     _patrolSyncSubscription?.cancel();
     _incidentSyncSubscription?.cancel();
+    _urgentAlarm.stop();
     unawaited(_fcmService?.dispose());
     _connectivitySyncBinder?.stop();
     _authBloc.close();

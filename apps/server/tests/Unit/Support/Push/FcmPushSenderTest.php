@@ -37,6 +37,19 @@ class FcmPushSenderTest extends TestCase
         });
     }
 
+    public function test_urgent_message_uses_alarm_channel_and_long_vibration(): void
+    {
+        config(['push.fcm.project_id' => 'secpat-demo', 'push.fcm.access_token' => 'test-token']);
+        Http::fake(['fcm.googleapis.com/*' => Http::response(['name' => 'projects/secpat-demo/messages/7'])]);
+
+        (new FcmPushSender())->send(new PushMessage('tok', 'T', 'B', urgent: true));
+
+        Http::assertSent(fn ($request) => $request['message']['android']['notification']['channel_id'] === 'secpat_urgent'
+            && $request['message']['android']['notification']['sound'] === 'urgent_bib'
+            && $request['message']['android']['notification']['notification_priority'] === 'PRIORITY_MAX'
+            && count($request['message']['android']['notification']['vibrate_timings']) > 4);
+    }
+
     public function test_throws_when_fcm_rejects_the_message(): void
     {
         config(['push.fcm.project_id' => 'secpat-demo', 'push.fcm.access_token' => 'test-token']);
