@@ -9,4 +9,6 @@
 .env.backup
 .phpunit.result.cache
 /storage/app/qr/
+# Firebase service-account credentials for FCM, never commit.
+/storage/app/firebase/
 /storage/framework/testing/qr/

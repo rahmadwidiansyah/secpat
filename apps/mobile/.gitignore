@@ -11,3 +11,5 @@ coverage/
 android/.gradle/
 android/local.properties
 android/key.properties
+# Firebase Android config: contains API keys, never commit.
+android/app/google-services.json
