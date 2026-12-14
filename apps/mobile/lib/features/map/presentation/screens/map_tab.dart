@@ -45,48 +45,62 @@ class MapTab extends StatelessWidget {
           children: [
             Positioned.fill(child: SiteMapView(controller: controller)),
 
-            if (next != null)
-              Positioned(
-                top: 12,
-                left: 12,
-                right: 12,
-                child: MapHud(
-                  key: const ValueKey('map-hud'),
-                  placement: next,
-                  done: snapshot?.doneCount ?? 0,
-                  total: snapshot?.totalCheckpoints ?? 0,
-                  onScan: onScan,
-                ),
-              ),
-
+            // All top overlays live in one column so the HUD can never be
+            // covered by the control panel, whatever its height.
             Positioned(
-              top: next != null ? 112 : 12,
+              top: 12,
+              left: 12,
               right: 12,
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _MapControls(controller: controller),
+                  if (next != null) ...[
+                    MapHud(
+                      key: const ValueKey('map-hud'),
+                      placement: next,
+                      done: snapshot?.doneCount ?? 0,
+                      total: snapshot?.totalCheckpoints ?? 0,
+                      onScan: onScan,
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: _LocationChip(controller: controller),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      _MapControls(controller: controller),
+                    ],
+                  ),
                   if (controller.satelliteLoading) ...[
                     const SizedBox(height: 8),
-                    GlassCard(
-                      blurSigma: 6,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const SizedBox(
-                            width: 12,
-                            height: 12,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            'Memuat citra…',
-                            style: TextStyle(
-                              color: glass.textMuted,
-                              fontSize: 11,
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: GlassCard(
+                        blurSigma: 6,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const SizedBox(
+                              width: 12,
+                              height: 12,
+                              child: CircularProgressIndicator(strokeWidth: 2),
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: 8),
+                            Text(
+                              'Memuat citra…',
+                              style: TextStyle(
+                                color: glass.textMuted,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ],
@@ -94,29 +108,42 @@ class MapTab extends StatelessWidget {
                       controller.satelliteUnavailable &&
                       !controller.satelliteLoading) ...[
                     const SizedBox(height: 8),
-                    GlassCard(
-                      blurSigma: 6,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.cloud_off_outlined,
-                            size: 13,
-                            color: glass.textMuted,
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            'Citra tidak tersedia · memakai skema',
-                            style: TextStyle(
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: GlassCard(
+                        blurSigma: 6,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.cloud_off_outlined,
+                              size: 13,
                               color: glass.textMuted,
-                              fontSize: 10.5,
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: 6),
+                            Text(
+                              'Citra tidak tersedia · memakai skema',
+                              style: TextStyle(
+                                color: glass.textMuted,
+                                fontSize: 10.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (controller.showLegend) ...[
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 220),
+                        child: const MapLegend(),
                       ),
                     ),
                   ],
@@ -153,12 +180,6 @@ class MapTab extends StatelessWidget {
                       onOpenCheckpointDetail: onOpenCheckpointDetail,
                       onClose: () => controller.selectMarker(null),
                     ),
-            ),
-
-            Positioned(
-              left: 12,
-              top: next != null ? 112 : 12,
-              child: _LocationChip(controller: controller),
             ),
 
             Positioned(
@@ -302,7 +323,7 @@ class _LocationChip extends StatelessWidget {
         label,
         style: TextStyle(color: color, fontSize: 10.5),
       ),
-      onPressed: hasPlan ? null : controller.startPositionUpdates,
+      onPressed: controller.focusOnGuard,
     );
   }
 }
@@ -320,12 +341,13 @@ class _MapControls extends StatelessWidget {
       required String tooltip,
       required IconData icon,
       required VoidCallback onPressed,
+      bool active = true,
     }) =>
         IconButton(
           tooltip: tooltip,
           onPressed: onPressed,
           icon: Icon(icon, size: 18),
-          color: glass.textPrimary,
+          color: active ? glass.accentText : glass.textMuted,
           visualDensity: VisualDensity.compact,
         );
 
@@ -336,24 +358,9 @@ class _MapControls extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           button(
-            tooltip: 'Perbesar peta',
-            icon: Icons.add,
-            onPressed: () => controller.zoomBy(1.2),
-          ),
-          button(
-            tooltip: 'Perkecil peta',
-            icon: Icons.remove,
-            onPressed: () => controller.zoomBy(1 / 1.2),
-          ),
-          button(
             tooltip: controller.camera.is3D ? 'Tampilan 2D' : 'Tampilan 3D',
             icon: controller.camera.is3D ? Icons.map_outlined : Icons.view_in_ar,
             onPressed: controller.toggleProjection,
-          ),
-          button(
-            tooltip: 'Atur ulang peta',
-            icon: Icons.center_focus_strong,
-            onPressed: controller.resetCamera,
           ),
           button(
             tooltip: controller.layer == MapLayer.satellite
@@ -361,11 +368,43 @@ class _MapControls extends StatelessWidget {
                 : 'Lapisan citra satelit',
             icon: Icons.layers_outlined,
             onPressed: controller.toggleLayer,
+            active: controller.layer == MapLayer.satellite,
+          ),
+          if (controller.layer == MapLayer.satellite)
+            button(
+              tooltip:
+                  controller.showDesign ? 'Sembunyikan skema' : 'Tampilkan skema',
+              icon: controller.showDesign
+                  ? Icons.visibility_outlined
+                  : Icons.visibility_off_outlined,
+              onPressed: controller.toggleDesign,
+              active: controller.showDesign,
+            ),
+          button(
+            tooltip:
+                controller.showMarkers ? 'Sembunyikan titik' : 'Tampilkan titik',
+            icon:
+                controller.showMarkers ? Icons.place : Icons.place_outlined,
+            onPressed: controller.toggleMarkers,
+            active: controller.showMarkers,
           ),
           button(
-            tooltip: 'Legenda peta',
+            tooltip: controller.showLegend
+                ? 'Sembunyikan legenda'
+                : 'Tampilkan legenda',
             icon: Icons.legend_toggle,
-            onPressed: () => showMapLegend(context),
+            onPressed: controller.toggleLegend,
+            active: controller.showLegend,
+          ),
+          button(
+            tooltip: 'Fokus ke lokasi saya',
+            icon: Icons.my_location,
+            onPressed: controller.focusOnGuard,
+          ),
+          button(
+            tooltip: 'Atur ulang peta',
+            icon: Icons.center_focus_strong,
+            onPressed: controller.resetCamera,
           ),
         ],
       ),

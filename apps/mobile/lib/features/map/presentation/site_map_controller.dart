@@ -49,6 +49,9 @@ class SiteMapController extends ChangeNotifier {
 
   bool _loading = false;
   bool _showLabels = true;
+  bool _showDesign = true;
+  bool _showMarkers = true;
+  bool _showLegend = false;
   String? _error;
   MapLayer _layer = MapLayer.schematic;
   bool _gestureHintVisible = true;
@@ -63,6 +66,9 @@ class SiteMapController extends ChangeNotifier {
   MapPlacement? get selected => _selected;
   bool get loading => _loading;
   bool get showLabels => _showLabels;
+  bool get showDesign => _showDesign;
+  bool get showMarkers => _showMarkers;
+  bool get showLegend => _showLegend;
   String? get error => _error;
   bool get hasData => _snapshot != null;
   MapLayer get layer => _layer;
@@ -78,7 +84,7 @@ class SiteMapController extends ChangeNotifier {
   List<MapHit> get hits {
     final snapshot = _snapshot;
     final size = _viewport;
-    if (snapshot == null || size == null) return const [];
+    if (snapshot == null || size == null || !_showMarkers) return const [];
     return [
       for (final placement in snapshot.placements)
         MapHit(
@@ -259,6 +265,50 @@ class SiteMapController extends ChangeNotifier {
 
   void toggleLabels() {
     _showLabels = !_showLabels;
+    notifyListeners();
+  }
+
+  void toggleDesign() {
+    _showDesign = !_showDesign;
+    notifyListeners();
+  }
+
+  void toggleMarkers() {
+    _showMarkers = !_showMarkers;
+    // A hidden pin must not stay selectable.
+    if (!_showMarkers) _selected = null;
+    notifyListeners();
+  }
+
+  void toggleLegend() {
+    _showLegend = !_showLegend;
+    notifyListeners();
+  }
+
+  /// Centers the camera on the guard's own position, requesting GPS first when
+  /// no fix is available yet.
+  void focusOnGuard() {
+    final plan = _guardPlan;
+    if (plan == null) {
+      unawaited(startPositionUpdates());
+      return;
+    }
+
+    final cosYaw = math.cos(_camera.yaw);
+    final sinYaw = math.sin(_camera.yaw);
+    final rx = plan.dx * cosYaw - plan.dy * sinYaw;
+    final ry = plan.dx * sinYaw + plan.dy * cosYaw;
+    final zoom = math.max(_camera.zoom, 1.8);
+
+    _userAdjusted = true;
+    _camera = clampCamera(
+      _camera.copyWith(
+        zoom: zoom,
+        panX: -rx * zoom,
+        panY: -ry * math.sin(_camera.pitch) * zoom,
+      ),
+      size: _viewport,
+    );
     notifyListeners();
   }
 

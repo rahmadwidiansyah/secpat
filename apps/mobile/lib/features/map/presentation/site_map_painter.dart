@@ -19,6 +19,7 @@ class MapPalette {
   final Color grid;
   final Color plaza;
   final Color road;
+  final Color roadEdge;
   final Color roadLine;
   final Color wall;
   final Color roof;
@@ -38,6 +39,7 @@ class MapPalette {
     required this.grid,
     required this.plaza,
     required this.road,
+    required this.roadEdge,
     required this.roadLine,
     required this.wall,
     required this.roof,
@@ -58,10 +60,11 @@ class MapPalette {
         background: glass.canvas,
         grid: glass.border,
         plaza: isDark ? const Color(0xFF151B27) : const Color(0xFFE7EDF5),
-        road: isDark ? const Color(0xFF131822) : const Color(0xFFE2E8F0),
-        roadLine: isDark ? const Color(0x33FFFFFF) : const Color(0x33000000),
+        road: isDark ? const Color(0xFF26303F) : const Color(0xFFC6D0DE),
+        roadEdge: isDark ? const Color(0xFF3D4A5F) : const Color(0xFF94A3B8),
+        roadLine: isDark ? const Color(0xFF9AA7BB) : const Color(0xFF64748B),
         wall: isDark ? const Color(0xFF1E2636) : const Color(0xFFD7DEE9),
-        roof: isDark ? const Color(0xFF2A3446) : const Color(0xFFF8FAFC),
+        roof: isDark ? const Color(0xFF3B4960) : const Color(0xFFBDC9DA),
         roofAccent: glass.accentBorder,
         label: glass.textPrimary,
         labelMuted: glass.textMuted,
@@ -81,6 +84,7 @@ class MapPalette {
       other.grid == grid &&
       other.plaza == plaza &&
       other.road == road &&
+      other.roadEdge == roadEdge &&
       other.roadLine == roadLine &&
       other.wall == wall &&
       other.roof == roof &&
@@ -101,6 +105,7 @@ class MapPalette {
         grid,
         plaza,
         road,
+        roadEdge,
         roadLine,
         wall,
         roof,
@@ -126,6 +131,8 @@ class SiteMapPainter extends CustomPainter {
     required this.camera,
     required this.palette,
     this.showLabels = true,
+    this.showDesignOverlay = true,
+    this.showMarkers = true,
     this.guardPlan,
     this.satelliteTiles = const [],
     this.showSatellite = false,
@@ -136,6 +143,8 @@ class SiteMapPainter extends CustomPainter {
   final MapCamera camera;
   final MapPalette palette;
   final bool showLabels;
+  final bool showDesignOverlay;
+  final bool showMarkers;
 
   /// Decoded imagery tiles (plan-space rects) drawn under the schematic layers.
   final List<SatelliteTile> satelliteTiles;
@@ -166,11 +175,18 @@ class SiteMapPainter extends CustomPainter {
       _paintGrid(canvas, size);
       _paintPolygons(canvas, size, snapshot.layout.plazas, palette.plaza);
     }
-    _paintRoads(canvas, size);
-    _paintBuildings(canvas, size);
-    _paintTower(canvas, size);
-    _paintFlag(canvas, size);
-    _paintPlacements(canvas, size);
+    // Skema tetap digambar di atas citra kecuali pengguna menyembunyikannya;
+    // jika citra gagal dimuat, skema selalu tampil agar peta tidak kosong.
+    final designVisible = !satellite || showDesignOverlay;
+    if (designVisible) {
+      _paintRoads(canvas, size);
+      _paintBuildings(canvas, size);
+      _paintTower(canvas, size);
+      _paintFlag(canvas, size);
+    }
+    if (showMarkers) {
+      _paintPlacements(canvas, size);
+    }
     _paintGuard(canvas, size);
     if (satellite && satelliteAttribution.isNotEmpty) {
       _paintText(
@@ -287,10 +303,16 @@ class SiteMapPainter extends CustomPainter {
   }
 
   void _paintRoads(Canvas canvas, Size size) {
+    final edge = Paint()
+      ..color = palette.roadEdge
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 18 * camera.zoom
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
     final fill = Paint()
       ..color = palette.road
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 16 * camera.zoom
+      ..strokeWidth = 13 * camera.zoom
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     final line = Paint()
@@ -299,11 +321,18 @@ class SiteMapPainter extends CustomPainter {
       ..strokeWidth = 1.5
       ..strokeCap = StrokeCap.round;
 
-    for (final road in snapshot.layout.roads) {
-      if (road.length < 2) continue;
-      final path = Path()
-        ..addPolygon([for (final point in road) _project(point, size: size)], false);
+    final paths = [
+      for (final road in snapshot.layout.roads)
+        if (road.length >= 2)
+          Path()..addPolygon([for (final point in road) _project(point, size: size)], false),
+    ];
+    for (final path in paths) {
+      canvas.drawPath(path, edge);
+    }
+    for (final path in paths) {
       canvas.drawPath(path, fill);
+    }
+    for (final path in paths) {
       canvas.drawPath(path, line);
     }
   }
@@ -612,6 +641,8 @@ class SiteMapPainter extends CustomPainter {
       oldDelegate.camera != camera ||
       oldDelegate.palette != palette ||
       oldDelegate.showLabels != showLabels ||
+      oldDelegate.showDesignOverlay != showDesignOverlay ||
+      oldDelegate.showMarkers != showMarkers ||
       oldDelegate.guardPlan != guardPlan ||
       oldDelegate.showSatellite != showSatellite ||
       oldDelegate.satelliteTiles != satelliteTiles;

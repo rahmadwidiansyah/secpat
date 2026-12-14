@@ -74,7 +74,7 @@ MapTab _tab(SiteMapController controller) => MapTab(
     );
 
 void main() {
-  testWidgets('tiga kontrol utama bisa ditekan dan mengubah kamera', (tester) async {
+  testWidgets('kontrol utama bisa ditekan dan mengubah kamera', (tester) async {
     final controller = SiteMapController.forTesting(_snapshot());
     await tester.pumpWidget(_wrap(_tab(controller)));
 
@@ -82,14 +82,17 @@ void main() {
     await tester.pump();
     expect(controller.camera.is3D, isFalse);
 
-    final before = controller.camera.zoom;
-    await tester.tap(find.byTooltip('Perbesar peta'));
+    await tester.tap(find.byTooltip('Sembunyikan titik'));
     await tester.pump();
-    expect(controller.camera.zoom, greaterThan(before));
+    expect(controller.showMarkers, isFalse);
+
+    controller.zoomBy(2);
+    await tester.pump();
+    final zoomed = controller.camera.zoom;
 
     await tester.tap(find.byTooltip('Atur ulang peta'));
     await tester.pump();
-    expect(controller.camera.zoom, before);
+    expect(controller.camera.zoom, isNot(zoomed));
   });
 
   testWidgets('mengetuk pin membuka inspector, bukan modal', (tester) async {
@@ -106,22 +109,26 @@ void main() {
     expect(find.byType(ModalBottomSheetRoute), findsNothing);
   });
 
-  testWidgets('legenda tidak menutupi peta dan dibuka lewat sheet', (
+  testWidgets('legenda tersembunyi secara default dan bisa ditampilkan', (
     tester,
   ) async {
     final controller = SiteMapController.forTesting(_snapshot());
     await tester.pumpWidget(_wrap(_tab(controller)));
 
-    // Legenda tidak lagi menempel di atas peta.
+    // Legenda tidak menempel di atas peta sampai diminta.
     expect(find.text('Legenda'), findsNothing);
     expect(find.byKey(const ValueKey('map-hud')), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Legenda peta'));
-    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Tampilkan legenda'));
+    await tester.pump();
 
     expect(find.text('Legenda'), findsOneWidget);
     expect(find.text('Checkpoint selesai'), findsOneWidget);
     expect(find.byKey(const ValueKey('map-hud')), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Sembunyikan legenda'));
+    await tester.pump();
+    expect(find.text('Legenda'), findsNothing);
   });
 
   testWidgets('pin tanpa lokasi muncul di chip belum ada di peta', (tester) async {

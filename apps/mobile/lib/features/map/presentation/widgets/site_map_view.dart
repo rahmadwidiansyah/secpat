@@ -88,6 +88,8 @@ class _SiteMapViewState extends State<SiteMapView> {
                       isDark: Theme.of(context).brightness == Brightness.dark,
                     ),
                     showLabels: controller.showLabels,
+                    showDesignOverlay: controller.showDesign,
+                    showMarkers: controller.showMarkers,
                     guardPlan: controller.guardPlan,
                     satelliteTiles: controller.satelliteTiles,
                     showSatellite: controller.layer == MapLayer.satellite,
