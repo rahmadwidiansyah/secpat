@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { onMounted, onUnmounted, ref } from 'vue';
 import { RefreshCw } from '@lucide/vue';
 import * as admin from '../../api/admin';
+import { startVisiblePolling } from '../../lib/polling';
 import { formatDateTime } from '../../lib/datetime';
 import { formatStatusLabel, statusBadgeClass } from '../../lib/status';
 import PageTopbar from '../../components/layout/PageTopbar.vue';
@@ -25,8 +26,8 @@ const loading = ref(true);
 const error = ref<string | null>(null);
 const statusFilter = ref('');
 
-async function load() {
-  loading.value = true;
+async function load(silent = false) {
+  if (!silent) loading.value = true;
   error.value = null;
   try {
     rows.value = await admin.list(
@@ -36,18 +37,26 @@ async function load() {
   } catch {
     error.value = 'Tidak bisa memuat sesi tugas.';
   } finally {
-    loading.value = false;
+    if (!silent) loading.value = false;
   }
 }
 
-onMounted(load);
+let stopPolling: (() => void) | undefined;
+
+onMounted(() => {
+  // Polling senyap supaya tabel tetap terbarui tanpa spinner tiap 30 detik.
+  stopPolling = startVisiblePolling(() => load(true), 30_000);
+  void load();
+});
+
+onUnmounted(() => stopPolling?.());
 </script>
 
 <template>
   <main>
     <PageTopbar title="Duty monitor" subtitle="Riwayat check-in dan check-out satpam bertugas">
       <template #actions>
-        <button type="button" class="secondary" :disabled="loading" @click="load">
+        <button type="button" class="secondary" :disabled="loading" @click="load()">
           <RefreshCw class="icon-xs" :class="{ 'spin-anim': loading }" aria-hidden="true" /> Segarkan
         </button>
       </template>
@@ -56,7 +65,7 @@ onMounted(load);
     <div class="filters">
       <label>
         Status sesi
-        <select v-model="statusFilter" @change="load">
+        <select v-model="statusFilter" @change="load()">
           <option value="">Semua status</option>
           <option value="active">Aktif</option>
           <option value="completed">Selesai</option>
