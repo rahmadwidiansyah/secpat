@@ -315,10 +315,9 @@ class _SecPatAppState extends State<SecPatApp> {
         _incidentBloc.add(const RefreshUrgentIncidents());
       },
       uploadToken: (token) async {
-        final deviceId = await widget.secureStorage.getServerDeviceId();
-        if (deviceId == null) return;
-        await apiClient.post('/devices/fcm-token', data: {
-          'device_id': deviceId,
+        final deviceUuid = await apiClient.getOrCreateDeviceUuid();
+        await apiClient.post('/api/v1/devices/fcm-token', data: {
+          'device_uuid': deviceUuid,
           'fcm_token': token,
         });
       },

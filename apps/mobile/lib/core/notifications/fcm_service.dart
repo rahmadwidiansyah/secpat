@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
 
 import 'fcm_route.dart';
 
@@ -44,16 +45,28 @@ class FcmService {
     final options = fcmOptionsFromEnvironment();
     if (options == null) return;
 
-    await Firebase.initializeApp(options: options);
-    final messaging = FirebaseMessaging.instance;
-    await messaging.requestPermission();
+    try {
+      await Firebase.initializeApp(options: options);
+      final messaging = FirebaseMessaging.instance;
+      await messaging.requestPermission();
 
-    _tokenRefresh = messaging.onRegistered.listen(uploadToken);
-    await messaging.register();
+      // v17's register()/onRegistered expose the Firebase Installation ID,
+      // but FCM HTTP v1 targets registration tokens, so keep getToken().
+      // ignore: deprecated_member_use
+      final token = await messaging.getToken();
+      if (token != null && token.isNotEmpty) {
+        await uploadToken(token);
+      }
+      // ignore: deprecated_member_use
+      _tokenRefresh = messaging.onTokenRefresh.listen(uploadToken);
 
-    _messages
-      ..add(FirebaseMessaging.onMessage.listen(_dispatch))
-      ..add(FirebaseMessaging.onMessageOpenedApp.listen(_dispatch));
+      _messages
+        ..add(FirebaseMessaging.onMessage.listen(_dispatch))
+        ..add(FirebaseMessaging.onMessageOpenedApp.listen(_dispatch));
+    } catch (error) {
+      // Push bersifat pelengkap: kegagalan FCM tidak boleh mematikan app.
+      debugPrint('FCM init gagal: $error');
+    }
   }
 
   void _dispatch(RemoteMessage message) {
