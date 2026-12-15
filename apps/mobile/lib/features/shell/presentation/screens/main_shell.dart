@@ -22,7 +22,6 @@ import '../../../notifications/presentation/screens/notifications_screen.dart';
 import '../../../recap/domain/performance_recap.dart';
 import '../../../recap/presentation/screens/recap_screen.dart';
 import '../../../recap/presentation/screens/targets_screen.dart';
-import '../../../settings/presentation/screens/settings_screen.dart';
 import '../../../site/presentation/screens/site_hub_screen.dart';
 import '../../../incident/presentation/screens/urgent_inbox_screen.dart';
 import '../../../map/data/site_map_repository.dart';
@@ -34,12 +33,15 @@ import '../../../map/presentation/site_map_controller.dart';
 import '../../../patrol/domain/entities/patrol_session.dart' as patrol_entity;
 import '../../../patrol/domain/entities/route_checkpoint.dart' as patrol_entity;
 import '../../../patrol/presentation/bloc/patrol_bloc.dart';
-import '../../../patrol/presentation/bloc/patrol_event.dart';
+import '../../../patrol/presentation/bloc/patrol_event.dart' hide PatrolEvent;
 import '../../../patrol/presentation/bloc/patrol_state.dart';
 import '../../../patrol/presentation/widgets/qr_scanner_widget.dart';
+import '../../../presence/data/presence_repository.dart';
 import '../../../duty/domain/entities/duty_assignment.dart';
 import '../../../duty/presentation/screens/duty_home_screen.dart';
 import '../../../sync/presentation/bloc/sync_bloc.dart';
+import '../../../tasks/domain/task_history.dart';
+import '../../../tasks/presentation/screens/task_history_screen.dart';
 import '../../../tasks/presentation/screens/tasks_tab.dart';
 import 'profile_screen.dart';
 import '../widgets/identity_header.dart';
@@ -69,9 +71,12 @@ class _MainShellState extends State<MainShell> {
   StreamSubscription<SyncState>? _syncSub;
   SyncStatus? _lastSyncStatus;
 
-  int _selectedIndex = 0;
-  bool _tasksBuilt = false;
+  int _selectedIndex = 1;
+  bool _tasksBuilt = true;
   String? _bootstrappedUserId;
+  Stream<Map<String, int>>? _roundsStream;
+  String? _roundsUserId;
+  bool _onDuty = false;
 
   @visibleForTesting
   SiteMapController get mapController => _mapController;
@@ -107,6 +112,46 @@ class _MainShellState extends State<MainShell> {
     return state is Authenticated ? state.user.id : null;
   }
 
+  Future<void> _loadPresence() async {
+    final repository = context.read<PresenceRepository>();
+    final online = await repository.isOnDuty();
+    if (!mounted) return;
+    setState(() => _onDuty = online);
+  }
+
+  Future<void> _setOnDuty(bool online) async {
+    final repository = context.read<PresenceRepository>();
+    final result = await repository.setOnDuty(online);
+    if (!mounted) return;
+    setState(() => _onDuty = result.online);
+    if (result.error != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(result.error!)));
+    }
+  }
+
+  /// Completed rounds per assignment for the signed-in guard, memoised so a
+  /// rebuild does not resubscribe the stream.
+  Stream<Map<String, int>>? _completedRoundsStream() {
+    final userId = _currentUserId();
+    if (userId == _roundsUserId) return _roundsStream;
+    _roundsUserId = userId;
+    final database = widget.database;
+    _roundsStream = database == null || userId == null
+        ? null
+        : database.patrolSessionsDao
+            .watchCompletedPatrolSessionsForGuard(userId)
+            .map((sessions) {
+            final counts = <String, int>{};
+            for (final session in sessions) {
+              counts[session.assignmentId] =
+                  (counts[session.assignmentId] ?? 0) + 1;
+            }
+            return counts;
+          });
+    return _roundsStream;
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -122,6 +167,7 @@ class _MainShellState extends State<MainShell> {
       patrolBloc.add(ActivePatrolSessionSubscriptionRequested(userId));
       unawaited(_mapController.refresh());
       unawaited(_mapController.startPositionUpdates());
+      unawaited(_loadPresence());
     }
 
     _patrolSub ??= context.read<PatrolBloc>().stream.listen((_) {
@@ -168,6 +214,10 @@ class _MainShellState extends State<MainShell> {
   }
 
   Future<void> _openPage(String title) async {
+    if (title == 'Jadwal & Tugas') {
+      await _openScheduleTasksPage();
+      return;
+    }
     final database = widget.database;
     final repository = _mapRepository;
     if (database == null || repository == null) {
@@ -278,12 +328,102 @@ class _MainShellState extends State<MainShell> {
           ),
         );
 
-      case 'Pengaturan & Bantuan':
-        _push(const SettingsScreen());
-
       default:
         _openComingSoon(title);
     }
+  }
+
+  /// Full schedule & task page behind the drawer entry. The home tab keeps
+  /// showing today only; here every assignment and worked round is listed.
+  Future<void> _openScheduleTasksPage() async {
+    final database = widget.database;
+    final userId = _currentUserId();
+    if (database == null || userId == null) {
+      _openComingSoon('Jadwal & Tugas');
+      return;
+    }
+
+    final rows = await database.schedulesDao.getAssignmentsForGuard(userId);
+    final sessions = await database.patrolSessionsDao
+        .getPatrolSessionsForGuardSince(userId, DateTime.utc(2000));
+
+    final eventsBySession = <String, List<PatrolEvent>>{};
+    final roundsByAssignment = <String, int>{};
+    for (final session in sessions) {
+      final events = await database.patrolEventsDao
+          .getPatrolEventsBySession(session.id);
+      eventsBySession[session.id] = events;
+      if (session.status == 'completed') {
+        roundsByAssignment[session.assignmentId] =
+            (roundsByAssignment[session.assignmentId] ?? 0) + 1;
+      }
+    }
+
+    final routeNames = {
+      for (final row in rows)
+        row.assignment.id: row.route?.name ?? row.assignment.routeId,
+    };
+
+    final schedules = [
+      for (final row in rows)
+        ScheduleTaskEntry(
+          assignmentId: row.assignment.id,
+          routeName: row.route?.name ?? row.assignment.routeId,
+          shiftName: row.shift?.name ?? row.schedule.shiftId,
+          windowStartAt: row.assignment.windowStartAt,
+          windowEndAt: row.assignment.windowEndAt,
+          status: row.assignment.status,
+          expectedRounds: row.assignment.expectedPatrolCount,
+          completedRounds: roundsByAssignment[row.assignment.id] ?? 0,
+        ),
+    ];
+
+    final rounds = [
+      for (final session in sessions.reversed)
+        RoundHistoryEntry(
+          sessionId: session.id,
+          routeName: routeNames[session.assignmentId] ?? 'Rute patroli',
+          startedAt: session.startedAtDevice,
+          completedAt: session.completedAtDevice,
+          status: session.status,
+          checkpointCount: eventsBySession[session.id]?.length ?? 0,
+          photoCount: eventsBySession[session.id]
+                  ?.where((event) => event.photoPath != null)
+                  .length ??
+              0,
+        ),
+    ];
+
+    Future<List<RoundCheckpointEntry>> loadCheckpoints(
+      String sessionId,
+    ) async {
+      final events = eventsBySession[sessionId] ?? const <PatrolEvent>[];
+      final checkpoints = <String, Checkpoint?>{};
+      final entries = <RoundCheckpointEntry>[];
+      for (final event in events) {
+        final checkpoint = checkpoints[event.checkpointId] ??=
+            await database.checkpointsDao.getCheckpoint(event.checkpointId);
+        entries.add(
+          RoundCheckpointEntry(
+            checkpointName: checkpoint?.name ?? event.checkpointId,
+            checkpointCode: checkpoint?.code ?? '-',
+            occurredAt: event.occurredAtDevice,
+            photoPath: event.photoPath,
+            selfiePath: event.selfiePath,
+          ),
+        );
+      }
+      return entries;
+    }
+
+    if (!mounted) return;
+    _push(
+      TaskHistoryScreen(
+        schedules: schedules,
+        rounds: rounds,
+        loadRoundCheckpoints: loadCheckpoints,
+      ),
+    );
   }
 
   patrol_entity.PatrolSession _toEntitySession(PatrolSession row) =>
@@ -438,11 +578,9 @@ class _MainShellState extends State<MainShell> {
             role: user?.role ?? 'guard',
             onClose: () => _scaffoldKey.currentState?.closeDrawer(),
             onOpenLegacy: _openLegacy,
-            onSelectTasksTab: () => setState(() {
-              _selectedIndex = 1;
-              _tasksBuilt = true;
-            }),
             onOpenPage: _openPage,
+            onDuty: _onDuty,
+            onToggleOnDuty: () => unawaited(_setOnDuty(!_onDuty)),
           );
         },
       ),
@@ -498,6 +636,11 @@ class _MainShellState extends State<MainShell> {
                               onStartRound: _startRound,
                               onCompleteRound: _completeRound,
                               onCheckOut: _checkOut,
+                              onDuty: _onDuty,
+                              onSetOnDuty: (online) =>
+                                  unawaited(_setOnDuty(online)),
+                              completedRoundsByAssignment:
+                                  _completedRoundsStream(),
                             )
                           : const SizedBox.shrink(),
                     ],
@@ -555,6 +698,7 @@ class _MainShellState extends State<MainShell> {
                         return IdentityHeader(
                           name: user?.name ?? 'Satpam',
                           role: user?.role ?? 'guard',
+                          userId: user?.id,
                           dutyLabel: _dutyLabel(dutyState),
                           checkpointLabel:
                               active == null ? '–' : '$done/$required',

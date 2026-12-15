@@ -23,7 +23,14 @@ void main() {
       ],
       'attachments': [
         {'id': 'x'},
-        {'id': 'y'},
+        {
+          'id': 'y',
+          'media': {
+            'id': 'm2',
+            'mime_type': 'image/jpeg',
+            'download_path': '/api/v1/evidences/m2/download',
+          },
+        },
       ],
     });
 
@@ -32,6 +39,10 @@ void main() {
     expect(detail.actions.single.mediaCount, 1);
     expect(detail.actions.single.occurredAt, DateTime.utc(2026, 12, 12, 3));
     expect(detail.attachmentCount, 2);
+    expect(detail.attachments, hasLength(2));
+    expect(detail.attachments.last.downloadPath, '/api/v1/evidences/m2/download');
+    expect(detail.attachments.last.isImage, isTrue);
+    expect(detail.actions.single.media.single.id, 'm1');
     expect(detail.isUrgent, isTrue);
     expect(detail.incident.id, 'i1');
   });

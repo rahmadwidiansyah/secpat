@@ -346,12 +346,10 @@ class SyncPullProcessor {
 
   Future<void> _applyPatrolSession(Map<String, dynamic> payload) async {
     final serverId = _string(payload['id']);
-    final routeId = _string(payload['route_id']);
-    final challenges = payload['selfie_challenges'];
-    if (serverId == null || routeId == null || challenges is! List) return;
+    if (serverId == null) return;
 
     // The plan is stored per route, so only the session that is actually
-    // running may overwrite it. Historical sessions must not clobber the
+    // running may be changed. Historical sessions must not clobber the
     // current offline plan.
     final active = await (_db.select(_db.patrolSessions)
           ..where((t) => t.status.equals('active')))
@@ -367,6 +365,18 @@ class SyncPullProcessor {
     } on FormatException {
       return;
     }
+
+    // A supervisor closed this round on the server (device/system error):
+    // finish it locally too so the guard is not stuck in an endless round.
+    if (_string(payload['status']) == 'completed') {
+      await _db.patrolSessionsDao
+          .completePatrolSession(active.id, DateTime.now().toUtc());
+      return;
+    }
+
+    final routeId = _string(payload['route_id']);
+    final challenges = payload['selfie_challenges'];
+    if (routeId == null || challenges is! List) return;
 
     // A server echo for this session is stale while local writes are still
     // queued: do not overwrite the plan the guard is currently working with.

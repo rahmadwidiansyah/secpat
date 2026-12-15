@@ -78,6 +78,11 @@ void main() {
     final controller = SiteMapController.forTesting(_snapshot());
     await tester.pumpWidget(_wrap(_tab(controller)));
 
+    // Shortcut tersembunyi di balik satu tombol sampai dibuka.
+    expect(find.byTooltip('Tampilan 2D'), findsNothing);
+    await tester.tap(find.byTooltip('Kontrol peta'));
+    await tester.pump();
+
     await tester.tap(find.byTooltip('Tampilan 2D'));
     await tester.pump();
     expect(controller.camera.is3D, isFalse);
@@ -118,6 +123,9 @@ void main() {
     // Legenda tidak menempel di atas peta sampai diminta.
     expect(find.text('Legenda'), findsNothing);
     expect(find.byKey(const ValueKey('map-hud')), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Kontrol peta'));
+    await tester.pump();
 
     await tester.tap(find.byTooltip('Tampilkan legenda'));
     await tester.pump();

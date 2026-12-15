@@ -78,6 +78,24 @@ class OutboxDao {
         .get();
   }
 
+  /// Whether a pending entry of one of [eventTypes] mentions [fragment]
+  /// (e.g. a session id) in its payload.
+  Future<bool> hasPendingEventFor(
+    Iterable<String> eventTypes,
+    String fragment,
+  ) async {
+    final types = eventTypes.toList(growable: false);
+    if (types.isEmpty) return false;
+    final row = await (_db.select(_db.outbox)
+          ..where((t) =>
+              t.status.equals('pending') &
+              t.eventType.isIn(types) &
+              t.payloadJson.like('%$fragment%'))
+          ..limit(1))
+        .getSingleOrNull();
+    return row != null;
+  }
+
   /// Whether a pending entry's payload mentions [fragment] (e.g. a session id),
   /// regardless of how many entries are queued.
   Future<bool> hasPendingPayloadContaining(String fragment) async {

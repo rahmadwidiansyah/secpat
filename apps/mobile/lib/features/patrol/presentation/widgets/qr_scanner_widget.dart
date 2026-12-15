@@ -39,6 +39,7 @@ class _QrScannerScreenState extends State<QrScannerScreen>
     with SingleTickerProviderStateMixin {
   MobileScannerController controller = MobileScannerController();
   bool _isProcessing = false;
+  bool _saving = false;
   String? _lastScannedCode;
   bool _torchEnabled = false;
   late final AnimationController _laser;
@@ -76,6 +77,25 @@ class _QrScannerScreenState extends State<QrScannerScreen>
             Positioned(top: 0, left: 0, right: 0, child: _topBar()),
             Center(child: _viewfinder()),
             Positioned(left: 20, right: 20, bottom: 90, child: _instructionCard()),
+            if (_saving)
+              Positioned.fill(
+                child: ColoredBox(
+                  color: Colors.black54,
+                  child: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const CircularProgressIndicator(color: Colors.white),
+                        const SizedBox(height: 14),
+                        const Text(
+                          'Menyimpan bukti patroli…',
+                          style: TextStyle(color: Colors.white),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
       ),
@@ -325,6 +345,9 @@ class _QrScannerScreenState extends State<QrScannerScreen>
     final photos = outcome.photos;
     final first = photos.isNotEmpty ? photos.first : null;
     final extras = photos.length > 1 ? photos.sublist(1) : const <CapturedPhoto>[];
+    // GPS lookup can take seconds and the guard would otherwise stare at a
+    // frozen scanner, so show progress from here until the event is recorded.
+    setState(() => _saving = true);
     final position = await _captureLocation();
     if (!mounted) return;
 
@@ -914,6 +937,9 @@ class _QrScannerScreenState extends State<QrScannerScreen>
   }
 
   void _resetProcessing() {
+    if (mounted) {
+      setState(() => _saving = false);
+    }
     Future.delayed(const Duration(seconds: 2), () {
       if (mounted) {
         setState(() {

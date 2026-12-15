@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:secpat_mobile/features/map/domain/map_models.dart';
+import 'package:secpat_mobile/features/map/domain/map_projection.dart';
 import 'package:secpat_mobile/features/map/domain/site_layout.dart';
 import 'package:secpat_mobile/features/map/presentation/site_map_controller.dart';
 
@@ -24,6 +25,21 @@ void main() {
     expect(controller.camera.zoom, greaterThanOrEqualTo(0.65));
     expect(controller.camera.panX, 0);
     expect(controller.camera.panY, 0);
+  });
+
+  test('focusPlan memusatkan kamera ke titik plan', () {
+    final controller = SiteMapController.forTesting(_snapshot());
+    controller.updateViewport(const Size(400, 700));
+    controller.focusPlan(const Offset(120, -60), zoom: 2);
+
+    final screen = projectPoint(
+      plan: const Offset(120, -60),
+      camera: controller.camera,
+      size: const Size(400, 700),
+    );
+
+    expect(screen.dx, closeTo(200, 0.5));
+    expect(screen.dy, closeTo(350, 0.5));
   });
 
   test('gestur pengguna menghentikan auto-fit saat viewport berubah', () {
@@ -54,14 +70,31 @@ void main() {
     expect(controller.camera.is3D, isFalse);
   });
 
-  test('lapisan satelit bisa dipilih tanpa tile tersimpan', () {
+  test('default satelit dengan desain sembunyi dan siklus layer lengkap', () {
     final controller = SiteMapController.forTesting(_snapshot());
 
-    expect(controller.layer, MapLayer.schematic);
-    controller.setLayer(MapLayer.satellite);
-
     expect(controller.layer, MapLayer.satellite);
+    expect(controller.showDesign, isFalse);
     expect(controller.satelliteTiles, isEmpty);
+
+    controller.toggleLayer();
+    expect(controller.layer, MapLayer.terrain);
+
+    controller.toggleLayer();
+    expect(controller.layer, MapLayer.schematic);
+
+    controller.toggleLayer();
+    expect(controller.layer, MapLayer.satellite);
+  });
+
+  test('zoom out maksimum berhenti di framing penuh compound', () {
+    final controller = SiteMapController.forTesting(_snapshot());
+    controller.updateViewport(const Size(360, 780));
+    final fitZoom = controller.camera.zoom;
+
+    controller.setZoom(0.05);
+
+    expect(controller.camera.zoom, closeTo(fitZoom, 1e-9));
   });
 
   test('atur ulang mengembalikan framing otomatis', () {

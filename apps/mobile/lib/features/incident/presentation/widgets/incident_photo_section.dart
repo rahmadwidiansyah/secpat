@@ -8,8 +8,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:secpat_mobile/features/incident/domain/repositories/incident_repository.dart';
-import 'package:secpat_mobile/features/patrol/domain/usecases/take_checkpoint_photo_usecase.dart';
+import 'package:secpat_mobile/core/camera/camera_cover.dart';
+import 'package:secpat_mobile/core/camera/geotag_stamp.dart';
+import 'package:secpat_mobile/core/location/geotag_snapshot.dart';
+import 'package:secpat_mobile/core/widgets/photo_preview.dart';
+import 'package:secpat_mobile/features/incident/domain/repositories/incident_repository.dart';import 'package:secpat_mobile/features/patrol/domain/usecases/take_checkpoint_photo_usecase.dart';
 
 /// Posisi GPS sederhana untuk lampiran foto, menghindari dependensi
 /// [Position] geolocator pada widget test.
@@ -42,6 +45,8 @@ class IncidentPhotoSection extends StatefulWidget {
   final IncidentPhotoCaptureFn? capturePhoto;
   final IncidentGpsProviderFn? getGps;
   final TakeCheckpointPhotoUseCase? takePhoto;
+  /// Memberi tahu formulir induk saat foto masih diproses (geotag, GPS).
+  final ValueChanged<bool>? onBusyChanged;
 
   const IncidentPhotoSection({
     super.key,
@@ -51,6 +56,7 @@ class IncidentPhotoSection extends StatefulWidget {
     this.capturePhoto,
     this.getGps,
     this.takePhoto,
+    this.onBusyChanged,
   });
 
   @override
@@ -70,8 +76,8 @@ class _IncidentPhotoSectionState extends State<IncidentPhotoSection> {
 
   Future<void> _addPhoto() async {
     if (_busy || _photos.length >= widget.maxPhotos) return;
+    _setBusy(true);
     setState(() {
-      _busy = true;
       _error = null;
     });
     try {
@@ -103,11 +109,27 @@ class _IncidentPhotoSectionState extends State<IncidentPhotoSection> {
       widget.onPhotosChanged(_photos);
     } catch (_) {
       if (mounted) {
+        _setBusy(false);
         setState(() {
-          _busy = false;
           _error = 'Gagal mengambil foto. Coba lagi.';
         });
       }
+    }
+  }
+
+  void _setBusy(bool busy) {
+    if (!mounted) return;
+    setState(() => _busy = busy);
+    widget.onBusyChanged?.call(busy);
+  }
+
+  Future<void> _previewPhoto(IncidentPhotoParams photo) async {
+    try {
+      final bytes = await File(photo.filePath).readAsBytes();
+      if (!mounted) return;
+      await showPhotoPreview(context, bytes: bytes, title: 'Foto insiden');
+    } catch (_) {
+      // File bisa sudah terhapus; pratinjau tidak boleh memblokir formulir.
     }
   }
 
@@ -156,10 +178,31 @@ class _IncidentPhotoSectionState extends State<IncidentPhotoSection> {
             runSpacing: 8,
             children: [
               for (var i = 0; i < _photos.length; i++)
-                _PhotoThumb(
-                  key: ValueKey(_photos[i].filePath),
-                  photo: _photos[i],
-                  onDelete: () => _removePhoto(i),
+                GestureDetector(
+                  onTap: () => _previewPhoto(_photos[i]),
+                  child: _PhotoThumb(
+                    key: ValueKey(_photos[i].filePath),
+                    photo: _photos[i],
+                    onDelete: () => _removePhoto(i),
+                  ),
+                ),
+              if (_busy)
+                Container(
+                  width: 72,
+                  height: 72,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                    ),
+                  ),
+                  child: const Center(
+                    child: SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  ),
                 ),
             ],
           ),
@@ -276,8 +319,20 @@ class _IncidentCameraCaptureScreenState
     try {
       final shot = await _controller!.takePicture();
       final bytes = await _compress(shot.path);
+      if (bytes == null) return;
+      final geo = await captureGeotag();
+      final stamped = stampGeotag(
+        bytes,
+        title: 'Laporan insiden',
+        at: DateTime.now(),
+        address: geo.address,
+        latitude: geo.latitude,
+        longitude: geo.longitude,
+        accuracyM: geo.accuracyM,
+        mapTile: geo.mapTile,
+      );
       if (!mounted) return;
-      Navigator.of(context).pop(bytes);
+      Navigator.of(context).pop(stamped);
     } catch (e) {
       debugPrint('Capture error: $e');
       if (mounted) setState(() => _capturing = false);
@@ -288,19 +343,19 @@ class _IncidentCameraCaptureScreenState
     final dir = await getTemporaryDirectory();
     var result = await FlutterImageCompress.compressWithFile(
       sourcePath,
-      quality: 80,
+      quality: 92,
       format: CompressFormat.jpeg,
     );
     if (result == null) return null;
 
     var finalBytes = result;
-    if (finalBytes.length > 1024 * 1024) {
+    if (finalBytes.length > 3 * 1024 * 1024) {
       final secondPassPath =
           '${dir.path}/incident_${DateTime.now().microsecondsSinceEpoch}.jpg';
       await File(secondPassPath).writeAsBytes(result);
       final result2 = await FlutterImageCompress.compressWithFile(
         secondPassPath,
-        quality: 55,
+        quality: 78,
         format: CompressFormat.jpeg,
       );
       if (result2 != null) finalBytes = result2;
@@ -328,13 +383,20 @@ class _IncidentCameraCaptureScreenState
           ? const Center(child: CircularProgressIndicator())
           : Column(
               children: [
-                Expanded(child: CameraPreview(_controller!)),
+                Expanded(child: CameraPreviewCover(controller: _controller!)),
+                if (_capturing) const LinearProgressIndicator(),
                 Padding(
                   padding: const EdgeInsets.all(12),
                   child: FilledButton.icon(
                     onPressed: _capturing ? null : _capture,
-                    icon: const Icon(Icons.camera_alt),
-                    label: const Text('Ambil Foto'),
+                    icon: _capturing
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.camera_alt),
+                    label: Text(_capturing ? 'Memproses geotag…' : 'Ambil Foto'),
                   ),
                 ),
               ],

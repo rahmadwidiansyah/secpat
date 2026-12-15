@@ -4,7 +4,6 @@ import 'package:geolocator/geolocator.dart';
 import 'package:intl/intl.dart';
 
 import 'package:secpat_mobile/core/database/app_database.dart' show AppDatabase;
-import 'package:secpat_mobile/core/emergency/emergency_call_helper.dart';
 import 'package:secpat_mobile/core/theme/app_theme.dart';
 import 'package:secpat_mobile/core/widgets/glass_card.dart';
 import 'package:secpat_mobile/core/widgets/page_header.dart';
@@ -17,6 +16,7 @@ import 'package:secpat_mobile/features/incident/domain/repositories/incident_rep
 import 'package:secpat_mobile/features/incident/domain/usecases/create_incident_usecase.dart';
 import 'package:secpat_mobile/features/incident/presentation/widgets/incident_photo_section.dart';
 import 'package:secpat_mobile/features/incident/presentation/widgets/incident_status_pill.dart';
+import 'package:secpat_mobile/core/emergency/sos_action.dart';
 
 class IncidentReportScreen extends StatefulWidget {
   const IncidentReportScreen({super.key});
@@ -34,6 +34,7 @@ class _IncidentReportScreenState extends State<IncidentReportScreen> {
   bool _initialized = false;
   bool _loading = true;
   bool _submitting = false;
+  bool _photosBusy = false;
   List<IncidentPriority> _priorities = const [];
   List<Incident> _incidents = const [];
   List<IncidentPhotoParams> _photos = const [];
@@ -321,8 +322,8 @@ class _IncidentReportScreenState extends State<IncidentReportScreen> {
                             Expanded(
                               flex: 2,
                               child: FilledButton.icon(
-                                onPressed: _submitting ? null : _submit,
-                                icon: _submitting
+                                onPressed: _submitting || _photosBusy ? null : _submit,
+                                icon: _submitting || _photosBusy
                                     ? const SizedBox(
                                         width: 16,
                                         height: 16,
@@ -533,6 +534,7 @@ class _IncidentReportScreenState extends State<IncidentReportScreen> {
           IncidentPhotoSection(
             key: ValueKey('photos-${_formRevision}'),
             onPhotosChanged: (photos) => _photos = photos,
+            onBusyChanged: (busy) => setState(() => _photosBusy = busy),
             maxPhotos: 5,
             initialPhotos: _photos,
           ),
@@ -619,7 +621,7 @@ class _IncidentReportScreenState extends State<IncidentReportScreen> {
               actions: [
                 IconButton(
                   tooltip: 'Panggil Darurat',
-                  onPressed: () => EmergencyCallHelper().showAndCall(context),
+                  onPressed: () => showSosAction(context),
                   icon: const Icon(Icons.phone_in_talk, size: 18),
                 ),
               ],

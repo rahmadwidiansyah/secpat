@@ -1,5 +1,52 @@
 import '../../domain/entities/incident.dart';
 
+/// Satu media (foto dokumentasi) milik insiden atau tindak lanjutnya.
+class IncidentMediaView {
+  final String id;
+  final String? mediaRole;
+  final String? mimeType;
+  final String? downloadPath;
+  final String? sha256;
+  final DateTime? capturedAt;
+
+  const IncidentMediaView({
+    required this.id,
+    this.mediaRole,
+    this.mimeType,
+    this.downloadPath,
+    this.sha256,
+    this.capturedAt,
+  });
+
+  factory IncidentMediaView.fromJson(Map<String, dynamic> json) {
+    // Lampiran membungkus media asset di kunci `media`; media tindakan juga.
+    final raw = json['media'];
+    final media =
+        raw is Map ? Map<String, dynamic>.from(raw) : json;
+    final captured = media['captured_at_device'];
+    return IncidentMediaView(
+      id: media['id']?.toString() ?? '',
+      mediaRole: media['media_role']?.toString() ??
+          json['attachment_type']?.toString(),
+      mimeType: media['mime_type']?.toString(),
+      downloadPath: media['download_path']?.toString(),
+      sha256: media['sha256']?.toString(),
+      capturedAt: captured is String ? DateTime.tryParse(captured) : null,
+    );
+  }
+
+  bool get isImage => mimeType?.startsWith('image/') ?? false;
+
+  static List<IncidentMediaView> listFrom(dynamic value) {
+    if (value is! List) return const [];
+    return value
+        .whereType<Map>()
+        .map((item) => IncidentMediaView.fromJson(item.cast<String, dynamic>()))
+        .where((media) => media.id.isNotEmpty)
+        .toList(growable: false);
+  }
+}
+
 /// One entry of an incident's read-only chronology.
 class IncidentActionView {
   final String id;
@@ -8,6 +55,7 @@ class IncidentActionView {
   final String? actorName;
   final DateTime? occurredAt;
   final int mediaCount;
+  final List<IncidentMediaView> media;
 
   const IncidentActionView({
     required this.id,
@@ -16,6 +64,7 @@ class IncidentActionView {
     this.actorName,
     this.occurredAt,
     this.mediaCount = 0,
+    this.media = const [],
   });
 
   factory IncidentActionView.fromJson(Map<String, dynamic> json) {
@@ -30,6 +79,7 @@ class IncidentActionView {
           ? DateTime.tryParse(json['occurred_at'] as String)
           : null,
       mediaCount: media is List ? media.length : 0,
+      media: IncidentMediaView.listFrom(media),
     );
   }
 }
@@ -39,12 +89,14 @@ class IncidentActionView {
 class IncidentDetail {
   final Incident incident;
   final List<IncidentActionView> actions;
+  final List<IncidentMediaView> attachments;
   final int attachmentCount;
   final bool isUrgent;
 
   const IncidentDetail({
     required this.incident,
     this.actions = const [],
+    this.attachments = const [],
     this.attachmentCount = 0,
     this.isUrgent = false,
   });
@@ -88,6 +140,7 @@ class IncidentDetail {
                 .toList(growable: false)
           : const [],
       attachmentCount: attachments is List ? attachments.length : 0,
+      attachments: IncidentMediaView.listFrom(attachments),
       isUrgent: priority is Map && priority['code']?.toString() == 'urgent',
     );
   }

@@ -7,6 +7,11 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:secpat_mobile/core/camera/camera_cover.dart';
+import 'package:secpat_mobile/core/camera/geotag_stamp.dart';
+import 'package:secpat_mobile/core/location/reverse_geocoder.dart';
+import 'package:secpat_mobile/core/location/static_map_tile.dart';
+import 'package:secpat_mobile/core/widgets/photo_preview.dart';
 import 'package:secpat_mobile/features/patrol/domain/entities/patrol_session.dart';
 import 'package:secpat_mobile/features/patrol/domain/entities/scan_result.dart';
 import 'package:secpat_mobile/features/patrol/presentation/bloc/patrol_bloc.dart';
@@ -44,6 +49,10 @@ class _GpsPhotoScreenState extends State<GpsPhotoScreen> {
   bool _isCapturing = false;
   bool _isSaving = false;
   Position? _currentPosition;
+  String? _address;
+  List<int>? _mapTile;
+  Offset? _mapPin;
+  bool _geotagLoading = false;
   Uint8List? _photoBytes;
   Uint8List? _selfieBytes;
 
@@ -110,6 +119,28 @@ class _GpsPhotoScreenState extends State<GpsPhotoScreen> {
           _currentPosition = position;
         });
       }
+      // Alamat di-cache lokal, jadi hanya satu lookup per kompleks.
+      // Alamat dan tile peta di-cache lokal, jadi hanya satu lookup per kompleks.
+      if (mounted) setState(() => _geotagLoading = true);
+      try {
+        final address = await ReverseGeocoder()
+            .addressFor(position.latitude, position.longitude);
+        final mapTile = await StaticMapTile()
+            .bytesFor(position.latitude, position.longitude);
+        final mapPin = StaticMapTile.pinFraction(
+          position.latitude,
+          position.longitude,
+        );
+        if (mounted) {
+          setState(() {
+            _address = address;
+            _mapTile = mapTile;
+            _mapPin = mapPin;
+          });
+        }
+      } finally {
+        if (mounted) setState(() => _geotagLoading = false);
+      }
     } catch (e) {
       debugPrint('Location error: $e');
     }
@@ -150,21 +181,21 @@ class _GpsPhotoScreenState extends State<GpsPhotoScreen> {
     var result = await FlutterImageCompress.compressAndGetFile(
       file.absolute.path,
       targetPath,
-      quality: 80,
-      minWidth: 1920,
-      minHeight: 1080,
+      quality: 92,
+      minWidth: 2560,
+      minHeight: 1440,
       format: CompressFormat.jpeg,
     );
     if (result == null) return null;
 
     var compressed = File(result.path);
-    if (await compressed.length() > 1024 * 1024) {
+    if (await compressed.length() > 3 * 1024 * 1024) {
       final result2 = await FlutterImageCompress.compressAndGetFile(
         compressed.absolute.path,
         '${dir.path}/patrol_${DateTime.now().microsecondsSinceEpoch}_v2.jpg',
-        quality: 55,
-        minWidth: 1280,
-        minHeight: 720,
+        quality: 78,
+        minWidth: 1920,
+        minHeight: 1080,
         format: CompressFormat.jpeg,
       );
       if (result2 != null) compressed = File(result2.path);
@@ -198,7 +229,7 @@ class _GpsPhotoScreenState extends State<GpsPhotoScreen> {
     return _photoBytes != null || _selfieBytes != null;
   }
 
-  void _save() {
+  Future<void> _save() async {
     if (!_canSave) {
       _showError('Foto, selfie, dan lokasi GPS diperlukan');
       return;
@@ -208,14 +239,45 @@ class _GpsPhotoScreenState extends State<GpsPhotoScreen> {
       _isSaving = true;
     });
 
+    final position = _currentPosition!;
+    final title = '${widget.scan.checkpoint.code} · ${widget.scan.checkpoint.name}';
+    final at = DateTime.now();
+    final photoBytes = _needsPhoto && _photoBytes != null
+        ? stampGeotag(
+            _photoBytes!,
+            title: title,
+            at: at,
+            address: _address,
+            mapTile: _mapTile,
+            mapPin: _mapPin,
+            latitude: position.latitude,
+            longitude: position.longitude,
+            accuracyM: position.accuracy,
+          )
+        : null;
+    final selfieBytes = _needsSelfie && _selfieBytes != null
+        ? stampGeotag(
+            _selfieBytes!,
+            title: '$title (selfie)',
+            at: at,
+            address: _address,
+            mapTile: _mapTile,
+            mapPin: _mapPin,
+            latitude: position.latitude,
+            longitude: position.longitude,
+            accuracyM: position.accuracy,
+          )
+        : null;
+
+    if (!mounted) return;
     context.read<PatrolBloc>().add(CaptureCheckpointMediaRequested(
           session: widget.session,
           scan: widget.scan,
-          photoBytes: _needsPhoto ? _photoBytes : null,
-          selfieBytes: _needsSelfie ? _selfieBytes : null,
-          latitude: _currentPosition!.latitude,
-          longitude: _currentPosition!.longitude,
-          accuracy: _currentPosition!.accuracy,
+          photoBytes: photoBytes,
+          selfieBytes: selfieBytes,
+          latitude: position.latitude,
+          longitude: position.longitude,
+          accuracy: position.accuracy,
           qrSignature: widget.qrSignature,
           qrPublicKeyUsed: widget.qrPublicKeyUsed,
         ));
@@ -268,6 +330,22 @@ class _GpsPhotoScreenState extends State<GpsPhotoScreen> {
                   if (_needsPhoto) _buildPhotoSection(),
                   if (_needsSelfie) _buildSelfieSection(),
                   const SizedBox(height: 24),
+                  if (_geotagLoading) ...[
+                    Row(
+                      children: [
+                        const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Text('Menyiapkan alamat & peta geotag…'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                  ],
                   FilledButton.icon(
                     onPressed: _canSave ? _save : null,
                     icon: _isSaving
@@ -314,8 +392,15 @@ class _GpsPhotoScreenState extends State<GpsPhotoScreen> {
           AspectRatio(
             aspectRatio: 3 / 4,
             child: _photoBytes == null
-                ? CameraPreview(_photoController!)
-                : Image.memory(_photoBytes!, fit: BoxFit.cover),
+                ? CameraPreviewCover(controller: _photoController!)
+                : GestureDetector(
+                    onTap: () => showPhotoPreview(
+                      context,
+                      bytes: _photoBytes!,
+                      title: 'Foto checkpoint',
+                    ),
+                    child: Image.memory(_photoBytes!, fit: BoxFit.cover),
+                  ),
           ),
           Padding(
             padding: const EdgeInsets.all(12),
@@ -342,9 +427,16 @@ class _GpsPhotoScreenState extends State<GpsPhotoScreen> {
             aspectRatio: 3 / 4,
             child: _selfieBytes == null
                 ? (_selfieController != null
-                    ? CameraPreview(_selfieController!)
+                    ? CameraPreviewCover(controller: _selfieController!)
                     : const Center(child: Text('Kamera depan tidak tersedia')))
-                : Image.memory(_selfieBytes!, fit: BoxFit.cover),
+                : GestureDetector(
+                    onTap: () => showPhotoPreview(
+                      context,
+                      bytes: _selfieBytes!,
+                      title: 'Selfie checkpoint',
+                    ),
+                    child: Image.memory(_selfieBytes!, fit: BoxFit.cover),
+                  ),
           ),
           Padding(
             padding: const EdgeInsets.all(12),

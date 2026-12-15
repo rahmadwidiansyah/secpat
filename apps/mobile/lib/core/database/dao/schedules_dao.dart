@@ -75,10 +75,35 @@ class SchedulesDao {
     return rows.map(_mapRow).toList();
   }
 
+  /// Returns every assignment for [guardUserId], whatever the duty date, for
+  /// the full schedule & task page. Ordered newest first.
+  Future<List<ScheduleAssignmentRow>> getAssignmentsForGuard(
+    String guardUserId,
+  ) async {
+    final query = _db.select(_db.assignments).join([
+      innerJoin(
+        _db.schedules,
+        _db.schedules.id.equalsExp(_db.assignments.scheduleId),
+      ),
+      leftOuterJoin(
+        _db.routes,
+        _db.routes.id.equalsExp(_db.assignments.routeId),
+      ),
+      leftOuterJoin(
+        _db.shifts,
+        _db.shifts.id.equalsExp(_db.schedules.shiftId),
+      ),
+    ])
+      ..where(_db.assignments.guardUserId.equals(guardUserId))
+      ..orderBy([OrderingTerm.desc(_db.assignments.windowStartAt)]);
+
+    final rows = await query.get();
+    return rows.map(_mapRow).toList();
+  }
+
   /// Returns one assignment with its schedule, route and shift, regardless of
   /// the duty date. Used to validate a check-in against its window.
-  Future<ScheduleAssignmentRow?> getAssignmentRow(String assignmentId) async {
-    final query = _db.select(_db.assignments).join([
+  Future<ScheduleAssignmentRow?> getAssignmentRow(String assignmentId) async {    final query = _db.select(_db.assignments).join([
       innerJoin(
         _db.schedules,
         _db.schedules.id.equalsExp(_db.assignments.scheduleId),

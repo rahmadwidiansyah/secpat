@@ -231,16 +231,16 @@ class SatelliteTileLoader {
       .replaceAll('{x}', '$x')
       .replaceAll('{y}', '$y');
 
-  double _tileX(double longitude, double n) =>
-      ((longitude + 180) / 360 * n).floorToDouble();
+  int _tileX(double longitude, double n) =>
+      ((longitude + 180) / 360 * n).floor();
 
-  double _tileY(double latitude, double n) {
+  int _tileY(double latitude, double n) {
     final rad = latitude * math.pi / 180;
     return ((1 -
                 math.log(math.tan(rad) + 1 / math.cos(rad)) / math.pi) /
             2 *
             n)
-        .floorToDouble();
+        .floor();
   }
 
   double _lngForTileX(int x, double n) => x / n * 360 - 180;

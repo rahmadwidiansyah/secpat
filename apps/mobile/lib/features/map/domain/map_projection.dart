@@ -3,14 +3,14 @@ import 'dart:ui';
 
 import 'map_models.dart';
 
-const double _minZoom = 0.2;
+const double _minZoom = 0.1;
 const double _maxZoom = 4.0;
 const double _minPitch = 0.62;
 const double _maxPitch = 1.54;
 const double _pi = math.pi;
 
 const MapCamera mapCamera3D =
-    MapCamera(yaw: 0.32, pitch: 0.95, zoom: 1, is3D: true);
+    MapCamera(yaw: 0.32, pitch: 0.8, zoom: 1, is3D: true);
 const MapCamera mapCamera2D =
     MapCamera(yaw: 0, pitch: 1.54, zoom: 1, is3D: false);
 
@@ -37,7 +37,7 @@ Offset projectPoint({
 double depthOf({required Offset plan, required MapCamera camera}) =>
     plan.dx * math.sin(camera.yaw) + plan.dy * math.cos(camera.yaw);
 
-MapCamera clampCamera(MapCamera camera, {Size? size}) {
+MapCamera clampCamera(MapCamera camera, {Size? size, double minZoom = _minZoom}) {
   var yaw = camera.yaw;
   while (yaw > _pi) {
     yaw -= 2 * _pi;
@@ -58,7 +58,7 @@ MapCamera clampCamera(MapCamera camera, {Size? size}) {
   return camera.copyWith(
     yaw: yaw,
     pitch: camera.pitch.clamp(_minPitch, _maxPitch),
-    zoom: camera.zoom.clamp(_minZoom, _maxZoom),
+    zoom: camera.zoom.clamp(minZoom, _maxZoom),
     panX: panX,
     panY: panY,
   );

@@ -12,6 +12,7 @@ import 'package:uuid/uuid.dart';
 
 import '../datasources/sync_remote_datasource.dart';
 import '../../domain/repositories/sync_repository.dart';
+import '../../domain/sync_retry_policy.dart';
 import 'media_upload_coordinator.dart';
 import 'sync_pull_coordinator.dart';
 
@@ -50,6 +51,7 @@ class SyncRepositoryImpl implements SyncRepository {
   final MediaUploadCoordinator? _mediaUploadCoordinator;
   final UrgentIncidentPuller? _urgentIncidentPuller;
   final IncidentsDao? _incidentsDao;
+  final Future<void> Function()? _presenceHeartbeat;
   final Uuid _uuid;
 
   bool _pushing = false;
@@ -66,6 +68,7 @@ class SyncRepositoryImpl implements SyncRepository {
     MediaUploadCoordinator? mediaUploadCoordinator,
     UrgentIncidentPuller? urgentIncidentPuller,
     IncidentsDao? incidentsDao,
+    Future<void> Function()? presenceHeartbeat,
     Uuid uuid = const Uuid(),
   })  : _outboxDao = outboxDao,
         _syncStateDao = syncStateDao,
@@ -75,6 +78,7 @@ class SyncRepositoryImpl implements SyncRepository {
         _mediaUploadCoordinator = mediaUploadCoordinator,
         _urgentIncidentPuller = urgentIncidentPuller,
         _incidentsDao = incidentsDao,
+        _presenceHeartbeat = presenceHeartbeat,
         _uuid = uuid;
 
   @override
@@ -205,6 +209,14 @@ class SyncRepositoryImpl implements SyncRepository {
   }
 
   Future<SyncResult> _syncAllOnce() async {
+    // Keep the on-duty heartbeat fresh before pushing, so a check-in queued in
+    // this run is not refused as GUARD_NOT_ON_DUTY.
+    try {
+      await _presenceHeartbeat?.call();
+    } catch (_) {
+      // Presence must never block the outbox.
+    }
+
     final allPending = await _outboxDao.getPendingOutbox(limit: 50);
     if (allPending.isEmpty) return const SyncResult();
 
@@ -368,7 +380,14 @@ class SyncRepositoryImpl implements SyncRepository {
           await _writeIdMap('duty_id_map', dutyIdMap);
           await markSynced(entry);
         } catch (e) {
-          await markRetry(entry, _errorMessage('DUTY_START_FAILED', e));
+          final message = _errorMessage('DUTY_START_FAILED', e);
+          // A 4xx (e.g. the guard already has an active session) cannot fix
+          // itself by retrying the same payload.
+          if (isRetryableSyncError(e)) {
+            await markRetry(entry, message);
+          } else {
+            await markRejected(entry, message);
+          }
         }
         continue;
       }
@@ -609,7 +628,14 @@ class SyncRepositoryImpl implements SyncRepository {
           );
           await markSynced(entry);
         } catch (e) {
-          await markRetry(entry, _errorMessage('PATROL_COMPLETE_FAILED', e));
+          final message = _errorMessage('PATROL_COMPLETE_FAILED', e);
+          // 422 means the server's evidence gate refused it; retrying the same
+          // payload forever cannot succeed, so surface it as rejected.
+          if (isRetryableSyncError(e)) {
+            await markRetry(entry, message);
+          } else {
+            await markRejected(entry, message);
+          }
         }
         continue;
       }
@@ -625,7 +651,18 @@ class SyncRepositoryImpl implements SyncRepository {
             _string(payload['id']);
         final serverDutyId = localDutyId == null ? null : dutyIdMap[localDutyId];
         if (serverDutyId == null) {
-          await markRetry(entry, 'MISSING_DUTY_SESSION_ID_MAPPING');
+          // Wait only while the matching start event may still deliver a
+          // mapping; otherwise this checkout can never succeed.
+          final startPending = localDutyId != null &&
+              await _outboxDao.hasPendingEventFor(
+                _supportedDutyStartEvents,
+                localDutyId,
+              );
+          if (startPending) {
+            await markRetry(entry, 'MISSING_DUTY_SESSION_ID_MAPPING');
+          } else {
+            await markRejected(entry, 'MISSING_DUTY_SESSION_ID_MAPPING');
+          }
           continue;
         }
 
@@ -640,7 +677,12 @@ class SyncRepositoryImpl implements SyncRepository {
           );
           await markSynced(entry);
         } catch (e) {
-          await markRetry(entry, _errorMessage('DUTY_END_FAILED', e));
+          final message = _errorMessage('DUTY_END_FAILED', e);
+          if (isRetryableSyncError(e)) {
+            await markRetry(entry, message);
+          } else {
+            await markRejected(entry, message);
+          }
         }
         continue;
       }
@@ -957,15 +999,21 @@ class SyncRepositoryImpl implements SyncRepository {
       final status = error.response?.statusCode;
       final responseData = error.response?.data;
       String? serverMessage;
+      String? details;
       if (responseData is Map) {
         serverMessage = responseData['message']?.toString() ??
             responseData['code']?.toString() ??
             responseData['error_code']?.toString();
+        if (responseData['details'] != null) {
+          final raw = jsonEncode(responseData['details']);
+          details = raw.length > 240 ? '${raw.substring(0, 240)}…' : raw;
+        }
       }
       return [
         prefix,
         if (status != null) 'HTTP_$status',
         ?serverMessage,
+        if (details != null) 'detail: $details',
         error.message,
       ].where((part) => part != null && part.isNotEmpty).join(': ');
     }

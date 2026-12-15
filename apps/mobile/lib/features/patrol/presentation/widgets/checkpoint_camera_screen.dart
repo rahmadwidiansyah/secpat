@@ -6,6 +6,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:secpat_mobile/core/camera/camera_cover.dart';
+import 'package:secpat_mobile/core/camera/geotag_stamp.dart';
+import 'package:secpat_mobile/core/location/geotag_snapshot.dart';
+import 'package:secpat_mobile/core/widgets/photo_preview.dart';
 import 'package:secpat_mobile/features/patrol/domain/entities/checklist_item.dart';
 
 /// Simple checkpoint camera: switch lens, toggle flash, compress captures
@@ -121,11 +125,25 @@ class _CheckpointCameraScreenState extends State<CheckpointCameraScreen> {
       final shot = await controller.takePicture();
       final compressed = await _compress(File(shot.path));
       if (compressed == null) return;
-      final bytes = await compressed.readAsBytes();
+
+      final geo = await captureGeotag();
+      final stamped = stampGeotag(
+        await compressed.readAsBytes(),
+        title: widget.title,
+        at: DateTime.now(),
+        address: geo.address,
+        latitude: geo.latitude,
+        longitude: geo.longitude,
+        accuracyM: geo.accuracyM,
+        mapTile: geo.mapTile,
+      );
+      // Tulis balik agar hash dan isi file selalu sama.
+      await compressed.writeAsBytes(stamped, flush: true);
+
       final photo = CapturedPhoto(
         path: compressed.path,
-        sha256: sha256.convert(bytes).toString(),
-        fileSize: bytes.length,
+        sha256: sha256.convert(stamped).toString(),
+        fileSize: stamped.length,
       );
       if (!mounted) return;
       HapticFeedback.mediumImpact();
@@ -133,6 +151,16 @@ class _CheckpointCameraScreenState extends State<CheckpointCameraScreen> {
       if (!widget.multi) Navigator.pop(context, _photos);
     } finally {
       if (mounted) setState(() => _capturing = false);
+    }
+  }
+
+  Future<void> _previewPhoto(CapturedPhoto photo) async {
+    try {
+      final bytes = await File(photo.path).readAsBytes();
+      if (!mounted) return;
+      await showPhotoPreview(context, bytes: bytes, title: 'Foto checkpoint');
+    } catch (_) {
+      // File sementara bisa sudah terhapus; pratinjau tidak boleh memblokir.
     }
   }
 
@@ -144,21 +172,21 @@ class _CheckpointCameraScreenState extends State<CheckpointCameraScreen> {
     var result = await FlutterImageCompress.compressAndGetFile(
       file.absolute.path,
       targetPath,
-      quality: 80,
-      minWidth: 1920,
-      minHeight: 1080,
+      quality: 92,
+      minWidth: 2560,
+      minHeight: 1440,
       format: CompressFormat.jpeg,
     );
     if (result == null) return null;
 
     var compressed = File(result.path);
-    if (await compressed.length() > 1024 * 1024) {
+    if (await compressed.length() > 3 * 1024 * 1024) {
       final second = await FlutterImageCompress.compressAndGetFile(
         compressed.absolute.path,
         '${dir.path}/checkpoint_${DateTime.now().microsecondsSinceEpoch}_v2.jpg',
-        quality: 55,
-        minWidth: 1280,
-        minHeight: 720,
+        quality: 78,
+        minWidth: 1920,
+        minHeight: 1080,
         format: CompressFormat.jpeg,
       );
       if (second != null) compressed = File(second.path);
@@ -209,7 +237,7 @@ class _CheckpointCameraScreenState extends State<CheckpointCameraScreen> {
                 child: CircularProgressIndicator(color: Colors.white),
               )
             else
-              CameraPreview(controller),
+              CameraPreviewCover(controller: controller),
             if (ready)
               IgnorePointer(
                 child: Center(
@@ -225,6 +253,25 @@ class _CheckpointCameraScreenState extends State<CheckpointCameraScreen> {
               ),
             Positioned(top: 0, left: 0, right: 0, child: _topBar()),
             Positioned(bottom: 0, left: 0, right: 0, child: _bottomDock()),
+            if (_capturing)
+              Positioned.fill(
+                child: ColoredBox(
+                  color: Colors.black54,
+                  child: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: const [
+                        CircularProgressIndicator(color: Colors.white),
+                        SizedBox(height: 12),
+                        Text(
+                          'Memproses geotag…',
+                          style: TextStyle(color: Colors.white),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
       ),
@@ -306,19 +353,17 @@ class _CheckpointCameraScreenState extends State<CheckpointCameraScreen> {
         children: [
           if (_photos.isNotEmpty) ...[
             Wrap(
-              spacing: 8,
-              runSpacing: 8,
+              spacing: 10,
+              runSpacing: 10,
               alignment: WrapAlignment.center,
               children: [
                 for (final photo in _photos)
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: Image.file(
-                      File(photo.path),
-                      width: 48,
-                      height: 48,
-                      fit: BoxFit.cover,
-                    ),
+                  _CapturedThumb(
+                    key: ValueKey(photo.path),
+                    photo: photo,
+                    onTap: () => _previewPhoto(photo),
+                    onDelete: () =>
+                        setState(() => _photos.remove(photo)),
                   ),
               ],
             ),
@@ -361,24 +406,77 @@ class _CheckpointCameraScreenState extends State<CheckpointCameraScreen> {
               ),
             ],
           ),
-          if (_photos.isNotEmpty)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: () => setState(() => _photos.removeLast()),
-                icon: const Icon(
-                  Icons.delete_outline,
-                  size: 18,
-                  color: Color(0xFFA1A1AA),
-                ),
-                label: const Text(
-                  'Hapus foto terakhir',
-                  style: TextStyle(color: Color(0xFFA1A1AA)),
+        ],
+      ),
+    );
+  }
+}
+
+class _CapturedThumb extends StatelessWidget {
+  const _CapturedThumb({
+    super.key,
+    required this.photo,
+    required this.onTap,
+    required this.onDelete,
+  });
+
+  final CapturedPhoto photo;
+  final VoidCallback onTap;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Semantics(
+          button: true,
+          label: 'Pratinjau foto',
+          child: GestureDetector(
+            onTap: onTap,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Image.file(
+                File(photo.path),
+                width: 56,
+                height: 56,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => Container(
+                  width: 56,
+                  height: 56,
+                  color: const Color(0xFF1C1C22),
+                  child: const Icon(
+                    Icons.broken_image,
+                    size: 20,
+                    color: Color(0xFFA1A1AA),
+                  ),
                 ),
               ),
             ),
-        ],
-      ),
+          ),
+        ),
+        Positioned(
+          top: -6,
+          right: -6,
+          child: Semantics(
+            button: true,
+            label: 'Hapus foto',
+            child: GestureDetector(
+              onTap: onDelete,
+              child: Container(
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFDC2626),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: const Color(0xFF0E0E12)),
+                ),
+                child: const Icon(Icons.close, size: 14, color: Colors.white),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

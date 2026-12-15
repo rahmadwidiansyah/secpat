@@ -96,4 +96,15 @@ class PatrolSessionsDao {
           ..orderBy([(t) => OrderingTerm.asc(t.startedAtDevice)]))
         .get();
   }
+
+  /// Completed rounds for [guardUserId], watched so the task labels update as
+  /// soon as a round is finished.
+  Stream<List<PatrolSession>> watchCompletedPatrolSessionsForGuard(
+    String guardUserId,
+  ) {
+    return (_db.select(_db.patrolSessions)
+          ..where((t) =>
+              t.guardUserId.equals(guardUserId) & t.status.equals('completed')))
+        .watch();
+  }
 }

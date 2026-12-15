@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:dio/dio.dart';
 import 'package:drift/drift.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matcher/matcher.dart' as matcher;
@@ -14,6 +15,7 @@ class _FakeSyncRemoteDataSource implements SyncRemoteDataSource {
   List<Map<String, dynamic>> pushResults = const [];
 
   bool failPush = false;
+  Object? dutyStartError;
 
   String startDutyReturns = 'server-duty';
   String startPatrolReturns = 'server-patrol';
@@ -35,6 +37,7 @@ class _FakeSyncRemoteDataSource implements SyncRemoteDataSource {
       'assignment_id': assignmentId,
       'check_in_device_at': checkInDeviceAt?.toIso8601String(),
     };
+    if (dutyStartError != null) throw dutyStartError!;
     return startDutyReturns;
   }
 
@@ -207,6 +210,70 @@ void main() {
       createdAt: createdAt ?? DateTime.now().toUtc(),
     ));
   }
+
+  DioException httpError(int status) => DioException(
+        requestOptions: RequestOptions(path: '/api/v1/duty-sessions/start'),
+        response: Response(
+          requestOptions: RequestOptions(path: '/api/v1/duty-sessions/start'),
+          statusCode: status,
+        ),
+      );
+
+  test('409 duty start ditolak, bukan diulang selamanya', () async {
+    remote.dutyStartError = httpError(409);
+    await insertOutbox('event-duty-start', 'duty.started', {
+      'duty_session_id': 'local-duty',
+      'assignment_id': 'assignment-1',
+    });
+
+    final result = await syncAll();
+
+    expect(result.rejected, 1);
+    expect(result.retryable, 0);
+    expect(await database.outboxDao.getPendingCount(), 0);
+  });
+
+  test('start yang ditolak membuat checkout tanpa mapping ikut ditolak',
+      () async {
+    remote.dutyStartError = httpError(409);
+    await insertOutbox(
+      'event-duty-start',
+      'duty.started',
+      {'duty_session_id': 'local-duty', 'assignment_id': 'assignment-1'},
+      createdAt: DateTime.utc(2026, 12, 7, 8, 0, 0),
+    );
+    await insertOutbox(
+      'event-duty-end',
+      'duty.end_requested',
+      {
+        'duty_session_id': 'local-duty',
+        'check_out_device_at': DateTime.utc(2026, 12, 7, 9, 0, 0)
+            .toIso8601String(),
+      },
+      createdAt: DateTime.utc(2026, 12, 7, 9, 0, 0),
+    );
+
+    final result = await syncAll();
+
+    expect(result.rejected, 2);
+    expect(result.retryable, 0);
+    expect(await database.outboxDao.getPendingCount(), 0);
+    expect(remote.calls, isNot(contains('duty.end')));
+  });
+
+  test('kegagalan jaringan pada start duty tetap diulang', () async {
+    remote.dutyStartError = Exception('network down');
+    await insertOutbox('event-duty-start', 'duty.started', {
+      'duty_session_id': 'local-duty',
+      'assignment_id': 'assignment-1',
+    });
+
+    final result = await syncAll();
+
+    expect(result.retryable, 1);
+    expect(result.rejected, 0);
+    expect(await database.outboxDao.getPendingCount(), 1);
+  });
 
   test('replays duty + patrol session + checkpoint events in order', () async {
     final t0 = DateTime.utc(2026, 12, 7, 8, 0, 0);

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../incident/presentation/widgets/authenticated_media_image.dart';
 
 /// What the sync affordance should communicate at a glance.
 enum SyncIndicator { synced, syncing, pending, failed, offline }
@@ -17,6 +18,7 @@ class IdentityHeader extends StatelessWidget {
     required this.urgentCount,
     required this.onOpenDrawer,
     required this.onSyncTap,
+    this.userId,
     this.syncIndicator = SyncIndicator.synced,
   });
 
@@ -27,6 +29,7 @@ class IdentityHeader extends StatelessWidget {
   final int urgentCount;
   final VoidCallback onOpenDrawer;
   final VoidCallback onSyncTap;
+  final String? userId;
   final SyncIndicator syncIndicator;
 
   String get _initials {
@@ -51,18 +54,31 @@ class IdentityHeader extends StatelessWidget {
               child: Container(
                 width: 38,
                 height: 38,
-                alignment: Alignment.center,
+                padding: const EdgeInsets.all(1.5),
                 decoration: BoxDecoration(
                   color: glass.accentSoft,
                   shape: BoxShape.circle,
                   border: Border.all(color: glass.accentBorder),
                 ),
-                child: Text(
-                  _initials,
-                  style: TextStyle(
-                    color: glass.accentText,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 13,
+                child: ClipOval(
+                  child: AuthenticatedMediaImage(
+                    path: userId == null
+                        ? null
+                        : '/api/v1/auth/avatar/$userId',
+                    width: 35,
+                    height: 35,
+                    placeholder: Container(
+                      alignment: Alignment.center,
+                      color: glass.accentSoft,
+                      child: Text(
+                        _initials,
+                        style: TextStyle(
+                          color: glass.accentText,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),

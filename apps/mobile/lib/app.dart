@@ -44,6 +44,7 @@ import 'package:secpat_mobile/features/master_sync/domain/usecases/sync_master_d
 import 'package:secpat_mobile/features/patrol/data/datasources/patrol_local_datasource.dart';
 import 'package:secpat_mobile/features/patrol/data/datasources/patrol_remote_datasource.dart';
 import 'package:secpat_mobile/features/patrol/data/repositories/patrol_repository_impl.dart';
+import 'package:secpat_mobile/features/presence/data/presence_repository.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/complete_patrol_usecase.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/get_active_patrol_session_usecase.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/get_patrol_events_usecase.dart';
@@ -71,6 +72,7 @@ import 'package:secpat_mobile/features/sync/presentation/bloc/sync_bloc.dart';
 import 'package:secpat_mobile/features/incident/data/datasources/incident_local_datasource.dart';
 import 'package:secpat_mobile/features/incident/data/datasources/incident_remote_datasource.dart';
 import 'package:secpat_mobile/features/incident/data/repositories/incident_repository_impl.dart';
+import 'package:secpat_mobile/features/incident/data/repositories/sos_repository.dart';
 import 'package:secpat_mobile/features/incident/domain/repositories/incident_repository.dart';
 import 'package:secpat_mobile/features/incident/domain/usecases/acknowledge_incident_usecase.dart';
 import 'package:secpat_mobile/features/incident/domain/usecases/get_urgent_incidents_usecase.dart';
@@ -100,6 +102,8 @@ class _SecPatAppState extends State<SecPatApp> {
   late final SyncBloc _syncBloc;
   late final IncidentBloc _incidentBloc;
   late final IncidentRepository _incidentRepository;
+  late final PresenceRepository _presenceRepository;
+  late final SosRepository _sosRepository;
   late final RecordFaceVerificationUseCase _recordFaceVerificationUseCase;
   late final SyncMasterDataUseCase _syncMasterDataUseCase;
   AppLifecycleListener? _lifecycle;
@@ -121,6 +125,12 @@ class _SecPatAppState extends State<SecPatApp> {
 
     final database = widget.database;
     final apiClient = ApiClient(secureStorage: widget.secureStorage);
+    final presenceRepository = PresenceRepository(
+      apiClient: apiClient,
+      database: database,
+    );
+    _presenceRepository = presenceRepository;
+    _sosRepository = SosRepository(apiClient: apiClient);
 
     final authRepository = AuthRepositoryImpl(
       AuthLocalDataSourceImpl(widget.secureStorage),
@@ -256,6 +266,7 @@ class _SecPatAppState extends State<SecPatApp> {
       mediaUploadCoordinator: mediaUploadCoordinator,
       urgentIncidentPuller: () => pullUrgentIncidentsUseCase(),
       incidentsDao: database.incidentsDao,
+      presenceHeartbeat: presenceRepository.heartbeat,
     );
     _syncBloc = SyncBloc(
       syncPushUseCase: SyncPushUseCase(syncRepository),
@@ -425,6 +436,8 @@ class _SecPatAppState extends State<SecPatApp> {
           BlocProvider<SyncBloc>.value(value: _syncBloc),
           BlocProvider<IncidentBloc>.value(value: _incidentBloc),
           RepositoryProvider<IncidentRepository>.value(value: _incidentRepository),
+          RepositoryProvider<PresenceRepository>.value(value: _presenceRepository),
+          RepositoryProvider<SosRepository>.value(value: _sosRepository),
           RepositoryProvider<AppDatabase>.value(value: widget.database),
           RepositoryProvider<RecordFaceVerificationUseCase>.value(
             value: _recordFaceVerificationUseCase,

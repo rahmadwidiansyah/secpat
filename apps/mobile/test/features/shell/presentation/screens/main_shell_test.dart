@@ -11,6 +11,7 @@ import 'package:secpat_mobile/features/duty/presentation/bloc/duty_bloc.dart';
 import 'package:secpat_mobile/features/duty/presentation/bloc/duty_event.dart';
 import 'package:secpat_mobile/features/duty/presentation/bloc/duty_state.dart';
 import 'package:secpat_mobile/features/incident/presentation/bloc/incident_bloc.dart';
+import 'package:secpat_mobile/features/incident/data/repositories/sos_repository.dart';
 import 'package:secpat_mobile/features/incident/domain/repositories/incident_repository.dart';
 import 'package:secpat_mobile/features/map/presentation/screens/map_tab.dart';
 import 'package:secpat_mobile/features/patrol/presentation/bloc/patrol_bloc.dart';
@@ -19,6 +20,7 @@ import 'package:secpat_mobile/features/patrol/domain/entities/patrol_event.dart'
 import 'package:secpat_mobile/features/patrol/domain/entities/patrol_session.dart' as patrol_entity;
 import 'package:secpat_mobile/features/patrol/domain/entities/route_checkpoint.dart' as patrol_entity;
 import 'package:secpat_mobile/features/patrol/presentation/bloc/patrol_state.dart';
+import 'package:secpat_mobile/features/presence/data/presence_repository.dart';
 import 'package:secpat_mobile/features/shell/presentation/screens/main_shell.dart';
 import 'package:secpat_mobile/features/shell/presentation/screens/profile_screen.dart';
 import 'package:secpat_mobile/features/sync/presentation/bloc/sync_bloc.dart';
@@ -35,6 +37,10 @@ class _MockIncidentBloc extends Mock implements IncidentBloc {}
 
 class _MockIncidentRepository extends Mock implements IncidentRepository {}
 
+class _MockPresenceRepository extends Mock implements PresenceRepository {}
+
+class _MockSosRepository extends Mock implements SosRepository {}
+
 void main() {
   const user = User(
     id: 'guard-1',
@@ -50,6 +56,8 @@ void main() {
   late _MockSyncBloc syncBloc;
   late _MockIncidentBloc incidentBloc;
   late _MockIncidentRepository incidentRepository;
+  late _MockPresenceRepository presenceRepository;
+  late _MockSosRepository sosRepository;
 
   setUp(() {
     authBloc = _MockAuthBloc();
@@ -89,6 +97,15 @@ void main() {
       initialState: const IncidentState(),
     );
 
+    sosRepository = _MockSosRepository();
+    presenceRepository = _MockPresenceRepository();
+    when(() => presenceRepository.isOnDuty()).thenAnswer((_) async => false);
+    when(() => presenceRepository.setOnDuty(any())).thenAnswer(
+      (invocation) async => PresenceResult(
+        online: invocation.positionalArguments.first as bool,
+      ),
+    );
+
     incidentRepository = _MockIncidentRepository();
     when(() => incidentRepository.getPriorities()).thenAnswer((_) async => []);
     when(() => incidentRepository.getIncidentHistory(
@@ -105,8 +122,12 @@ void main() {
         BlocProvider<SyncBloc>.value(value: syncBloc),
         BlocProvider<IncidentBloc>.value(value: incidentBloc),
       ],
-      child: RepositoryProvider<IncidentRepository>.value(
-        value: incidentRepository,
+      child: MultiRepositoryProvider(
+        providers: [
+          RepositoryProvider<IncidentRepository>.value(value: incidentRepository),
+          RepositoryProvider<PresenceRepository>.value(value: presenceRepository),
+          RepositoryProvider<SosRepository>.value(value: sosRepository),
+        ],
         child: const MaterialApp(home: MainShell()),
       ),
     );
@@ -120,7 +141,7 @@ void main() {
     expect(find.text('Peta'), findsOneWidget);
     expect(find.text('Tugas'), findsOneWidget);
 
-    final mapTab = tester.widget<MapTab>(find.byType(MapTab));
+    final mapTab = tester.widget<MapTab>(find.byType(MapTab, skipOffstage: false));
     mapTab.controller.setYaw(0.5);
     final yaw = mapTab.controller.camera.yaw;
 
@@ -131,7 +152,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
-    final same = tester.widget<MapTab>(find.byType(MapTab));
+    final same = tester.widget<MapTab>(find.byType(MapTab, skipOffstage: false));
     expect(same.controller.camera.yaw, yaw);
   });
 
@@ -177,7 +198,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.text('Batal'), findsOneWidget);
-    expect(find.textContaining('Telepon ke'), findsOneWidget);
+    expect(find.text('Kirim SOS'), findsWidgets);
+    expect(find.text('Telepon 110'), findsOneWidget);
   });
 
   testWidgets('bottom nav tidak ada lagi', (tester) async {

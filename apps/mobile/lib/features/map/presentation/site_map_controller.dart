@@ -11,7 +11,7 @@ import '../domain/map_models.dart';
 import '../domain/map_projection.dart';
 
 /// Background style for the map: the drawn scheme or cached satellite imagery.
-enum MapLayer { schematic, satellite }
+enum MapLayer { schematic, satellite, terrain }
 
 /// Holds map camera, selection, and snapshot state so switching tabs does not
 /// reset the map. Writes nothing: all data comes from [SiteMapRepository].
@@ -49,11 +49,15 @@ class SiteMapController extends ChangeNotifier {
 
   bool _loading = false;
   bool _showLabels = true;
-  bool _showDesign = true;
+  bool _showDesign = false;
   bool _showMarkers = true;
   bool _showLegend = false;
   String? _error;
-  MapLayer _layer = MapLayer.schematic;
+  MapLayer _layer = MapLayer.satellite;
+  double _minZoom = 0.1;
+
+  MapCamera _clampCamera(MapCamera camera) =>
+      clampCamera(camera, size: _viewport, minZoom: _minZoom);
   bool _gestureHintVisible = true;
   List<SatelliteTile> _satelliteTiles = const [];
   bool _satelliteLoading = false;
@@ -122,7 +126,8 @@ class SiteMapController extends ChangeNotifier {
       viewport.width / (spanX * 1.15),
       viewport.height / (spanY * 1.15),
     );
-    _camera = clampCamera(_camera.copyWith(zoom: zoom, panX: 0, panY: 0));
+    _minZoom = zoom;
+    _camera = _clampCamera(_camera.copyWith(zoom: zoom, panX: 0, panY: 0));
   }
 
   MapHit? hitAt(Offset point) => hitTest(hits, point);
@@ -141,6 +146,9 @@ class SiteMapController extends ChangeNotifier {
         guardUserId: _readGuardUserId?.call(),
       );
       if (!_userAdjusted) _fitToBounds();
+      if (_layer != MapLayer.schematic && _satelliteTiles.isEmpty) {
+        unawaited(loadSatelliteTiles());
+      }
       if (_selected != null) {
         final match = _snapshot!.placements.where((p) => p.id == _selected!.id);
         _selected = match.isEmpty ? null : match.first;
@@ -162,12 +170,11 @@ class SiteMapController extends ChangeNotifier {
   void panBy(Offset delta) {
     _userAdjusted = true;
     _gestureHintVisible = false;
-    _camera = clampCamera(
+    _camera = _clampCamera(
       _camera.copyWith(
         panX: _camera.panX + delta.dx,
         panY: _camera.panY + delta.dy,
       ),
-      size: _viewport,
     );
     notifyListeners();
   }
@@ -177,7 +184,7 @@ class SiteMapController extends ChangeNotifier {
   void setZoom(double zoom) {
     _userAdjusted = true;
     _gestureHintVisible = false;
-    _camera = clampCamera(_camera.copyWith(zoom: zoom));
+    _camera = _clampCamera(_camera.copyWith(zoom: zoom));
     notifyListeners();
   }
 
@@ -196,7 +203,7 @@ class SiteMapController extends ChangeNotifier {
     _userAdjusted = true;
     _gestureHintVisible = false;
     final pitch = (_camera.pitch + delta).clamp(0.62, 1.54);
-    _camera = clampCamera(
+    _camera = _clampCamera(
       _camera.copyWith(pitch: pitch, is3D: pitch < 1.2),
     );
     notifyListeners();
@@ -205,7 +212,7 @@ class SiteMapController extends ChangeNotifier {
   /// Two-finger twist rotates the plan; the angle is absolute from gesture start.
   void setYaw(double yaw) {
     _userAdjusted = true;
-    _camera = clampCamera(_camera.copyWith(yaw: yaw));
+    _camera = _clampCamera(_camera.copyWith(yaw: yaw));
     notifyListeners();
   }
 
@@ -213,14 +220,16 @@ class SiteMapController extends ChangeNotifier {
     if (_layer == layer) return;
     _layer = layer;
     notifyListeners();
-    if (layer == MapLayer.satellite && _satelliteTiles.isEmpty) {
+    if (layer != MapLayer.schematic && _satelliteTiles.isEmpty) {
       unawaited(loadSatelliteTiles());
     }
   }
 
-  void toggleLayer() => setLayer(
-    _layer == MapLayer.satellite ? MapLayer.schematic : MapLayer.satellite,
-  );
+  void toggleLayer() => setLayer(switch (_layer) {
+        MapLayer.schematic => MapLayer.satellite,
+        MapLayer.satellite => MapLayer.terrain,
+        MapLayer.terrain => MapLayer.schematic,
+      });
 
   /// Downloads (or reuses cached) satellite tiles for the current layout.
   Future<void> loadSatelliteTiles() async {
@@ -281,21 +290,25 @@ class SiteMapController extends ChangeNotifier {
       unawaited(startPositionUpdates());
       return;
     }
+    focusPlan(plan);
+  }
 
+  /// Centers the camera on an arbitrary plan point; used by "my location" and
+  /// by visual tests that need a known target.
+  void focusPlan(Offset plan, {double? zoom}) {
     final cosYaw = math.cos(_camera.yaw);
     final sinYaw = math.sin(_camera.yaw);
     final rx = plan.dx * cosYaw - plan.dy * sinYaw;
     final ry = plan.dx * sinYaw + plan.dy * cosYaw;
-    final zoom = math.max(_camera.zoom, 1.8);
+    final targetZoom = zoom ?? math.max(_camera.zoom, 1.8);
 
     _userAdjusted = true;
-    _camera = clampCamera(
-      _camera.copyWith(
-        zoom: zoom,
-        panX: -rx * zoom,
-        panY: -ry * math.sin(_camera.pitch) * zoom,
-      ),
-      size: _viewport,
+    // Fokus eksplisit boleh memusatkan titik di luar batas pan gesture,
+    // selain itu titik jauh (mis. ujung kompleks) tidak pernah bisa di tengah.
+    final clamped = _clampCamera(_camera.copyWith(zoom: targetZoom));
+    _camera = clamped.copyWith(
+      panX: -rx * clamped.zoom,
+      panY: -ry * math.sin(clamped.pitch) * clamped.zoom,
     );
     notifyListeners();
   }

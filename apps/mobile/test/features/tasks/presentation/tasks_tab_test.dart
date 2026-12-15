@@ -82,6 +82,9 @@ void main() {
     ValueChanged<DutyAssignment>? onCheckIn,
     ValueChanged<DutyAssignment>? onStartRound,
     VoidCallback? onCompleteRound,
+    Stream<Map<String, int>>? rounds,
+    bool onDuty = true,
+    ValueChanged<bool>? onSetOnDuty,
   }) =>
       TasksTab(
         onScan: (_) {},
@@ -89,6 +92,9 @@ void main() {
         onStartRound: onStartRound ?? (_) {},
         onCompleteRound: onCompleteRound ?? () {},
         onCheckOut: () {},
+        onDuty: onDuty,
+        onSetOnDuty: onSetOnDuty ?? (_) {},
+        completedRoundsByAssignment: rounds,
       );
 
   testWidgets('kartu Siap menampilkan tombol mulai dan kartu Terlewat tidak',
@@ -121,7 +127,93 @@ void main() {
     expect(find.text('Mulai'), findsOneWidget);
   });
 
-  testWidgets('dock mulai putaran memakai assignment aktif', (tester) async {
+  testWidgets('kartu dengan putaran selesai menawarkan patroli ulang',
+      (tester) async {
+    final now = DateTime.now().toUtc();
+    whenListen(
+      dutyBloc,
+      const Stream<DutyState>.empty(),
+      initialState: SchedulesLoaded(
+        schedules: [
+          _assignment(
+            id: 'ready',
+            starts: now.subtract(const Duration(hours: 1)),
+            ends: now.add(const Duration(hours: 4)),
+          ),
+        ],
+      ),
+    );
+    await tester.pumpWidget(
+      wrap(tab(rounds: Stream.value(const {'ready': 1}))),
+    );
+    await tester.pump();
+
+    expect(find.text('Patroli Ulang'), findsOneWidget);
+    expect(find.text('1 dari 2 putaran selesai'), findsOneWidget);
+  });
+
+  testWidgets('target putaran tercapai menampilkan selesai', (tester) async {
+    final now = DateTime.now().toUtc();
+    whenListen(
+      dutyBloc,
+      const Stream<DutyState>.empty(),
+      initialState: SchedulesLoaded(
+        schedules: [
+          _assignment(
+            id: 'ready',
+            starts: now.subtract(const Duration(hours: 1)),
+            ends: now.add(const Duration(hours: 4)),
+          ),
+        ],
+        activeDutySession: DutySession(
+          id: 'ds-1',
+          assignmentId: 'ready',
+          guardUserId: 'guard-1',
+          deviceId: 'dev-1',
+          status: 'active',
+          checkInDeviceAt: now,
+        ),
+      ),
+    );
+    await tester.pumpWidget(
+      wrap(tab(rounds: Stream.value(const {'ready': 2}))),
+    );
+    await tester.pump();
+
+    expect(find.text('Semua Putaran Selesai'), findsOneWidget);
+    final button = tester.widget<FilledButton>(find.byType(FilledButton));
+    expect(button.onPressed, isNull);
+  });
+
+  testWidgets('kartu dengan target tercapai menampilkan selesai nonaktif',
+      (tester) async {
+    final now = DateTime.now().toUtc();
+    whenListen(
+      dutyBloc,
+      const Stream<DutyState>.empty(),
+      initialState: SchedulesLoaded(
+        schedules: [
+          _assignment(
+            id: 'ready',
+            starts: now.subtract(const Duration(hours: 1)),
+            ends: now.add(const Duration(hours: 4)),
+          ),
+        ],
+      ),
+    );
+
+    await tester.pumpWidget(
+      wrap(tab(rounds: Stream.value(const {'ready': 2}))),
+    );
+    await tester.pump();
+
+    expect(find.text('Selesai'), findsOneWidget);
+    final button = tester.widget<FilledButton>(find.byType(FilledButton));
+    expect(button.onPressed, isNull);
+  });
+
+  testWidgets('tombol mulai patroli memakai assignment aktif dan konfirmasi',
+      (tester) async {
     final now = DateTime.now().toUtc();
     final assignment = _assignment(
       id: 'ready',
@@ -148,8 +240,14 @@ void main() {
     await tester.pumpWidget(wrap(tab(onStartRound: (a) => started = a)));
     await tester.pump();
 
-    expect(find.text('Geser untuk mulai putaran'), findsOneWidget);
-    await tester.tap(find.byKey(SlideActionDock.thumbKey));
+    expect(find.text('Mulai Patroli'), findsOneWidget);
+    await tester.tap(find.text('Mulai Patroli'));
+    await tester.pump();
+
+    expect(find.text('Mulai patroli?'), findsOneWidget);
+    expect(started, isNull);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Mulai'));
     await tester.pump();
 
     expect(started?.assignmentId, 'ready');
@@ -174,7 +272,96 @@ void main() {
     await tester.pumpWidget(wrap(tab()));
     await tester.pump();
 
-    expect(find.text('Jadwal sudah terlewat'), findsOneWidget);
+    // Tanpa On Duty hanya jadwal yang terlihat; label status ada di kartu.
+    expect(find.text('Terlewat'), findsOneWidget);
+    expect(find.byType(SlideActionDock), findsNothing);
+  });
+
+  testWidgets('saat on duty tidak ada slider', (tester) async {
+    final now = DateTime.now().toUtc();
+    whenListen(
+      dutyBloc,
+      const Stream<DutyState>.empty(),
+      initialState: SchedulesLoaded(
+        schedules: [
+          _assignment(
+            id: 'ready',
+            starts: now.subtract(const Duration(hours: 1)),
+            ends: now.add(const Duration(hours: 4)),
+          ),
+        ],
+      ),
+    );
+
+    await tester.pumpWidget(
+      wrap(tab(rounds: Stream.value(const {'ready': 2}))),
+    );
+    await tester.pump();
+
+    expect(find.byType(SlideActionDock), findsNothing);
+    expect(find.text('Selesai'), findsOneWidget);
+  });
+
+  testWidgets('saat off duty, slider menawarkan On Duty dan mulai nonaktif',
+      (tester) async {
+    final now = DateTime.now().toUtc();
+    whenListen(
+      dutyBloc,
+      const Stream<DutyState>.empty(),
+      initialState: SchedulesLoaded(
+        schedules: [
+          _assignment(
+            id: 'ready',
+            starts: now.subtract(const Duration(hours: 1)),
+            ends: now.add(const Duration(hours: 4)),
+          ),
+        ],
+      ),
+    );
+
+    bool? toggled;
+    await tester.pumpWidget(
+      wrap(tab(onDuty: false, onSetOnDuty: (value) => toggled = value)),
+    );
+    await tester.pump();
+
+    expect(find.text('Geser untuk On Duty'), findsOneWidget);
+    expect(find.text('Geser untuk mulai tugas'), findsNothing);
+    final button = tester.widget<FilledButton>(find.byType(FilledButton));
+    expect(button.onPressed, isNull);
+
+    await tester.tap(find.byKey(SlideActionDock.thumbKey));
+    await tester.pump();
+    expect(toggled, isTrue);
+  });
+
+  testWidgets('saat on duty, tombol mulai pada kartu melakukan check-in',
+      (tester) async {
+    final now = DateTime.now().toUtc();
+    whenListen(
+      dutyBloc,
+      const Stream<DutyState>.empty(),
+      initialState: SchedulesLoaded(
+        schedules: [
+          _assignment(
+            id: 'ready',
+            starts: now.subtract(const Duration(hours: 1)),
+            ends: now.add(const Duration(hours: 4)),
+          ),
+        ],
+      ),
+    );
+
+    DutyAssignment? checkedIn;
+    await tester.pumpWidget(
+      wrap(tab(onCheckIn: (assignment) => checkedIn = assignment)),
+    );
+    await tester.pump();
+
+    await tester.tap(find.text('Mulai'));
+    await tester.pump();
+
+    expect(checkedIn?.assignmentId, 'ready');
   });
 
   testWidgets('semua checkpoint wajib selesai menampilkan selesaikan putaran',
@@ -244,10 +431,18 @@ void main() {
       ),
     );
 
-    await tester.pumpWidget(wrap(tab()));
+    var completed = false;
+    await tester.pumpWidget(wrap(tab(onCompleteRound: () => completed = true)));
     await tester.pump();
 
-    expect(find.textContaining('selesaikan putaran'), findsOneWidget);
+    expect(find.text('Selesaikan Putaran'), findsOneWidget);
+
+    await tester.tap(find.text('Selesaikan Putaran'));
+    await tester.pump();
+    expect(completed, isFalse, reason: 'belum boleh tanpa konfirmasi');
+    await tester.tap(find.widgetWithText(FilledButton, 'Selesaikan'));
+    await tester.pump();
+    expect(completed, isTrue);
   });
 
   testWidgets('timeline menandai checkpoint selesai dan wajib', (tester) async {

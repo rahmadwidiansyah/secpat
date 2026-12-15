@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:ui';
 
 /// A site plan expressed in local plan units (the design's ~0.45 m unit).
@@ -186,6 +187,7 @@ class SiteBuilding {
   final double w;
   final double d;
   final double h;
+  final double rotation;
   final List<String> aliases;
   final List<String> zones;
   final List<SitePart> parts;
@@ -200,6 +202,7 @@ class SiteBuilding {
     required this.w,
     required this.d,
     required this.h,
+    this.rotation = 0,
     this.aliases = const [],
     this.zones = const [],
     this.parts = const [],
@@ -215,6 +218,9 @@ class SiteBuilding {
         w: SiteLayout._number(json['w']),
         d: SiteLayout._number(json['d']),
         h: SiteLayout._number(json['h']),
+        rotation: json['rotation'] == null
+            ? 0
+            : -SiteLayout._number(json['rotation']) * math.pi / 180,
         aliases: SiteLayout._list(json['aliases']).map((e) => e.toString()).toList(growable: false),
         zones: SiteLayout._list(json['zones']).map((e) => e.toString()).toList(growable: false),
         parts: SiteLayout._list(json['parts'])

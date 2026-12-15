@@ -125,6 +125,22 @@ class MapPalette {
 /// Draws the isometric compound: ground, plaza, roads, extruded buildings,
 /// tower, flag, then checkpoint and incident pins. Every pin it draws is also
 /// recorded in [hits] so taps can be resolved without repainting.
+/// Urutan gambar bangunan: permukaan datar (parkir, lapangan) lebih dulu,
+/// lalu bangunan bertingkat dari belakang ke depan. Tanpa pemisahan ini, area
+/// parkir yang dekat kamera menimpa atap bangunan di belakangnya sehingga
+/// terlihat tembus pandang.
+List<SiteBuilding> paintingOrder(List<SiteBuilding> buildings, MapCamera camera) {
+  final ordered = [...buildings]..sort(
+      (a, b) => depthOf(plan: a.center, camera: camera)
+          .compareTo(depthOf(plan: b.center, camera: camera)),
+    );
+  bool flat(SiteBuilding b) => b.style == 'parking' || b.style == 'court';
+  return [
+    ...ordered.where(flat),
+    ...ordered.where((b) => !flat(b)),
+  ];
+}
+
 class SiteMapPainter extends CustomPainter {
   SiteMapPainter({
     required this.snapshot,
@@ -136,6 +152,7 @@ class SiteMapPainter extends CustomPainter {
     this.guardPlan,
     this.satelliteTiles = const [],
     this.showSatellite = false,
+    this.terrainTint = false,
     this.satelliteAttribution = '',
   });
 
@@ -149,12 +166,17 @@ class SiteMapPainter extends CustomPainter {
   /// Decoded imagery tiles (plan-space rects) drawn under the schematic layers.
   final List<SatelliteTile> satelliteTiles;
   final bool showSatellite;
+  final bool terrainTint;
   final String satelliteAttribution;
 
   /// Guard position in plan units, or null when GPS is unavailable.
   final Offset? guardPlan;
 
   final List<MapHit> hits = [];
+
+  // Layout teks mahal per frame; kunci hanya bergantung teks/ukuran/warna yang
+  // konstan selama rotasi sehingga cache ini memangkas biaya utama repaint.
+  static final Map<String, TextPainter> _textCache = {};
 
   Offset _project(Offset plan, {double z = 0, required Size size}) =>
       projectPoint(plan: plan, z: z, camera: camera, size: size);
@@ -207,6 +229,15 @@ class SiteMapPainter extends CustomPainter {
   /// to the ground under pan, zoom, yaw, and tilt without needing a map SDK.
   void _paintSatellite(Canvas canvas, Size size) {
     final paint = Paint()..color = const Color(0xFFFFFFFF);
+    if (terrainTint) {
+      // Tint medan: desaturasi ke arah hijau-coklat khas peta medan.
+      paint.colorFilter = const ColorFilter.matrix(<double>[
+        0.45, 0.25, 0.05, 0, 18,
+        0.25, 0.45, 0.08, 0, 22,
+        0.05, 0.18, 0.12, 0, 6,
+        0, 0, 0, 1, 0,
+      ]);
+    }
     for (final tile in satelliteTiles) {
       final tl = _project(tile.topLeft, size: size);
       final tr = _project(tile.topRight, size: size);
@@ -338,12 +369,7 @@ class SiteMapPainter extends CustomPainter {
   }
 
   void _paintBuildings(Canvas canvas, Size size) {
-    final ordered = [...snapshot.layout.buildings]..sort(
-        (a, b) => depthOf(plan: a.center, camera: camera)
-            .compareTo(depthOf(plan: b.center, camera: camera)),
-      );
-
-    for (final building in ordered) {
+    for (final building in paintingOrder(snapshot.layout.buildings, camera)) {
       _paintBuilding(canvas, size, building);
     }
   }
@@ -362,6 +388,7 @@ class SiteMapPainter extends CustomPainter {
           isDark: isDark,
         ),
         zoom: camera.zoom,
+        pitch: camera.pitch,
         overSatellite: showSatellite && satelliteTiles.isNotEmpty,
       ),
       building,
@@ -591,20 +618,26 @@ class SiteMapPainter extends CustomPainter {
     bool centered = false,
   }) {
     if (text.isEmpty) return;
-    final painter = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: TextStyle(
-          color: color,
-          fontSize: fontSize,
-          fontWeight: FontWeight.w600,
+    final cacheKey = '$text|$fontSize|$maxWidth|$centered|${color.toARGB32()}';
+    var painter = _textCache[cacheKey];
+    if (painter == null) {
+      if (_textCache.length > 300) _textCache.clear();
+      painter = TextPainter(
+        text: TextSpan(
+          text: text,
+          style: TextStyle(
+            color: color,
+            fontSize: fontSize,
+            fontWeight: FontWeight.w600,
+          ),
         ),
-      ),
-      textAlign: centered ? TextAlign.center : TextAlign.left,
-      textDirection: TextDirection.ltr,
-      maxLines: 2,
-      ellipsis: '…',
-    )..layout(maxWidth: maxWidth);
+        textAlign: centered ? TextAlign.center : TextAlign.left,
+        textDirection: TextDirection.ltr,
+        maxLines: 2,
+        ellipsis: '…',
+      )..layout(maxWidth: maxWidth);
+      _textCache[cacheKey] = painter;
+    }
 
     final offset = centered
         ? anchor.translate(-painter.width / 2, -painter.height / 2)

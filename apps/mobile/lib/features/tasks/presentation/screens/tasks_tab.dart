@@ -24,6 +24,9 @@ class TasksTab extends StatefulWidget {
     required this.onStartRound,
     required this.onCompleteRound,
     required this.onCheckOut,
+    required this.onDuty,
+    required this.onSetOnDuty,
+    this.completedRoundsByAssignment,
   });
 
   final ValueChanged<RouteCheckpoint> onScan;
@@ -31,6 +34,15 @@ class TasksTab extends StatefulWidget {
   final ValueChanged<DutyAssignment> onStartRound;
   final VoidCallback onCompleteRound;
   final VoidCallback onCheckOut;
+
+  /// On-duty presence: its own state, not a duty session check-in and not a
+  /// patrol round. Check-in is only offered while it is true.
+  final bool onDuty;
+  final ValueChanged<bool> onSetOnDuty;
+
+  /// Completed rounds per assignment, streamed from the database so the card
+  /// and dock labels can offer a re-patrol or mark the target as reached.
+  final Stream<Map<String, int>>? completedRoundsByAssignment;
 
   @override
   State<TasksTab> createState() => _TasksTabState();
@@ -45,32 +57,12 @@ class _TasksTabState extends State<TasksTab> {
       builder: (context, dutyState) {
         return BlocBuilder<PatrolBloc, PatrolState>(
           builder: (context, patrol) {
-            final schedules = switch (dutyState) {
-              SchedulesLoaded(:final schedules) => schedules,
-              _ => const <DutyAssignment>[],
-            };
-            final onDuty = dutyState is SchedulesLoaded
-                ? dutyState.activeDutySession != null
-                : dutyState is DutyActive;
-            final dock = _dockFor(dutyState, patrol, schedules, onDuty);
-
-            return Column(
-              children: [
-                Expanded(
-                  child: _body(dutyState, patrol, schedules, onDuty),
-                ),
-                if (dock != null)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
-                    child: SlideActionDock(
-                      label: dock.label,
-                      icon: dock.icon,
-                      semanticsLabel: dock.label,
-                      enabled: dock.enabled,
-                      onConfirmed: dock.onConfirmed ?? () {},
-                    ),
-                  ),
-              ],
+            final rounds = widget.completedRoundsByAssignment;
+            if (rounds == null) return _tab(dutyState, patrol, const {});
+            return StreamBuilder<Map<String, int>>(
+              stream: rounds,
+              builder: (context, snapshot) =>
+                  _tab(dutyState, patrol, snapshot.data ?? const {}),
             );
           },
         );
@@ -78,19 +70,60 @@ class _TasksTabState extends State<TasksTab> {
     );
   }
 
+  Widget _tab(
+    DutyState dutyState,
+    PatrolState patrol,
+    Map<String, int> roundsByAssignment,
+  ) {
+    final schedules = switch (dutyState) {
+      SchedulesLoaded(:final schedules) => schedules,
+      _ => const <DutyAssignment>[],
+    };
+    final hasDutySession = dutyState is SchedulesLoaded
+        ? dutyState.activeDutySession != null
+        : dutyState is DutyActive;
+    final dock = _dockFor();
+
+    return Column(
+      children: [
+        Expanded(
+          child:
+              _body(dutyState, patrol, schedules, hasDutySession, roundsByAssignment),
+        ),
+        if (dock != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+            child: SlideActionDock(
+              label: dock.label,
+              icon: dock.icon,
+              semanticsLabel: dock.label,
+              enabled: dock.enabled,
+              onConfirmed: dock.onConfirmed ?? () {},
+            ),
+          ),
+      ],
+    );
+  }
+
   Widget _body(
     DutyState dutyState,
     PatrolState patrol,
     List<DutyAssignment> schedules,
-    bool onDuty,
+    bool hasDutySession,
+    Map<String, int> roundsByAssignment,
   ) {
     final glass = GlassColors.of(context);
 
-    if (onDuty) {
+    if (hasDutySession) {
       final active = patrol is PatrolActive ? patrol : null;
       final required =
           active?.routeCheckpoints.where((rc) => rc.isRequired).length ?? 0;
       final done = active?.completedEvents.length ?? 0;
+      final target = _currentAssignment(dutyState, schedules);
+      final rounds =
+          target == null ? 0 : roundsByAssignment[target.assignmentId] ?? 0;
+      final expected = target?.expectedPatrolCount ?? 0;
+      final targetReached = expected > 0 && rounds >= expected;
 
       return ListView(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
@@ -133,6 +166,25 @@ class _TasksTabState extends State<TasksTab> {
               onScan: widget.onScan,
               enabled: true,
             ),
+            if (active.allRequiredCompleted) ...[
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: () async {
+                    final confirmed = await _confirmAction(
+                      title: 'Selesaikan putaran?',
+                      message:
+                          'Semua checkpoint wajib sudah selesai. Putaran ini akan ditutup.',
+                      confirmLabel: 'Selesaikan',
+                    );
+                    if (confirmed) widget.onCompleteRound();
+                  },
+                  icon: const Icon(Icons.flag_outlined),
+                  label: const Text('Selesaikan Putaran'),
+                ),
+              ),
+            ],
           ] else
             GlassCard(
               child: Column(
@@ -147,9 +199,46 @@ class _TasksTabState extends State<TasksTab> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Pilih jadwal lalu mulai putaran patroli.',
+                    targetReached
+                        ? 'Semua putaran untuk jadwal ini sudah selesai.'
+                        : 'Mulai putaran patroli saat sudah siap.',
                     style: TextStyle(color: glass.textMuted, fontSize: 12),
                   ),
+                  if (target != null) ...[
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: targetReached
+                            ? null
+                            : () async {
+                                final confirmed = await _confirmAction(
+                                  title: rounds > 0
+                                      ? 'Mulai patroli ulang?'
+                                      : 'Mulai patroli?',
+                                  message:
+                                      'Putaran ${rounds + 1} dari $expected untuk ${target.routeName}. Pastikan Anda sudah siap berkeliling.',
+                                  confirmLabel: 'Mulai',
+                                );
+                                if (confirmed) widget.onStartRound(target);
+                              },
+                        icon: Icon(
+                          targetReached
+                              ? Icons.task_alt
+                              : rounds > 0
+                                  ? Icons.replay
+                                  : Icons.play_arrow,
+                        ),
+                        label: Text(
+                          targetReached
+                              ? 'Semua Putaran Selesai'
+                              : rounds > 0
+                                  ? 'Patroli Ulang'
+                                  : 'Mulai Patroli',
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -177,8 +266,10 @@ class _TasksTabState extends State<TasksTab> {
           schedules: schedules,
           now: DateTime.now(),
           selectedId: _selected?.assignmentId,
+          roundsByAssignment: roundsByAssignment,
+          canStart: widget.onDuty,
           onSelect: _select,
-          onStart: widget.onStartRound,
+          onStart: widget.onCheckIn,
         ),
       ],
     );
@@ -198,62 +289,56 @@ class _TasksTabState extends State<TasksTab> {
     return null;
   }
 
-  _DockSpec? _dockFor(
+  DutyAssignment? _currentAssignment(
     DutyState dutyState,
-    PatrolState patrol,
     List<DutyAssignment> schedules,
-    bool onDuty,
   ) {
-    final selected = _selected ??
+    final activeAssignmentId = dutyState is SchedulesLoaded
+        ? dutyState.activeDutySession?.assignmentId
+        : null;
+    if (activeAssignmentId != null) {
+      for (final schedule in schedules) {
+        if (schedule.assignmentId == activeAssignmentId) return schedule;
+      }
+    }
+    return _selected ??
         _firstReady(schedules) ??
         (schedules.isEmpty ? null : schedules.first);
+  }
 
-    if (onDuty) {
-      if (patrol is PatrolActive) {
-        if (!patrol.allRequiredCompleted) return null;
-        return _DockSpec(
-          label: 'Geser selesaikan putaran',
-          icon: Icons.flag_outlined,
-          enabled: true,
-          onConfirmed: widget.onCompleteRound,
-        );
-      }
-      final target = selected ?? (schedules.isEmpty ? null : schedules.first);
-      if (target == null) return null;
-      return _DockSpec(
-        label: 'Geser untuk mulai putaran',
-        icon: Icons.play_arrow,
-        enabled: true,
-        onConfirmed: () => widget.onStartRound(target),
-      );
-    }
+  Future<bool> _confirmAction({
+    required String title,
+    required String message,
+    required String confirmLabel,
+  }) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(confirmLabel),
+          ),
+        ],
+      ),
+    );
+    return confirmed ?? false;
+  }
 
-    if (selected == null) {
-      return const _DockSpec(
-        label: 'Tidak ada jadwal siap',
-        icon: Icons.schedule,
-        enabled: false,
-      );
-    }
-
-    final status = deriveScheduleStatus(selected, DateTime.now());
-    if (status == ScheduleStatus.ready) {
-      return _DockSpec(
-        label: 'Geser untuk mulai tugas',
-        icon: Icons.login,
-        enabled: true,
-        onConfirmed: () => widget.onCheckIn(selected),
-      );
-    }
-
+  _DockSpec? _dockFor() {
+    // The slider is only for On/Off Duty; starting a task is a button.
+    if (widget.onDuty) return null;
     return _DockSpec(
-      label: status == ScheduleStatus.expired
-          ? 'Jadwal sudah terlewat'
-          : status == ScheduleStatus.done
-              ? 'Jadwal sudah selesai'
-              : 'Belum waktunya',
-      icon: Icons.schedule,
-      enabled: false,
+      label: 'Geser untuk On Duty',
+      icon: Icons.power_settings_new,
+      enabled: true,
+      onConfirmed: () => widget.onSetOnDuty(true),
     );
   }
 }
@@ -277,6 +362,8 @@ class _ScheduleList extends StatelessWidget {
     required this.schedules,
     required this.now,
     required this.selectedId,
+    required this.roundsByAssignment,
+    required this.canStart,
     required this.onSelect,
     required this.onStart,
   });
@@ -284,6 +371,8 @@ class _ScheduleList extends StatelessWidget {
   final List<DutyAssignment> schedules;
   final DateTime now;
   final String? selectedId;
+  final Map<String, int> roundsByAssignment;
+  final bool canStart;
   final ValueChanged<DutyAssignment> onSelect;
   final ValueChanged<DutyAssignment> onStart;
 
@@ -297,6 +386,8 @@ class _ScheduleList extends StatelessWidget {
             assignment: schedule,
             status: deriveScheduleStatus(schedule, now),
             selected: selectedId == schedule.assignmentId,
+            completedRounds: roundsByAssignment[schedule.assignmentId] ?? 0,
+            canStart: canStart,
             onSelect: () => onSelect(schedule),
             onStart: () => onStart(schedule),
           ),
@@ -312,6 +403,8 @@ class _ScheduleCard extends StatelessWidget {
     required this.assignment,
     required this.status,
     required this.selected,
+    required this.completedRounds,
+    required this.canStart,
     required this.onSelect,
     required this.onStart,
   });
@@ -319,6 +412,8 @@ class _ScheduleCard extends StatelessWidget {
   final DutyAssignment assignment;
   final ScheduleStatus status;
   final bool selected;
+  final int completedRounds;
+  final bool canStart;
   final VoidCallback onSelect;
   final VoidCallback onStart;
 
@@ -326,12 +421,19 @@ class _ScheduleCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final glass = GlassColors.of(context);
     final ready = status == ScheduleStatus.ready;
+    final expected = assignment.expectedPatrolCount;
+    final targetReached = expected > 0 && completedRounds >= expected;
     final color = switch (status) {
       ScheduleStatus.ready => glass.success,
       ScheduleStatus.upcoming => glass.accentText,
       ScheduleStatus.expired => glass.danger,
       ScheduleStatus.done => glass.textMuted,
     };
+    final actionLabel = status == ScheduleStatus.done || targetReached
+        ? 'Selesai'
+        : completedRounds > 0
+            ? 'Patroli Ulang'
+            : 'Mulai';
 
     return GlassCard(
       onTap: onSelect,
@@ -374,7 +476,9 @@ class _ScheduleCard extends StatelessWidget {
             style: TextStyle(color: glass.textSecondary, fontSize: 11.5),
           ),
           Text(
-            'Target ${assignment.expectedPatrolCount} putaran',
+            completedRounds > 0
+                ? '$completedRounds dari $expected putaran selesai'
+                : 'Target $expected putaran',
             style: TextStyle(color: glass.textMuted, fontSize: 10.5),
           ),
           if (ready || selected) ...[
@@ -382,8 +486,8 @@ class _ScheduleCard extends StatelessWidget {
             SizedBox(
               width: double.infinity,
               child: FilledButton(
-                onPressed: ready ? onStart : null,
-                child: const Text('Mulai'),
+                onPressed: ready && canStart && !targetReached ? onStart : null,
+                child: Text(actionLabel),
               ),
             ),
           ],

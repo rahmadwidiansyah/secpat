@@ -104,7 +104,7 @@ class MapTab extends StatelessWidget {
                       ),
                     ),
                   ],
-                  if (controller.layer == MapLayer.satellite &&
+                  if (controller.layer != MapLayer.schematic &&
                       controller.satelliteUnavailable &&
                       !controller.satelliteLoading) ...[
                     const SizedBox(height: 8),
@@ -274,7 +274,7 @@ class _GestureHint extends StatelessWidget {
           Expanded(
             child: Text(
               'Geser 1 jari: pindah · Cubit 2 jari: zoom · '
-              'Geser 2 jari atas/bawah: 2D–3D · Putar 2 jari: rotasi',
+              'Tombol kanan: 2D–3D dan rotasi',
               style: TextStyle(color: glass.textMuted, fontSize: 10.5),
             ),
           ),
@@ -328,14 +328,23 @@ class _LocationChip extends StatelessWidget {
   }
 }
 
-class _MapControls extends StatelessWidget {
+class _MapControls extends StatefulWidget {
   const _MapControls({required this.controller});
 
   final SiteMapController controller;
 
   @override
+  State<_MapControls> createState() => _MapControlsState();
+}
+
+class _MapControlsState extends State<_MapControls> {
+  // Di layar hanya satu tombol; panel penuh baru muncul saat ditekan.
+  bool _expanded = false;
+
+  @override
   Widget build(BuildContext context) {
     final glass = GlassColors.of(context);
+    final controller = widget.controller;
 
     Widget button({
       required String tooltip,
@@ -351,6 +360,31 @@ class _MapControls extends StatelessWidget {
           visualDensity: VisualDensity.compact,
         );
 
+    if (!_expanded) {
+      return GlassCard(
+        padding: const EdgeInsets.all(4),
+        blurSigma: 6,
+        child: IconButton(
+          tooltip: 'Kontrol peta',
+          onPressed: () => setState(() => _expanded = true),
+          icon: const Icon(Icons.tune, size: 18),
+          color: glass.accentText,
+          visualDensity: VisualDensity.compact,
+        ),
+      );
+    }
+
+    final layerIcon = switch (controller.layer) {
+      MapLayer.schematic => Icons.map_outlined,
+      MapLayer.satellite => Icons.satellite_alt_outlined,
+      MapLayer.terrain => Icons.terrain_outlined,
+    };
+    final layerName = switch (controller.layer) {
+      MapLayer.schematic => 'Skema',
+      MapLayer.satellite => 'Satelit',
+      MapLayer.terrain => 'Medan',
+    };
+
     return GlassCard(
       padding: const EdgeInsets.all(4),
       blurSigma: 6,
@@ -358,19 +392,22 @@ class _MapControls extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           button(
+            tooltip: 'Tutup kontrol',
+            icon: Icons.tune,
+            onPressed: () => setState(() => _expanded = false),
+          ),
+          button(
             tooltip: controller.camera.is3D ? 'Tampilan 2D' : 'Tampilan 3D',
             icon: controller.camera.is3D ? Icons.map_outlined : Icons.view_in_ar,
             onPressed: controller.toggleProjection,
           ),
           button(
-            tooltip: controller.layer == MapLayer.satellite
-                ? 'Lapisan peta skema'
-                : 'Lapisan citra satelit',
-            icon: Icons.layers_outlined,
+            tooltip: 'Lapisan: $layerName',
+            icon: layerIcon,
             onPressed: controller.toggleLayer,
-            active: controller.layer == MapLayer.satellite,
+            active: controller.layer != MapLayer.schematic,
           ),
-          if (controller.layer == MapLayer.satellite)
+          if (controller.layer != MapLayer.schematic)
             button(
               tooltip:
                   controller.showDesign ? 'Sembunyikan skema' : 'Tampilkan skema',

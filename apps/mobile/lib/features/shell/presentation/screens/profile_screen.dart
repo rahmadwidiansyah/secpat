@@ -2,7 +2,6 @@ import 'package:secpat_mobile/core/navigation/slide_page_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import 'package:secpat_mobile/core/emergency/emergency_call_helper.dart';
 import 'package:secpat_mobile/core/theme/app_theme.dart';
 import 'package:secpat_mobile/core/theme/app_tokens.dart';
 import 'package:secpat_mobile/core/theme/theme_mode_scope.dart';
@@ -13,6 +12,8 @@ import 'package:secpat_mobile/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:secpat_mobile/features/auth/presentation/bloc/auth_event.dart';
 import 'package:secpat_mobile/features/auth/presentation/bloc/auth_state.dart';
 import 'package:secpat_mobile/features/face_verification/presentation/screens/face_verification_screen.dart';
+import 'package:secpat_mobile/features/shell/presentation/widgets/profile_avatar.dart';
+import 'package:secpat_mobile/core/emergency/sos_action.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -151,7 +152,7 @@ class ProfileScreen extends StatelessWidget {
                         icon: Icons.radio,
                         title: 'Kontak Posko',
                         subtitle: 'Saluran darurat pusat komando',
-                        onTap: () => EmergencyCallHelper().showAndCall(context),
+                        onTap: () => showSosAction(context),
                       ),
                     ),
                   ],
@@ -189,16 +190,7 @@ class _UserHeader extends StatelessWidget {
     final glass = GlassColors.of(context);
     return Column(
       children: [
-        Container(
-          width: 68,
-          height: 68,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: glass.elevated,
-            border: Border.all(color: glass.borderStrong),
-          ),
-          child: Icon(Icons.person, size: 28, color: glass.textPrimary),
-        ),
+        ProfileAvatar(userId: user?.id),
         const SizedBox(height: 10),
         Text(
           user?.name ?? 'Pengguna',

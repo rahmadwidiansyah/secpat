@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 
-import 'package:secpat_mobile/core/emergency/emergency_call_helper.dart';
 import 'package:secpat_mobile/core/theme/app_theme.dart';
 import 'package:secpat_mobile/core/widgets/glass_card.dart';
 import 'package:secpat_mobile/core/widgets/page_header.dart';
@@ -12,6 +11,7 @@ import '../bloc/incident_bloc.dart';
 import '../../domain/entities/incident.dart';
 import '../../domain/repositories/incident_repository.dart';
 import '../../domain/usecases/get_incident_priorities_usecase.dart';
+import '../../../../core/emergency/sos_action.dart';
 
 class UrgentInboxScreen extends StatefulWidget {
   const UrgentInboxScreen({super.key});
@@ -64,7 +64,7 @@ class _UrgentInboxScreenState extends State<UrgentInboxScreen> {
               subtitle: 'Peringatan prioritas tinggi',
               actions: [
                 OutlinedButton.icon(
-                  onPressed: () => EmergencyCallHelper().showAndCall(context),
+                  onPressed: () => showSosAction(context),
                   icon: const Icon(Icons.phone_in_talk, size: 16),
                   label: const Text('SOS'),
                 ),

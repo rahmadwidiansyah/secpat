@@ -81,6 +81,12 @@ void main() {
     expect(clamped.yaw, greaterThanOrEqualTo(-math.pi));
   });
 
+  test('clamp menghormati zoom minimum khusus agar zoom out tak keluar', () {
+    final clamped = clampCamera(cam.copyWith(zoom: 0.05), minZoom: 0.65);
+
+    expect(clamped.zoom, 0.65);
+  });
+
   test('clamp menjaga pitch minimum agar peta tidak terbalik', () {
     final clamped = clampCamera(cam.copyWith(pitch: 0));
 
@@ -89,7 +95,7 @@ void main() {
 
   test('camera 3D dan 2D memakai sudut desain', () {
     expect(mapCamera3D.is3D, isTrue);
-    expect(mapCamera3D.pitch, closeTo(0.95, 1e-9));
+    expect(mapCamera3D.pitch, closeTo(0.8, 1e-9));
     expect(mapCamera3D.yaw, closeTo(0.32, 1e-9));
     expect(mapCamera2D.is3D, isFalse);
     expect(mapCamera2D.pitch, closeTo(1.54, 1e-9));
