@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\V1\Admin\IncidentAdminController;
 use App\Http\Controllers\Api\V1\Admin\IncidentDocumentController;
 use App\Http\Controllers\Api\V1\Admin\IncidentPriorityController;
 use App\Http\Controllers\Api\V1\Admin\PatrolSessionController as AdminPatrolSessionController;
+use App\Http\Controllers\Api\V1\Admin\PresenceController as AdminPresenceController;
 use App\Http\Controllers\Api\V1\Admin\OverviewController;
 use App\Http\Controllers\Api\V1\Admin\OperationsReportController;
 use App\Http\Controllers\Api\V1\Admin\MediaUploadController;
@@ -24,6 +25,7 @@ use App\Http\Controllers\Api\V1\Admin\ScheduleController;
 use App\Http\Controllers\Api\V1\Admin\ShiftController;
 use App\Http\Controllers\Api\V1\Admin\ZoneController;
 use App\Http\Controllers\Api\V1\Auth\AuthController;
+use App\Http\Controllers\Api\V1\Auth\AvatarController;
 use App\Http\Controllers\Api\V1\Auth\SetupController;
 use App\Http\Controllers\Api\V1\Device\DeviceController;
 use App\Http\Controllers\Api\V1\Mobile\BootstrapController;
@@ -33,6 +35,8 @@ use App\Http\Controllers\Api\V1\Mobile\IncidentController;
 use App\Http\Controllers\Api\V1\Mobile\MasterDataController;
 use App\Http\Controllers\Api\V1\Mobile\MediaController;
 use App\Http\Controllers\Api\V1\Mobile\PatrolSessionController;
+use App\Http\Controllers\Api\V1\Mobile\PresenceController;
+use App\Http\Controllers\Api\V1\Mobile\SosController;
 use App\Http\Controllers\Api\V1\Mobile\ScheduleController as MobileScheduleController;
 use App\Http\Controllers\Api\V1\Mobile\SyncController;
 use App\Http\Controllers\Api\V1\HealthController;
@@ -49,6 +53,9 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         Route::post('auth/logout', [AuthController::class, 'logout']);
         Route::get('auth/me', [AuthController::class, 'me']);
         Route::patch('auth/password', [AuthController::class, 'changePassword']);
+        Route::post('auth/avatar', [AvatarController::class, 'store']);
+        Route::delete('auth/avatar', [AvatarController::class, 'destroy']);
+        Route::get('auth/avatar/{user}', [AvatarController::class, 'show']);
 
         Route::post('devices/register', [DeviceController::class, 'register']);
         Route::post('devices/fcm-token', [DeviceController::class, 'fcmToken']);
@@ -63,6 +70,10 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         Route::get('routes/{route}', [MasterDataController::class, 'route']);
 
         Route::middleware('role:guard')->group(function () {
+            Route::get('presence', [PresenceController::class, 'show']);
+            Route::post('presence', [PresenceController::class, 'update']);
+            Route::post('sos', [SosController::class, 'store']);
+
             Route::post('duty-sessions/start', [DutySessionController::class, 'start']);
             Route::post('duty-sessions/{dutySession}/end', [DutySessionController::class, 'end']);
 
@@ -113,6 +124,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::get('settings', [AppSettingController::class, 'index']);
             Route::put('settings/device-binding-policy', [AppSettingController::class, 'updateDeviceBindingPolicy']);
             Route::put('settings/building-name-overrides', [AppSettingController::class, 'updateBuildingNameOverrides']);
+            Route::put('settings/presence-geofence', [AppSettingController::class, 'updatePresenceGeofence']);
 
             Route::get('devices', [AdminDeviceController::class, 'index']);
             Route::delete('devices/{device}', [AdminDeviceController::class, 'revoke']);
@@ -140,8 +152,10 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::delete('assignments/{assignment}/purge', [AssignmentController::class, 'purge']);
 
             Route::get('duty-sessions', [AdminDutySessionController::class, 'index']);
+            Route::get('presences', [AdminPresenceController::class, 'index']);
             Route::get('patrol-sessions', [AdminPatrolSessionController::class, 'index']);
             Route::get('patrol-sessions/{patrolSession}', [AdminPatrolSessionController::class, 'show']);
+            Route::post('patrol-sessions/{patrolSession}/force-complete', [AdminPatrolSessionController::class, 'forceComplete']);
             Route::get('overview', [OverviewController::class, 'index']);
             Route::get('reports/operations', [OperationsReportController::class, 'index']);
             Route::post('media', [MediaUploadController::class, 'store']);

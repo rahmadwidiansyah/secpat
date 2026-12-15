@@ -28,7 +28,7 @@ class TvriOperationalDemoSeederTest extends ApiTestCase
         $this->seed(TvriOperationalDemoSeeder::class);
         $this->seed(TvriOperationalDemoSeeder::class);
 
-        $this->assertSame(14, Building::where('code', 'like', 'TVRI-%')->where('is_active', true)->count());
+        $this->assertSame(22, Building::where('code', 'like', 'TVRI-%')->where('is_active', true)->count());
         $this->assertSame(0, Building::whereIn('code', ['BLD-UTAMA', 'BLD-PARKIR'])->count());
         $this->assertSame(8, Checkpoint::count());
         $this->assertSame(1, DB::table('patrol_routes')->count());

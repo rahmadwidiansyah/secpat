@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1\Admin;
 
+use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Models\FaceVerification;
 use App\Models\MediaAsset;
@@ -9,11 +10,18 @@ use App\Models\PatrolEvent;
 use App\Models\PatrolEventMedia;
 use App\Models\PatrolSession;
 use App\Models\PatrolSessionCheckpoint;
+use App\Services\Mobile\PatrolSessionService;
+use App\Services\Mobile\SyncChangeRecorder;
+use App\Support\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class PatrolSessionController extends Controller
 {
+    public function __construct(
+        private readonly PatrolSessionService $patrolSessions,
+        private readonly SyncChangeRecorder $changes,
+    ) {}
     private const LIST_FIELDS = [
         'id', 'duty_session_id', 'guard_user_id', 'assignment_id', 'route_id',
         'route_version_snapshot', 'run_number', 'sequence_mode_snapshot', 'status',
@@ -116,6 +124,47 @@ class PatrolSessionController extends Controller
         $patrolSession->unsetRelation('dutySession');
 
         return response()->json(['data' => $patrolSession]);
+    }
+
+    /**
+     * Supervisor safety valve: close a patrol that the guard's device cannot
+     * finish (system error, lost phone, stuck session) so the duty is not
+     * blocked by PATROL_SESSION_IN_PROGRESS. A reason is mandatory.
+     */
+    public function forceComplete(Request $request, PatrolSession $patrolSession): JsonResponse
+    {
+        $data = $request->validate([
+            'reason' => ['required', 'string', 'min:10', 'max:500'],
+        ]);
+
+        if ($patrolSession->status === 'completed') {
+            throw new ApiException('PATROL_SESSION_ALREADY_COMPLETED', 422);
+        }
+
+        $before = ['status' => $patrolSession->status];
+
+        $patrolSession->forceFill([
+            'status' => 'completed',
+            'completed_at_server' => now(),
+            'completion_summary' => array_merge(
+                $patrolSession->completion_summary ?? [],
+                ['forced_by_supervisor' => true],
+            ),
+        ])->save();
+
+        // The guard's app learns about it through sync and drops the round.
+        $this->changes->record(
+            'patrol_session',
+            $patrolSession->id,
+            $this->patrolSessions->payload($patrolSession->fresh()),
+        );
+
+        AuditLogger::log('patrol.force_completed', $patrolSession, $before, [
+            'status' => 'completed',
+            'reason' => $data['reason'],
+        ], $request->user());
+
+        return response()->json(['data' => $patrolSession->fresh()]);
     }
 
     /**

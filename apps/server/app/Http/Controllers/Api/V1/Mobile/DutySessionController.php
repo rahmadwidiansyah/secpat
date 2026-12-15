@@ -30,7 +30,8 @@ class DutySessionController extends Controller
 
         $duty = $this->dutySessions->start($request->user(), $device, $data);
 
-        return response()->json(['data' => $duty], 201);
+        // A replayed check-in returns the existing session with 200.
+        return response()->json(['data' => $duty], $duty->wasRecentlyCreated ? 201 : 200);
     }
 
     public function end(Request $request, DutySession $dutySession): JsonResponse

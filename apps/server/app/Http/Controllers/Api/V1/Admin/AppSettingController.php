@@ -18,6 +18,7 @@ class AppSettingController extends Controller
             'data' => [
                 'device_binding_policy' => AppSetting::deviceBindingPolicy()->value,
                 'building_name_overrides' => AppSetting::buildingNameOverrides(),
+                'presence_geofence' => AppSetting::presenceGeofence(),
             ],
         ]);
     }
@@ -71,5 +72,33 @@ class AppSettingController extends Controller
         return response()->json([
             'data' => ['building_name_overrides' => $overrides],
         ]);
+    }
+
+    public function updatePresenceGeofence(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'enabled' => ['required', 'boolean'],
+            'latitude' => ['required', 'numeric', 'between:-90,90'],
+            'longitude' => ['required', 'numeric', 'between:-180,180'],
+            'radius_m' => ['required', 'integer', 'min:25', 'max:20000'],
+        ]);
+
+        $before = AppSetting::presenceGeofence();
+        $config = [
+            'enabled' => (bool) $data['enabled'],
+            'latitude' => (float) $data['latitude'],
+            'longitude' => (float) $data['longitude'],
+            'radius_m' => (int) $data['radius_m'],
+        ];
+
+        AppSetting::setPresenceGeofence($config, $request->user());
+
+        AuditLogger::log('setting.presence_geofence_updated', null, [
+            'presence_geofence' => $before,
+        ], [
+            'presence_geofence' => $config,
+        ]);
+
+        return response()->json(['data' => ['presence_geofence' => $config]]);
     }
 }

@@ -109,12 +109,13 @@ class GuardController extends Controller
             'hired_at' => ['sometimes', 'nullable', 'date'],
             'notes' => ['sometimes', 'nullable', 'string'],
             'status' => ['sometimes', Rule::enum(UserStatus::class)],
+            'role' => ['sometimes', Rule::enum(UserRole::class)],
         ]);
 
-        $before = $guard->only(['name', 'username', 'email', 'phone', 'status']);
+        $before = $guard->only(['name', 'username', 'email', 'phone', 'status', 'role']);
 
         DB::transaction(function () use ($guard, $data) {
-            $guard->fill(array_intersect_key($data, array_flip(['name', 'username', 'email', 'phone', 'status'])))->save();
+            $guard->fill(array_intersect_key($data, array_flip(['name', 'username', 'email', 'phone', 'status', 'role'])))->save();
 
             $profileData = array_intersect_key($data, array_flip(['employee_number', 'hired_at', 'notes']));
 

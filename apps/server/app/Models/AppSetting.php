@@ -10,6 +10,7 @@ class AppSetting extends Model
 {
     public const DEVICE_BINDING_POLICY = 'device_binding_policy';
     public const BUILDING_NAME_OVERRIDES = 'building_name_overrides';
+    public const PRESENCE_GEOFENCE = 'presence_geofence';
 
     protected $primaryKey = 'key';
 
@@ -93,6 +94,54 @@ class AppSetting extends Model
             ['key' => self::DEVICE_BINDING_POLICY],
             [
                 'value' => $policy->value,
+                'updated_at' => now(),
+                'updated_by_user_id' => $actor?->id,
+            ],
+        );
+    }
+
+    /**
+     * Office geofence for On Duty presence. Enabled by default; a supervisor
+     * can switch it off when the location must not block the guard.
+     *
+     * @return array{enabled: bool, latitude: float, longitude: float, radius_m: int}
+     */
+    public static function presenceGeofence(): array
+    {
+        $defaults = [
+            'enabled' => true,
+            'latitude' => -7.0394,
+            'longitude' => 110.4870,
+            'radius_m' => 300,
+        ];
+
+        $raw = self::query()->whereKey(self::PRESENCE_GEOFENCE)->value('value');
+        if (! is_string($raw) || $raw === '') {
+            return $defaults;
+        }
+
+        $decoded = json_decode($raw, true);
+        if (! is_array($decoded)) {
+            return $defaults;
+        }
+
+        return [
+            'enabled' => (bool) ($decoded['enabled'] ?? $defaults['enabled']),
+            'latitude' => (float) ($decoded['latitude'] ?? $defaults['latitude']),
+            'longitude' => (float) ($decoded['longitude'] ?? $defaults['longitude']),
+            'radius_m' => (int) ($decoded['radius_m'] ?? $defaults['radius_m']),
+        ];
+    }
+
+    /**
+     * @param  array{enabled: bool, latitude: float, longitude: float, radius_m: int}  $config
+     */
+    public static function setPresenceGeofence(array $config, ?User $actor = null): void
+    {
+        self::query()->updateOrCreate(
+            ['key' => self::PRESENCE_GEOFENCE],
+            [
+                'value' => json_encode($config),
                 'updated_at' => now(),
                 'updated_by_user_id' => $actor?->id,
             ],

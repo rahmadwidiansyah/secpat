@@ -209,36 +209,111 @@ class TvriSiteSeeder extends Seeder
                 'rooms' => [['code' => 'PARKIR', 'name' => 'Area Parkir', 'type' => 'parking']],
             ]],
         ],
+        'GEDUNG_3' => [
+            'name' => 'Gedung 3',
+            'sub' => 'Gedung Tambahan Barat Studio',
+            'floors' => [[
+                'code' => 'L1', 'number' => 1, 'name' => 'Lantai 1',
+                'rooms' => [
+                    ['code' => 'RUANG', 'name' => 'Ruang Utama', 'type' => 'office'],
+                    ['code' => 'TOILET', 'name' => 'Toilet', 'type' => 'toilet'],
+                ],
+            ]],
+        ],
+        'PONDOK_INSPIRASI' => [
+            'name' => 'Pondok Inspirasi',
+            'sub' => 'Gazebo Taman Sisi Selatan',
+            'floors' => [[
+                'code' => 'L1', 'number' => 1, 'name' => 'Taman',
+                'rooms' => [['code' => 'PONDOK', 'name' => 'Pondok Inspirasi', 'type' => 'lobby']],
+            ]],
+        ],
+        'PANGGUNG' => [
+            'name' => 'Panggung Acara',
+            'sub' => 'Panggung Terbuka Kompleks',
+            'floors' => [[
+                'code' => 'L1', 'number' => 1, 'name' => 'Area Terbuka',
+                'rooms' => [['code' => 'PANGGUNG', 'name' => 'Panggung Acara', 'type' => 'meeting']],
+            ]],
+        ],
+        'PARKIR_GPO_SELATAN' => [
+            'name' => 'Parkir Selatan GPO',
+            'sub' => 'Area Parkir di Depan GPO',
+            'floors' => [[
+                'code' => 'L1', 'number' => 1, 'name' => 'Area Parkir',
+                'rooms' => [['code' => 'PARKIR', 'name' => 'Area Parkir', 'type' => 'parking']],
+            ]],
+        ],
+        'PARKIR_STUDIO_TIMUR' => [
+            'name' => 'Parkir Timur Studio',
+            'sub' => 'Area Parkir Sisi Timur Studio',
+            'floors' => [[
+                'code' => 'L1', 'number' => 1, 'name' => 'Area Parkir',
+                'rooms' => [['code' => 'PARKIR', 'name' => 'Area Parkir', 'type' => 'parking']],
+            ]],
+        ],
+        'PARKIR_STUDIO_UTARA' => [
+            'name' => 'Parkir Utara Studio',
+            'sub' => 'Area Parkir Sisi Utara Studio',
+            'floors' => [[
+                'code' => 'L1', 'number' => 1, 'name' => 'Area Parkir',
+                'rooms' => [['code' => 'PARKIR', 'name' => 'Area Parkir', 'type' => 'parking']],
+            ]],
+        ],
+        'PARKIR_MUSEUM' => [
+            'name' => 'Parkir Museum',
+            'sub' => 'Area Parkir Museum TVRI',
+            'floors' => [[
+                'code' => 'L1', 'number' => 1, 'name' => 'Area Parkir',
+                'rooms' => [['code' => 'PARKIR', 'name' => 'Area Parkir', 'type' => 'parking']],
+            ]],
+        ],
+        'PARKIR_KANTIN' => [
+            'name' => 'Parkir Kantin',
+            'sub' => 'Area Parkir Depan Kantin',
+            'floors' => [[
+                'code' => 'L1', 'number' => 1, 'name' => 'Area Parkir',
+                'rooms' => [['code' => 'PARKIR', 'name' => 'Area Parkir', 'type' => 'parking']],
+            ]],
+        ],
     ];
 
     /** Footprints from the map design, in design units (~0.45 m each). */
     private const FOOTPRINTS = [
-        'STUDIO' => [124, 104],
-        'GPO' => [28, 94],
-        'MUSEUM' => [92, 44],
-        'BADMINTON' => [62, 56],
-        'TENIS' => [52, 94],
-        'GUDANG_1' => [38, 48],
-        'GUDANG_2' => [36, 42],
-        'KANTIN' => [24, 58],
-        'POS_SATPAM' => [22, 22],
-        'PARKIR_GERBANG' => [20, 28],
-        'MUSHOLA' => [44, 42],
-        'PARKIR_SELATAN' => [46, 38],
-        'PARKIR_BARAT' => [36, 24],
-        'PARKIR_BELAKANG_GPO' => [24, 88],
+        'STUDIO' => [103.2, 129.2],
+        'GPO' => [50.2, 87.1],
+        'MUSEUM' => [70.4, 37.9],
+        'BADMINTON' => [52.9, 62.2],
+        'TENIS' => [49.3, 87.7],
+        'GUDANG_1' => [33.6, 47.6],
+        'GUDANG_2' => [24.8, 37.3],
+        'KANTIN' => [21.5, 27.7],
+        'POS_SATPAM' => [23.8, 27.4],
+        'PARKIR_GERBANG' => [16.9, 30.7],
+        'MUSHOLA' => [34, 34],
+        'PARKIR_SELATAN' => [32.6, 14.5],
+        'PARKIR_BARAT' => [29.8, 17.4],
+        'PARKIR_BELAKANG_GPO' => [15.2, 66.6],
+        'GEDUNG_3' => [25.3, 24.6],
+        'PONDOK_INSPIRASI' => [18.5, 16.3],
+        'PANGGUNG' => [32.6, 33],
+        'PARKIR_GPO_SELATAN' => [36.8, 13],
+        'PARKIR_STUDIO_TIMUR' => [31.8, 9.5],
+        'PARKIR_STUDIO_UTARA' => [33.9, 8.8],
+        'PARKIR_MUSEUM' => [31, 4.3],
+        'PARKIR_KANTIN' => [20.2, 21.3],
     ];
 
     /** @var array<int, array{code:string, name:string, building:string, floor:string, room:string, lat:float, lng:float}> */
     private const CHECKPOINTS = [
-        ['code' => 'CP-POS-UTAMA', 'name' => 'Pos Satpam & Gerbang', 'building' => 'POS_SATPAM', 'floor' => 'L1', 'room' => 'POS', 'lat' => -7.03985, 'lng' => 110.48742],
-        ['code' => 'CP-MUSHOLA', 'name' => 'Area Mushola & Parkir', 'building' => 'MUSHOLA', 'floor' => 'L1', 'room' => 'SHOLAT', 'lat' => -7.03978, 'lng' => 110.48718],
-        ['code' => 'CP-GPO-LOBBY', 'name' => 'Gedung GPO (TU & Kepsta)', 'building' => 'GPO', 'floor' => 'L1', 'room' => 'LOBBY', 'lat' => -7.0395213, 'lng' => 110.4870336],
-        ['code' => 'CP-KANTIN', 'name' => 'Kantin & Parkir Barat', 'building' => 'KANTIN', 'floor' => 'L1', 'room' => 'MAKAN', 'lat' => -7.03908, 'lng' => 110.48681],
-        ['code' => 'CP-STD-LOBBY', 'name' => 'Lobby Studio Utama', 'building' => 'STUDIO', 'floor' => 'L1', 'room' => 'LOBBY', 'lat' => -7.0392021, 'lng' => 110.4873878],
-        ['code' => 'CP-MUSEUM', 'name' => 'Museum TVRI', 'building' => 'MUSEUM', 'floor' => 'L1', 'room' => 'GALERI', 'lat' => -7.03855, 'lng' => 110.48748],
-        ['code' => 'CP-GOR-INDOOR', 'name' => 'Badminton Indoor', 'building' => 'BADMINTON', 'floor' => 'L1', 'room' => 'LAPANGAN', 'lat' => -7.038482, 'lng' => 110.487823],
-        ['code' => 'CP-TENIS', 'name' => 'Lapangan Tenis Timur', 'building' => 'TENIS', 'floor' => 'L1', 'room' => 'LAPANGAN', 'lat' => -7.03901, 'lng' => 110.48782],
+        ['code' => 'CP-POS-UTAMA', 'name' => 'Pos Satpam & Gerbang', 'building' => 'POS_SATPAM', 'floor' => 'L1', 'room' => 'POS', 'lat' => -7.0398115, 'lng' => 110.4873814],
+        ['code' => 'CP-MUSHOLA', 'name' => 'Area Mushola & Parkir', 'building' => 'MUSHOLA', 'floor' => 'L1', 'room' => 'SHOLAT', 'lat' => -7.0397422, 'lng' => 110.4871763],
+        ['code' => 'CP-GPO-LOBBY', 'name' => 'Gedung GPO (TU & Kepsta)', 'building' => 'GPO', 'floor' => 'L1', 'room' => 'LOBBY', 'lat' => -7.0394885, 'lng' => 110.4870319],
+        ['code' => 'CP-KANTIN', 'name' => 'Kantin & Parkir Barat', 'building' => 'KANTIN', 'floor' => 'L1', 'room' => 'MAKAN', 'lat' => -7.0391512, 'lng' => 110.4869079],
+        ['code' => 'CP-STD-LOBBY', 'name' => 'Lobby Studio Utama', 'building' => 'STUDIO', 'floor' => 'L1', 'room' => 'LOBBY', 'lat' => -7.0390508, 'lng' => 110.4873422],
+        ['code' => 'CP-MUSEUM', 'name' => 'Museum TVRI', 'building' => 'MUSEUM', 'floor' => 'L1', 'room' => 'GALERI', 'lat' => -7.0386695, 'lng' => 110.4874843],
+        ['code' => 'CP-GOR-INDOOR', 'name' => 'Badminton Indoor', 'building' => 'BADMINTON', 'floor' => 'L1', 'room' => 'LAPANGAN', 'lat' => -7.0385662, 'lng' => 110.4877544],
+        ['code' => 'CP-TENIS', 'name' => 'Lapangan Tenis Timur', 'building' => 'TENIS', 'floor' => 'L1', 'room' => 'LAPANGAN', 'lat' => -7.0390474, 'lng' => 110.4876362],
     ];
 
     public function run(): void

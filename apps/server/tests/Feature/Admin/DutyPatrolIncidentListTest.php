@@ -7,9 +7,11 @@ use App\Enums\SequenceMode;
 use App\Models\Building;
 use App\Models\Checkpoint;
 use App\Models\Device;
+use App\Models\GuardPresence;
 use App\Models\Incident;
 use App\Models\IncidentPriority;
 use App\Models\PatrolRoute;
+use App\Models\PatrolSession;
 use App\Models\PatrolSchedule;
 use App\Models\ScheduleAssignment;
 use App\Models\Shift;
@@ -85,6 +87,97 @@ class DutyPatrolIncidentListTest extends ApiTestCase
         $this->assertArrayNotHasKey('username', $found['reporter']);
     }
 
+    public function test_supervisor_can_force_complete_a_stuck_patrol(): void
+    {
+        [$supervisor, $token] = $this->supervisorWithToken();
+        $guard = $this->guardUser();
+        ['assignment' => $assignment, 'route' => $route] = $this->publishedAssignment($guard);
+        $dutyId = $this->startDutyFor($guard, $assignment->id);
+        $patrol = $this->inProgressPatrol($guard->id, $assignment->id, $route->id, $route->version, $dutyId);
+
+        $this->withToken($token)
+            ->postJson("/api/v1/admin/patrol-sessions/{$patrol->id}/force-complete", [
+                'reason' => 'Aplikasi satpam force close saat scan checkpoint terakhir.',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'completed');
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'patrol.force_completed',
+            'subject_id' => $patrol->id,
+            'actor_user_id' => $supervisor->id,
+        ]);
+        $this->assertDatabaseHas('sync_changes', [
+            'entity_type' => 'patrol_session',
+            'entity_id' => $patrol->id,
+        ]);
+    }
+
+    public function test_force_complete_requires_a_reason(): void
+    {
+        [, $token] = $this->supervisorWithToken();
+        $guard = $this->guardUser();
+        ['assignment' => $assignment, 'route' => $route] = $this->publishedAssignment($guard);
+        $dutyId = $this->startDutyFor($guard, $assignment->id);
+        $patrol = $this->inProgressPatrol($guard->id, $assignment->id, $route->id, $route->version, $dutyId);
+
+        $this->withToken($token)
+            ->postJson("/api/v1/admin/patrol-sessions/{$patrol->id}/force-complete", [])
+            ->assertStatus(422);
+    }
+
+    public function test_force_complete_rejects_an_already_completed_patrol(): void
+    {
+        [, $token] = $this->supervisorWithToken();
+        $guard = $this->guardUser();
+        ['assignment' => $assignment, 'route' => $route] = $this->publishedAssignment($guard);
+        $dutyId = $this->startDutyFor($guard, $assignment->id);
+        $patrol = $this->inProgressPatrol($guard->id, $assignment->id, $route->id, $route->version, $dutyId);
+        $patrol->forceFill(['status' => 'completed', 'completed_at_server' => now()])->save();
+
+        $this->withToken($token)
+            ->postJson("/api/v1/admin/patrol-sessions/{$patrol->id}/force-complete", [
+                'reason' => 'Aplikasi satpam force close saat scan checkpoint terakhir.',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'PATROL_SESSION_ALREADY_COMPLETED');
+    }
+
+    public function test_guard_cannot_force_complete_a_patrol(): void
+    {
+        $guard = $this->guardUser();
+        ['assignment' => $assignment, 'route' => $route] = $this->publishedAssignment($guard);
+        $dutyId = $this->startDutyFor($guard, $assignment->id);
+        $patrol = $this->inProgressPatrol($guard->id, $assignment->id, $route->id, $route->version, $dutyId);
+        $token = $this->tokenFor($guard, ['role:guard']);
+
+        $this->withToken($token)
+            ->postJson("/api/v1/admin/patrol-sessions/{$patrol->id}/force-complete", [
+                'reason' => 'Mencoba menutup sendiri.',
+            ])
+            ->assertStatus(403);
+    }
+
+    private function inProgressPatrol(
+        string $guardId,
+        string $assignmentId,
+        string $routeId,
+        int $routeVersion,
+        string $dutyId,
+    ): PatrolSession {
+        return PatrolSession::create([
+            'duty_session_id' => $dutyId,
+            'guard_user_id' => $guardId,
+            'assignment_id' => $assignmentId,
+            'route_id' => $routeId,
+            'route_version_snapshot' => $routeVersion,
+            'run_number' => 1,
+            'sequence_mode_snapshot' => 'fixed',
+            'started_at_server' => now(),
+            'status' => 'in_progress',
+        ]);
+    }
+
     private function startDutyFor(User $guard, string $assignmentId): string
     {
         $device = Device::where('user_id', $guard->id)
@@ -97,6 +190,10 @@ class DutyPatrolIncidentListTest extends ApiTestCase
                 'registered_at' => now(),
             ]);
         $token = $this->tokenFor($guard, ['role:guard', 'device:'.$device->id]);
+        GuardPresence::updateOrCreate(
+            ['user_id' => $guard->id],
+            ['device_id' => $device->id, 'status' => 'online', 'last_seen_at' => now()],
+        );
 
         return $this->withToken($token)->postJson('/api/v1/duty-sessions/start', ['assignment_id' => $assignmentId])->assertCreated()->json('data.id');
     }

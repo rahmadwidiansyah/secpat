@@ -29,9 +29,9 @@ class TvriSiteSeederTest extends ApiTestCase
         $this->seed(TvriSiteSeeder::class);
         $this->seed(TvriSiteSeeder::class);
 
-        $this->assertSame(14, Building::where('code', 'like', 'TVRI-%')->where('is_active', true)->count());
-        $this->assertSame(16, BuildingFloor::whereHas('building', fn ($q) => $q->where('code', 'like', 'TVRI-%'))->count());
-        $this->assertSame(52, BuildingRoom::whereHas('floor.building', fn ($q) => $q->where('code', 'like', 'TVRI-%'))->count());
+        $this->assertSame(22, Building::where('code', 'like', 'TVRI-%')->where('is_active', true)->count());
+        $this->assertSame(24, BuildingFloor::whereHas('building', fn ($q) => $q->where('code', 'like', 'TVRI-%'))->count());
+        $this->assertSame(61, BuildingRoom::whereHas('floor.building', fn ($q) => $q->where('code', 'like', 'TVRI-%'))->count());
         $this->assertSame(8, Checkpoint::where('is_active', true)->count());
 
         $gpo = Building::where('code', 'TVRI-GPO')->firstOrFail();

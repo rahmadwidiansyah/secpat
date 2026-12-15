@@ -7,6 +7,7 @@ use App\Enums\SequenceMode;
 use App\Models\Building;
 use App\Models\Checkpoint;
 use App\Models\Device;
+use App\Models\GuardPresence;
 use App\Models\PatrolRoute;
 use App\Models\PatrolSchedule;
 use App\Models\ScheduleAssignment;
@@ -37,7 +38,25 @@ abstract class MobileTestCase extends ApiTestCase
 
         $token = $this->tokenFor($user, ['role:guard', 'device:'.$device->id]);
 
+        // On-duty presence is required before check-in.
+        $this->setPresence($user, 'online', $device);
+
         return [$user, $device, $token];
+    }
+
+    protected function setPresence(
+        User $guard,
+        string $status = 'online',
+        ?Device $device = null,
+    ): GuardPresence {
+        return GuardPresence::updateOrCreate(
+            ['user_id' => $guard->id],
+            [
+                'device_id' => $device?->id,
+                'status' => $status,
+                'last_seen_at' => $status === 'online' ? now() : null,
+            ],
+        );
     }
 
     /**

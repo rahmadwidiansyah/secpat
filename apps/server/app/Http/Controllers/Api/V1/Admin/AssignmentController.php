@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Support\AuditLogger;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -167,6 +168,19 @@ class AssignmentController extends Controller
         }
 
         $before = $assignment->toArray();
+
+        // FK RESTRICT dari sesi tugas/patroli akan menjadi 500; tolak lebih awal
+        // dengan pesan yang jelas.
+        $inUse = DB::table('duty_sessions')->where('assignment_id', $assignment->id)->exists()
+            || DB::table('patrol_sessions')->where('assignment_id', $assignment->id)->exists();
+
+        if ($inUse) {
+            return response()->json([
+                'message' => 'Assignment has duty or patrol sessions and cannot be deleted.',
+                'code' => 'ASSIGNMENT_IN_USE',
+            ], 422);
+        }
+
         $assignment->delete();
 
         AuditLogger::log('assignment.purged', $assignment, $before, []);

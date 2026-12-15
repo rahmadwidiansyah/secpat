@@ -34,6 +34,25 @@ class DeviceBindingPolicyTest extends ApiTestCase
         ];
     }
 
+    public function test_same_phone_logging_in_as_another_guard_rebinds_instead_of_crashing(): void
+    {
+        AppSetting::setDeviceBindingPolicy(DeviceBindingPolicy::Replace);
+        $guardA = $this->guardUser();
+        $guardB = $this->guardUser();
+        $uuid = '33333333-3333-4333-8333-333333333333';
+        $this->activeDevice($guardA, $uuid);
+
+        $this->postJson('/api/v1/auth/login', $this->loginPayload($guardB, $uuid))
+            ->assertOk();
+
+        $this->assertDatabaseHas('devices', [
+            'device_uuid' => $uuid,
+            'user_id' => $guardB->id,
+            'status' => 'active',
+        ]);
+        $this->assertDatabaseCount('devices', 1);
+    }
+
     public function test_strict_rejects_a_second_device(): void
     {
         AppSetting::setDeviceBindingPolicy(DeviceBindingPolicy::Strict);

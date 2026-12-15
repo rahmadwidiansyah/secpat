@@ -688,6 +688,7 @@ class PatrolSessionTest extends MobileTestCase
             'registered_at' => now(),
         ]);
         $token = $this->tokenFor($guard, ['role:guard', 'device:'.$device->id]);
+        $this->setPresence($guard, 'online', $device);
 
         return $this->startDuty($token, $assignmentId);
     }

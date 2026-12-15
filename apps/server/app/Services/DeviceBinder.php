@@ -26,10 +26,22 @@ final class DeviceBinder
         // so two simultaneous logins could otherwise both see "no active device".
         User::query()->whereKey($user->id)->lockForUpdate()->first();
 
-        $device = Device::firstOrNew([
-            'user_id' => $user->id,
-            'device_uuid' => $data['device_uuid'],
-        ]);
+        // device_uuid unik secara global: satu HP hanya punya satu baris.
+        // Cari berdasarkan uuid saja, lalu pindahkan kepemilikan bila akun
+        // yang login berbeda (mis. HP dipakai bergantian antar satpam).
+        $device = Device::query()
+            ->where('device_uuid', $data['device_uuid'])
+            ->lockForUpdate()
+            ->first();
+
+        if ($device === null) {
+            $device = new Device([
+                'user_id' => $user->id,
+                'device_uuid' => $data['device_uuid'],
+            ]);
+        } elseif ($device->user_id !== $user->id) {
+            $device->user_id = $user->id;
+        }
 
         if ($device->exists && $device->status === DeviceStatus::Revoked) {
             throw new ApiException(

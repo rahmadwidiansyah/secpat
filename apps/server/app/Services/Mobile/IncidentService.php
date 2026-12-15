@@ -7,6 +7,7 @@ use App\Exceptions\ApiException;
 use App\Jobs\DispatchUrgentIncidentPush;
 use App\Models\Device;
 use App\Models\DutySession;
+use App\Models\GuardPresence;
 use App\Models\Incident;
 use App\Models\IncidentAction;
 use App\Models\IncidentActionMedia;
@@ -95,6 +96,95 @@ class IncidentService
         ], $reporter);
 
         return $incident->fresh(['category', 'priority', 'recipients']);
+    }
+
+    /**
+     * SOS: an urgent alert broadcast to every guard whose On Duty presence is
+     * fresh, not only to guards with an active duty session. Reuses the urgent
+     * incident pipeline so the phone plays its buzzer and the inbox shows it.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function sos(User $reporter, array $data = []): Incident
+    {
+        $priority = IncidentPriority::query()
+            ->where('broadcast_to_on_duty', true)
+            ->orderByDesc('severity_order')
+            ->first();
+
+        if ($priority === null) {
+            throw new ApiException('URGENT_PRIORITY_MISSING', 422);
+        }
+
+        $receivedAt = now();
+
+        $incident = DB::transaction(function () use ($reporter, $data, $priority, $receivedAt) {
+            $incident = Incident::create([
+                'report_number' => $this->nextReportNumber($receivedAt->format('Y'), $receivedAt->format('m')),
+                'reporter_user_id' => $reporter->id,
+                'duty_session_id' => $data['duty_session_id'] ?? null,
+                'priority_id' => $priority->id,
+                'title' => 'SOS: butuh bantuan',
+                'description' => $data['note'] ?? 'SOS dipicu dari perangkat satpam.',
+                'status' => 'submitted',
+                'occurred_at_device' => $data['occurred_at_device'] ?? null,
+                'reported_at_device' => $data['occurred_at_device'] ?? null,
+                'received_at_server' => $receivedAt,
+                'latitude' => $data['latitude'] ?? null,
+                'longitude' => $data['longitude'] ?? null,
+                'gps_accuracy_m' => $data['gps_accuracy_m'] ?? null,
+            ]);
+
+            $this->snapshotPresenceRecipients($incident, $reporter);
+            DispatchUrgentIncidentPush::dispatch($incident->id);
+            $this->recordIncidentChange($incident);
+
+            return $incident;
+        });
+
+        AuditLogger::log('incident.sos', $incident, [], [
+            'report_number' => $incident->report_number,
+        ], $reporter);
+
+        return $incident->fresh(['category', 'priority', 'recipients']);
+    }
+
+    /**
+     * Recipients for SOS come from On Duty presence, never from the patrol
+     * state: a guard who is online but not patrolling must still be buzzed.
+     */
+    private function snapshotPresenceRecipients(Incident $incident, User $reporter): void
+    {
+        $presences = GuardPresence::query()
+            ->where('status', 'online')
+            ->where('last_seen_at', '>=', now()->subMinutes(GuardPresence::ONLINE_WINDOW_MINUTES))
+            ->get();
+
+        foreach ($presences as $presence) {
+            if ($presence->user_id === $reporter->id) {
+                continue;
+            }
+
+            $device = Device::query()
+                ->where('user_id', $presence->user_id)
+                ->where('status', DeviceStatus::Active->value)
+                ->when($presence->device_id, fn ($query, $id) => $query->where('id', $id))
+                ->first()
+                ?? Device::query()
+                    ->where('user_id', $presence->user_id)
+                    ->where('status', DeviceStatus::Active->value)
+                    ->first();
+
+            IncidentRecipient::updateOrCreate(
+                ['incident_id' => $incident->id, 'user_id' => $presence->user_id],
+                [
+                    'duty_session_id' => null,
+                    'device_id' => $device?->id,
+                    'notification_status' => 'queued',
+                    'queued_at' => now(),
+                ],
+            );
+        }
     }
 
     /**

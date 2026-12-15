@@ -38,14 +38,39 @@ class DutySessionTest extends MobileTestCase
         ]);
     }
 
-    public function test_guard_cannot_start_two_active_duty_sessions(): void
+    public function test_replayed_duty_start_returns_the_existing_session(): void
     {
         [$guard, , $token] = $this->guardWithDevice();
         ['assignment' => $assignment] = $this->publishedAssignment($guard);
 
-        $this->withToken($token)
+        $first = $this->withToken($token)
             ->postJson('/api/v1/duty-sessions/start', ['assignment_id' => $assignment->id])
             ->assertCreated();
+
+        $this->withToken($token)
+            ->postJson('/api/v1/duty-sessions/start', ['assignment_id' => $assignment->id])
+            ->assertOk()
+            ->assertJsonPath('data.id', $first->json('data.id'));
+
+        $this->assertDatabaseCount('duty_sessions', 1);
+    }
+
+    public function test_guard_cannot_start_a_second_active_duty_on_another_assignment(): void
+    {
+        [$guard, $device, $token] = $this->guardWithDevice();
+        ['assignment' => $assignment] = $this->publishedAssignment($guard);
+        ['assignment' => $other] = $this->publishedAssignment($guard, [
+            'starts_at' => now()->addHours(6),
+            'ends_at' => now()->addHours(10),
+        ]);
+
+        DutySession::create([
+            'assignment_id' => $other->id,
+            'guard_user_id' => $guard->id,
+            'device_id' => $device->id,
+            'check_in_server_at' => now(),
+            'status' => 'active',
+        ]);
 
         $this->withToken($token)
             ->postJson('/api/v1/duty-sessions/start', ['assignment_id' => $assignment->id])
@@ -119,6 +144,34 @@ class DutySessionTest extends MobileTestCase
             ->assertOk()
             ->assertJsonPath('data.status', 'completed')
             ->assertJsonPath('data.check_out_server_at', fn ($value) => $value !== null);
+
+        $this->assertDatabaseHas('schedule_assignments', [
+            'id' => $assignment->id,
+            'status' => 'completed',
+        ]);
+        $this->assertDatabaseHas('sync_changes', [
+            'entity_type' => 'assignment',
+            'entity_id' => $assignment->id,
+        ]);
+    }
+
+    public function test_duty_start_after_checkout_is_rejected_as_completed(): void
+    {
+        [$guard, , $token] = $this->guardWithDevice();
+        ['assignment' => $assignment] = $this->publishedAssignment($guard);
+
+        $started = $this->withToken($token)
+            ->postJson('/api/v1/duty-sessions/start', ['assignment_id' => $assignment->id])
+            ->assertCreated();
+
+        $this->withToken($token)
+            ->postJson("/api/v1/duty-sessions/{$started->json('data.id')}/end")
+            ->assertOk();
+
+        $this->withToken($token)
+            ->postJson('/api/v1/duty-sessions/start', ['assignment_id' => $assignment->id])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'ASSIGNMENT_ALREADY_COMPLETED');
     }
 
     public function test_duty_end_is_rejected_while_a_patrol_session_is_in_progress(): void

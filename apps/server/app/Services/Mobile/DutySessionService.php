@@ -7,6 +7,7 @@ use App\Enums\ScheduleStatus;
 use App\Exceptions\ApiException;
 use App\Models\Device;
 use App\Models\DutySession;
+use App\Models\GuardPresence;
 use App\Models\PatrolSession;
 use App\Models\ScheduleAssignment;
 use App\Models\User;
@@ -39,6 +40,25 @@ class DutySessionService
             throw new ApiException('ASSIGNMENT_CANCELLED', 422);
         }
 
+        // One assignment is one duty. A replay of the same check-in (outbox
+        // retry) gets the session it already created instead of a 409 that the
+        // client can never resolve.
+        $existingDuty = DutySession::query()
+            ->where('assignment_id', $assignment->id)
+            ->first();
+
+        if ($existingDuty !== null) {
+            if ($existingDuty->guard_user_id !== $guard->id) {
+                throw new ApiException('ASSIGNMENT_NOT_OWNED', 403);
+            }
+
+            if ($existingDuty->status === 'active') {
+                return $existingDuty->load(['assignment.schedule.shift', 'assignment.route', 'device']);
+            }
+
+            throw new ApiException('ASSIGNMENT_ALREADY_COMPLETED', 422);
+        }
+
         $schedule = $assignment->schedule;
 
         if ($schedule->status !== ScheduleStatus::Published) {
@@ -51,6 +71,13 @@ class DutySessionService
 
         if ($now->lt($opensAt) || $now->gt($closesAt)) {
             throw new ApiException('OUTSIDE_DUTY_WINDOW', 422);
+        }
+
+        // On-duty presence is its own state: a guard must be online before
+        // checking in. Without it they may only read their schedule.
+        $presence = GuardPresence::query()->where('user_id', $guard->id)->first();
+        if ($presence === null || ! $presence->isOnline()) {
+            throw new ApiException('GUARD_NOT_ON_DUTY', 403);
         }
 
         if (DutySession::query()->where('guard_user_id', $guard->id)->where('status', 'active')->exists()) {
@@ -75,6 +102,18 @@ class DutySessionService
             });
         } catch (QueryException $e) {
             if ($e->getCode() === '23505') {
+                $raced = DutySession::query()
+                    ->where('assignment_id', $assignment->id)
+                    ->first();
+
+                if ($raced !== null) {
+                    if ($raced->status === 'active') {
+                        return $raced->load(['assignment.schedule.shift', 'assignment.route', 'device']);
+                    }
+
+                    throw new ApiException('ASSIGNMENT_ALREADY_COMPLETED', 422);
+                }
+
                 throw new ApiException('DUTY_SESSION_ALREADY_ACTIVE', 409);
             }
 
@@ -114,6 +153,17 @@ class DutySessionService
             'check_out_device_at' => $data['check_out_device_at'] ?? now(),
             'check_out_server_at' => now(),
         ])->save();
+
+        // The assignment is used up once the duty ends, so the app stops
+        // offering another check-in for it.
+        $assignment = $duty->assignment;
+        if ($assignment !== null && $assignment->status !== AssignmentStatus::Completed) {
+            $assignment->forceFill(['status' => AssignmentStatus::Completed])->save();
+            $this->changes->record('assignment', $assignment->id, [
+                'id' => $assignment->id,
+                'status' => AssignmentStatus::Completed->value,
+            ]);
+        }
 
         $this->changes->record('duty_session', $duty->id, $this->payload($duty));
 
