@@ -3,6 +3,8 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { Building2, Plus, RefreshCw, Trash2 } from '@lucide/vue';
 import PageTopbar from '../../components/layout/PageTopbar.vue';
+import ModalDialog from '../../components/ui/ModalDialog.vue';
+import ConfirmDialog from '../../components/state/ConfirmDialog.vue';
 import LoadingState from '../../components/state/LoadingState.vue';
 import ErrorState from '../../components/state/ErrorState.vue';
 import EmptyState from '../../components/state/EmptyState.vue';
@@ -32,6 +34,25 @@ const roomDraft = reactive({ name: '', verification_status: 'draft' as interior.
 const selectedBuilding = computed(
   () => buildings.value.find((b) => b.id === buildingId.value) ?? null,
 );
+
+const totalRooms = computed(() =>
+  floors.value.reduce((n, f) => n + (rooms.value[f.id]?.length ?? f.rooms_count ?? 0), 0),
+);
+
+const editingFloorRow = computed(() =>
+  editingFloor.value ? floors.value.find((f) => f.id === editingFloor.value) ?? null : null,
+);
+const editingRoomRow = computed(() => {
+  if (!editingRoom.value) return null;
+  for (const list of Object.values(rooms.value)) {
+    const found = list.find((r) => r.id === editingRoom.value);
+    if (found) return found;
+  }
+  return null;
+});
+
+const confirmDeleteFloor = ref<interior.Floor | null>(null);
+const confirmDeleteRoom = ref<interior.Room | null>(null);
 
 function notify(text: string, isError = false) {
   message.value = text;
@@ -126,10 +147,16 @@ async function saveFloor(floor: interior.Floor) {
   }
 }
 
-async function removeFloor(floor: interior.Floor) {
-  if (!window.confirm(`Hapus ${floor.name}?`)) return;
+function removeFloor(floor: interior.Floor) {
+  confirmDeleteFloor.value = floor;
+}
+
+async function doRemoveFloor() {
+  const floor = confirmDeleteFloor.value;
+  if (!floor) return;
   try {
     await interior.deleteFloor(floor.id);
+    confirmDeleteFloor.value = null;
     await selectBuilding(buildingId.value);
     notify('Lantai dihapus.');
   } catch (cause) {
@@ -174,10 +201,16 @@ async function saveRoom(room: interior.Room) {
   }
 }
 
-async function removeRoom(room: interior.Room) {
-  if (!window.confirm(`Hapus ${room.name}?`)) return;
+function removeRoom(room: interior.Room) {
+  confirmDeleteRoom.value = room;
+}
+
+async function doRemoveRoom() {
+  const room = confirmDeleteRoom.value;
+  if (!room) return;
   try {
     await interior.deleteRoom(room.id);
+    confirmDeleteRoom.value = null;
     await loadRooms(room.floor_id);
     notify('Ruangan dihapus.');
   } catch (cause) {
@@ -190,7 +223,7 @@ function statusLabel(status: interior.VerificationStatus): string {
     ? 'Terverifikasi'
     : status === 'needs_verification'
       ? 'Perlu verifikasi'
-      : 'Draft';
+      : 'Draf';
 }
 
 function statusClass(status: interior.VerificationStatus): string {
@@ -207,7 +240,7 @@ onMounted(loadBuildings);
 <template>
   <main>
     <PageTopbar
-      title="Direktori Gedung"
+      title="Direktori"
       subtitle="Lantai dan ruangan per gedung"
     >
       <template #actions>
@@ -225,15 +258,33 @@ onMounted(loadBuildings);
     <ErrorState v-else-if="error" :message="error" @retry="loadBuildings" />
 
     <template v-else>
-      <div class="filters">
-        <label>
+      <section class="directory-stats" aria-label="Ringkasan direktori">
+        <div class="stat-card card">
+          <span class="stat-value">{{ buildings.length }}</span>
+          <span class="stat-label">Gedung</span>
+        </div>
+        <div class="stat-card card">
+          <span class="stat-value">{{ floors.length }}</span>
+          <span class="stat-label">Lantai terpilih</span>
+        </div>
+        <div class="stat-card card">
+          <span class="stat-value">{{ totalRooms }}</span>
+          <span class="stat-label">Ruangan terpilih</span>
+        </div>
+      </section>
+
+      <div class="card filter-bar building-picker">
+        <label class="filter-field grow">
           Gedung
-          <select :value="buildingId" @change="selectBuilding(($event.target as HTMLSelectElement).value)">
+          <select :value="buildingId" class="status-select" aria-label="Pilih gedung" @change="selectBuilding(($event.target as HTMLSelectElement).value)">
             <option v-for="building in buildings" :key="building.id" :value="building.id">
               {{ building.code }} · {{ building.name }}
             </option>
           </select>
         </label>
+        <p v-if="selectedBuilding" class="meta picker-meta">
+          {{ selectedBuilding.code }} · {{ floors.length }} lantai · {{ totalRooms }} ruangan
+        </p>
       </div>
 
       <EmptyState
@@ -245,15 +296,20 @@ onMounted(loadBuildings);
       <template v-else>
         <section class="card">
           <h2><Building2 class="icon-sm" aria-hidden="true" /> {{ selectedBuilding.name }}</h2>
-          <p class="muted">{{ floors.length }} lantai · {{ floors.reduce((n, f) => n + (f.rooms_count ?? 0), 0) }} ruangan</p>
+          <p class="muted">{{ floors.length }} lantai · {{ totalRooms }} ruangan</p>
 
-          <form class="inline-form" @submit.prevent="addFloor">
-            <input v-model="newFloor.floor_code" required maxlength="30" placeholder="Kode lantai (L1)" />
-            <input v-model.number="newFloor.floor_number" type="number" required placeholder="Nomor" />
-            <input v-model="newFloor.name" required maxlength="120" placeholder="Nama lantai" />
-            <button type="submit" class="primary" :disabled="busy">
-              <Plus class="icon-xs" aria-hidden="true" /> Lantai
-            </button>
+          <form class="add-form" @submit.prevent="addFloor">
+            <h3>Tambah lantai</h3>
+            <div class="form-grid-3">
+              <label class="form-field">Kode lantai<input v-model="newFloor.floor_code" required maxlength="30" placeholder="L1" /></label>
+              <label class="form-field">Nomor lantai<input v-model.number="newFloor.floor_number" type="number" required /></label>
+              <label class="form-field">Nama lantai<input v-model="newFloor.name" required maxlength="120" placeholder="Nama lantai" /></label>
+            </div>
+            <div class="actions">
+              <button type="submit" class="primary" :disabled="busy">
+                <Plus class="icon-xs" aria-hidden="true" /> Tambah lantai
+              </button>
+            </div>
           </form>
         </section>
 
@@ -265,9 +321,12 @@ onMounted(loadBuildings);
 
         <section v-for="floor in floors" :key="floor.id" class="card floor-card">
           <div class="floor-head">
-            <div>
-              <strong>{{ floor.name }}</strong>
-              <span class="muted"> · {{ floor.floor_code }} · lantai {{ floor.floor_number }}</span>
+            <div class="floor-title">
+              <span class="floor-order mono">{{ floor.floor_number }}</span>
+              <div class="floor-names">
+                <strong>{{ floor.name }}</strong>
+                <span class="meta mono">{{ floor.floor_code }} · lantai {{ floor.floor_number }} · {{ (rooms[floor.id] ?? []).length }} ruangan</span>
+              </div>
               <span :class="['badge', statusClass(floor.verification_status)]">
                 {{ statusLabel(floor.verification_status) }}
               </span>
@@ -275,104 +334,217 @@ onMounted(loadBuildings);
             <div class="floor-actions">
               <button type="button" class="secondary" @click="router.push(`/admin/directory/${floor.id}`)">Denah</button>
               <button type="button" class="secondary" @click="startFloorEdit(floor)">Ubah</button>
-              <button type="button" class="secondary ghost-danger" @click="removeFloor(floor)">
+              <button type="button" class="secondary ghost-danger" title="Hapus lantai" :aria-label="`Hapus lantai ${floor.name}`" @click="removeFloor(floor)">
                 <Trash2 class="icon-xs" aria-hidden="true" />
               </button>
             </div>
           </div>
 
-          <div v-if="editingFloor === floor.id" class="inline-form">
-            <input v-model="floorDraft.name" maxlength="120" placeholder="Nama lantai" />
-            <select v-model="floorDraft.verification_status">
-              <option value="draft">Draft</option>
-              <option value="needs_verification">Perlu verifikasi</option>
-              <option value="verified">Terverifikasi</option>
-            </select>
-            <button type="button" class="primary" @click="saveFloor(floor)">Simpan</button>
-            <button type="button" class="secondary" @click="editingFloor = null">Batal</button>
+          <div class="room-list">
+            <div v-for="room in rooms[floor.id] ?? []" :key="room.id" class="room-item">
+              <span class="mono room-code">{{ room.room_code }}</span>
+              <span class="room-name">
+                {{ room.name }}
+                <span v-if="room.is_restricted" class="badge badge-amber">Terbatas</span>
+              </span>
+              <span :class="['badge', statusClass(room.verification_status)]">
+                {{ statusLabel(room.verification_status) }}
+              </span>
+              <span class="room-actions">
+                <button type="button" class="secondary" @click="startRoomEdit(room)">Ubah</button>
+                <button type="button" class="secondary ghost-danger" title="Hapus ruangan" :aria-label="`Hapus ruangan ${room.name}`" @click="removeRoom(room)">
+                  <Trash2 class="icon-xs" aria-hidden="true" />
+                </button>
+              </span>
+            </div>
+            <p v-if="!(rooms[floor.id] ?? []).length" class="meta room-empty">Belum ada ruangan di lantai ini.</p>
           </div>
 
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr><th>Kode</th><th>Nama ruangan</th><th>Status</th><th>Aksi</th></tr>
-              </thead>
-              <tbody>
-                <tr v-for="room in rooms[floor.id] ?? []" :key="room.id">
-                  <td class="mono">{{ room.room_code }}</td>
-                  <td>
-                    <template v-if="editingRoom === room.id">
-                      <input v-model="roomDraft.name" maxlength="150" />
-                      <select v-model="roomDraft.verification_status">
-                        <option value="draft">Draft</option>
-                        <option value="needs_verification">Perlu verifikasi</option>
-                        <option value="verified">Terverifikasi</option>
-                      </select>
-                    </template>
-                    <template v-else>
-                      {{ room.name }}
-                      <span v-if="room.is_restricted" class="badge badge-amber">Terbatas</span>
-                    </template>
-                  </td>
-                  <td>
-                    <span :class="['badge', statusClass(room.verification_status)]">
-                      {{ statusLabel(room.verification_status) }}
-                    </span>
-                  </td>
-                  <td class="row-actions">
-                    <button
-                      v-if="editingRoom !== room.id"
-                      type="button"
-                      class="secondary"
-                      @click="startRoomEdit(room)"
-                    >Ubah</button>
-                    <button v-else type="button" class="primary" @click="saveRoom(room)">Simpan</button>
-                    <button v-if="editingRoom === room.id" type="button" class="secondary" @click="editingRoom = null">Batal</button>
-                    <button type="button" class="secondary ghost-danger" @click="removeRoom(room)">
-                      <Trash2 class="icon-xs" aria-hidden="true" />
-                    </button>
-                  </td>
-                </tr>
-                <tr v-if="(rooms[floor.id] ?? []).length === 0">
-                  <td colspan="4" class="muted">Belum ada ruangan di lantai ini.</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          <form class="inline-form" @submit.prevent="addRoom(floor.id)">
-            <input v-model="newRoom[floor.id].room_code" required maxlength="40" placeholder="Kode ruang" />
-            <input v-model="newRoom[floor.id].name" required maxlength="150" placeholder="Nama ruang" />
-            <button type="submit" class="primary">
-              <Plus class="icon-xs" aria-hidden="true" /> Ruangan
+          <form class="add-room-form" @submit.prevent="addRoom(floor.id)">
+            <label class="form-field">Kode ruang<input v-model="newRoom[floor.id].room_code" required maxlength="40" placeholder="Kode ruang" /></label>
+            <label class="form-field grow">Nama ruang<input v-model="newRoom[floor.id].name" required maxlength="150" placeholder="Nama ruang" /></label>
+            <button type="submit" class="primary add-room-btn">
+              <Plus class="icon-xs" aria-hidden="true" /> Tambah ruangan
             </button>
           </form>
         </section>
       </template>
+
+      <ModalDialog
+        :open="editingFloor !== null"
+        :title="editingFloorRow ? `Edit lantai · ${editingFloorRow.name}` : 'Edit lantai'"
+        size="lg"
+        @update:open="(open: boolean) => { if (!open) editingFloor = null; }"
+      >
+        <form v-if="editingFloorRow" class="modal-form directory-modal-form" @submit.prevent="saveFloor(editingFloorRow)">
+          <label class="form-field">
+            Nama lantai
+            <input v-model="floorDraft.name" maxlength="120" />
+          </label>
+          <label class="form-field">
+            Status verifikasi
+            <select v-model="floorDraft.verification_status">
+              <option value="draft">Draf</option>
+              <option value="needs_verification">Perlu verifikasi</option>
+              <option value="verified">Terverifikasi</option>
+            </select>
+          </label>
+          <div class="actions">
+            <button type="button" class="secondary" @click="editingFloor = null">Batal</button>
+            <button type="submit" class="primary">Simpan</button>
+          </div>
+        </form>
+      </ModalDialog>
+
+      <ModalDialog
+        :open="editingRoom !== null"
+        :title="editingRoomRow ? `Edit ruangan · ${editingRoomRow.name}` : 'Edit ruangan'"
+        size="lg"
+        @update:open="(open: boolean) => { if (!open) editingRoom = null; }"
+      >
+        <form v-if="editingRoomRow" class="modal-form directory-modal-form" @submit.prevent="saveRoom(editingRoomRow)">
+          <label class="form-field">
+            Nama ruangan
+            <input v-model="roomDraft.name" maxlength="150" />
+          </label>
+          <label class="form-field">
+            Status verifikasi
+            <select v-model="roomDraft.verification_status">
+              <option value="draft">Draf</option>
+              <option value="needs_verification">Perlu verifikasi</option>
+              <option value="verified">Terverifikasi</option>
+            </select>
+          </label>
+          <div class="actions">
+            <button type="button" class="secondary" @click="editingRoom = null">Batal</button>
+            <button type="submit" class="primary">Simpan</button>
+          </div>
+        </form>
+      </ModalDialog>
+
+      <ConfirmDialog
+        :open="!!confirmDeleteFloor"
+        title="Hapus lantai"
+        :message="`Lantai ${confirmDeleteFloor?.name ?? ''} (${confirmDeleteFloor?.floor_code ?? ''}) akan dihapus permanen beserta ruangannya. Tindakan ini tercatat di audit log.`"
+        danger
+        confirm-label="Hapus permanen"
+        :confirm-disabled="busy"
+        @update:open="(open: boolean) => { if (!open) confirmDeleteFloor = null; }"
+        @confirm="doRemoveFloor"
+      />
+      <ConfirmDialog
+        :open="!!confirmDeleteRoom"
+        title="Hapus ruangan"
+        :message="`Ruangan ${confirmDeleteRoom?.name ?? ''} (${confirmDeleteRoom?.room_code ?? ''}) akan dihapus permanen. Tindakan ini tercatat di audit log.`"
+        danger
+        confirm-label="Hapus permanen"
+        :confirm-disabled="busy"
+        @update:open="(open: boolean) => { if (!open) confirmDeleteRoom = null; }"
+        @confirm="doRemoveRoom"
+      />
     </template>
   </main>
 </template>
 
 <style scoped>
 .muted { color: var(--text-muted); font-size: 12px; }
-.inline-form {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  margin-top: 10px;
+.card h2 { display: flex; align-items: center; gap: 8px; }
+.directory-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
 }
-.inline-form input { min-width: 140px; flex: 1; }
-.floor-card { margin-bottom: 10px; }
+.filter-field.grow {
+  flex: 1 1 280px;
+  max-width: 420px;
+}
+.picker-meta {
+  margin-left: auto;
+  padding-bottom: 8px;
+}
+.add-form {
+  display: grid;
+  gap: 10px;
+  border-top: 1px solid var(--divider-color);
+  margin-top: 14px;
+  padding-top: 14px;
+}
+.add-form h3 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.form-field {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  min-width: 0;
+}
+.form-grid-3 {
+  display: grid;
+  grid-template-columns: 160px 140px 1fr;
+  gap: 12px;
+}
+.form-grid-3 > * {
+  min-width: 0;
+}
+.add-form input,
+.add-room-form input,
+.directory-modal-form input,
+.directory-modal-form select {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.floor-card {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 12px;
+}
 .floor-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
-  margin-bottom: 8px;
 }
-.floor-actions, .row-actions { display: flex; gap: 6px; align-items: center; }
+.floor-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.floor-order {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--glass-elevated);
+  border: 1px solid var(--glass-border-color);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.floor-names {
+  display: grid;
+  min-width: 0;
+}
+.floor-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
 .ghost-danger {
   color: var(--sem-red);
   border-color: var(--sem-red-border);
@@ -383,5 +555,69 @@ onMounted(loadBuildings);
   border-color: var(--sem-red);
   color: var(--sem-red);
 }
-.card h2 { display: flex; align-items: center; gap: 8px; }
+.room-list {
+  border: 1px solid var(--glass-border-color);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.room-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--glass-border-color);
+  flex-wrap: wrap;
+}
+.room-item:last-child {
+  border-bottom: 0;
+}
+.room-code {
+  min-width: 92px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+.room-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.room-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-left: auto;
+}
+.room-empty {
+  margin: 0;
+  padding: 12px;
+}
+.add-room-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: end;
+  border-top: 1px solid var(--divider-color);
+  padding-top: 12px;
+}
+.add-room-form .form-field {
+  flex: 1 1 180px;
+}
+.add-room-form .form-field.grow {
+  flex: 1 1 260px;
+}
+.add-room-btn {
+  flex-shrink: 0;
+}
+.directory-modal-form {
+  grid-template-columns: 1fr;
+}
+@media (max-width: 760px) {
+  .form-grid-3 {
+    grid-template-columns: 1fr;
+  }
+}
 </style>

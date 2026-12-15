@@ -89,10 +89,39 @@ export function panCamera(
   );
 }
 
+/** Kamera yang menempatkan titik rencana (x, y, z) di tengah layar. */
+export function focusCamera(
+  camera: MapCamera,
+  x: number,
+  y: number,
+  z: number,
+  width: number,
+  height: number,
+  minZoom = MIN_ZOOM,
+): MapCamera {
+  const zoom = Math.max(camera.zoom, 1.2);
+  const cos = Math.cos(camera.yaw);
+  const sin = Math.sin(camera.yaw);
+  const rx = x * cos - y * sin;
+  const ry = x * sin + y * cos;
+  return clampCamera(
+    {
+      ...camera,
+      zoom,
+      panX: -rx * zoom,
+      panY: -(ry * Math.sin(camera.pitch) - z * Math.cos(camera.pitch)) * zoom,
+    },
+    width,
+    height,
+    minZoom,
+  );
+}
+
 export function clampCamera(
   camera: MapCamera,
   width: number,
   height: number,
+  minZoom = MIN_ZOOM,
 ): MapCamera {
   const twoPi = Math.PI * 2;
   let yaw = camera.yaw % twoPi;
@@ -103,7 +132,7 @@ export function clampCamera(
     ...camera,
     yaw,
     pitch: Math.min(MAX_PITCH, Math.max(MIN_PITCH, camera.pitch)),
-    zoom: Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, camera.zoom)),
+    zoom: Math.min(MAX_ZOOM, Math.max(minZoom, camera.zoom)),
     panX: Math.min(width / 2, Math.max(-width / 2, camera.panX)),
     panY: Math.min(height / 2, Math.max(-height / 2, camera.panY)),
   };

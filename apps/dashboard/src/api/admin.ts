@@ -13,7 +13,7 @@ export async function uploadMedia(file: File): Promise<{ id: string; mime_type: 
 }
 export async function postRaw(endpoint: string, body?: unknown): Promise<any> { const { data } = await api.post(endpoint, body); return data; }
 
-export type GuardPayload = { name?: string; username?: string; email?: string | null; phone?: string | null; password?: string; password_confirmation?: string; employee_number?: string; hired_at?: string | null; status?: 'active' | 'inactive' | 'suspended' };
+export type GuardPayload = { name?: string; username?: string; email?: string | null; phone?: string | null; password?: string; password_confirmation?: string; employee_number?: string; hired_at?: string | null; status?: 'active' | 'inactive' | 'suspended'; role?: 'guard' | 'supervisor' };
 export async function createGuard(body: GuardPayload): Promise<any> { return create('/admin/guards', body); }
 export async function updateGuard(id: string, body: Partial<GuardPayload>): Promise<any> { return update('/admin/guards', id, body); }
 

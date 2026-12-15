@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { Download } from '@lucide/vue';
 import * as admin from '../../api/admin';
 import {
@@ -33,6 +33,24 @@ const appliedFilters = ref<ReportFilters | null>(null);
 const loading = ref(false);
 const error = ref<string | null>(null);
 const message = ref<string | null>(null);
+
+const maxCategory = computed(() =>
+  Math.max(1, ...(report.value?.incidents_by_category ?? []).map((i) => i.count)),
+);
+const maxPriority = computed(() =>
+  Math.max(1, ...(report.value?.incidents_by_priority ?? []).map((i) => i.count)),
+);
+
+const PRIORITY_LABELS: Record<string, string> = {
+  urgent: 'Urgent',
+  high: 'Tinggi',
+  medium: 'Sedang',
+  low: 'Rendah',
+};
+
+function priorityLabel(priority: string): string {
+  return PRIORITY_LABELS[priority.toLowerCase()] ?? priority;
+}
 
 onMounted(async () => {
   const [buildingList, routeList, guardList] = await Promise.allSettled([
@@ -91,12 +109,18 @@ async function exportCsv() {
 
 <template>
   <main>
-    <PageTopbar title="Laporan operasional" subtitle="Rekap kepatuhan patroli, kunjungan checkpoint, dan statistik insiden" />
+    <PageTopbar title="Laporan" subtitle="Rekap kepatuhan patroli, kunjungan checkpoint, dan statistik insiden" />
 
-    <form class="card filters" @submit.prevent="load">
-      <label>Dari<input v-model="filters.from" type="date" required /></label>
-      <label>Sampai<input v-model="filters.to" type="date" required /></label>
-      <label>
+    <form class="card filter-bar" @submit.prevent="load">
+      <label class="filter-field">
+        Dari
+        <input v-model="filters.from" type="date" required />
+      </label>
+      <label class="filter-field">
+        Sampai
+        <input v-model="filters.to" type="date" required />
+      </label>
+      <label class="filter-field">
         Kelompokkan
         <select v-model="filters.group_by">
           <option value="day">Hari</option>
@@ -104,25 +128,25 @@ async function exportCsv() {
           <option value="month">Bulan</option>
         </select>
       </label>
-      <label>
+      <label class="filter-field">
         Gedung
         <select v-model="filters.building_id">
           <option value="">Semua gedung</option>
           <option v-for="building in buildings" :key="building.id" :value="building.id">
-            {{ building.code }} — {{ building.name }}
+            {{ building.code }} · {{ building.name }}
           </option>
         </select>
       </label>
-      <label>
+      <label class="filter-field">
         Rute
         <select v-model="filters.route_id">
           <option value="">Semua rute</option>
           <option v-for="route in routes" :key="route.id" :value="route.id">
-            {{ route.code }} — {{ route.name }}
+            {{ route.code }} · {{ route.name }}
           </option>
         </select>
       </label>
-      <label>
+      <label class="filter-field">
         Satpam
         <select v-model="filters.guard_user_id">
           <option value="">Semua satpam</option>
@@ -131,7 +155,7 @@ async function exportCsv() {
           </option>
         </select>
       </label>
-      <div class="actions">
+      <div class="report-actions">
         <button type="submit" class="primary" :disabled="loading">Terapkan</button>
         <button type="button" class="secondary" :disabled="!appliedFilters || loading" @click="exportCsv">
           <Download class="icon-xs" aria-hidden="true" /> Ekspor CSV
@@ -146,29 +170,29 @@ async function exportCsv() {
 
     <template v-else>
       <section class="kpi-grid" aria-label="Ringkasan laporan">
-        <article class="kpi">
-          <span class="kpi-label">Kepatuhan penyelesaian</span>
-          <strong>{{ report.summary.completion_rate }}%</strong>
-          <small>{{ report.summary.completed_sessions }} dari {{ report.summary.patrol_sessions }} sesi</small>
+        <article class="stat-card card">
+          <span class="stat-value">{{ report.summary.completion_rate }}%</span>
+          <span class="stat-label">Kepatuhan penyelesaian</span>
+          <span class="stat-sub">{{ report.summary.completed_sessions }} dari {{ report.summary.patrol_sessions }} sesi</span>
         </article>
-        <article class="kpi">
-          <span class="kpi-label">Kunjungan checkpoint</span>
-          <strong>{{ report.summary.checkpoint_visit_rate }}%</strong>
-          <small>{{ report.summary.checkpoints_visited }} dari {{ report.summary.checkpoints_expected }}</small>
+        <article class="stat-card card">
+          <span class="stat-value">{{ report.summary.checkpoint_visit_rate }}%</span>
+          <span class="stat-label">Kunjungan checkpoint</span>
+          <span class="stat-sub">{{ report.summary.checkpoints_visited }} dari {{ report.summary.checkpoints_expected }}</span>
         </article>
-        <article class="kpi">
-          <span class="kpi-label">Total insiden</span>
-          <strong>{{ report.summary.incidents }}</strong>
-          <small>{{ report.summary.resolved_incidents }} resolved/closed</small>
+        <article class="stat-card card">
+          <span class="stat-value">{{ report.summary.incidents }}</span>
+          <span class="stat-label">Total insiden</span>
+          <span class="stat-sub">{{ report.summary.resolved_incidents }} selesai atau ditutup</span>
         </article>
-        <article class="kpi">
-          <span class="kpi-label">Rata-rata penyelesaian</span>
-          <strong>{{ report.summary.avg_resolution_minutes }} mnt</strong>
-          <small>{{ report.summary.sequence_violations }} pelanggaran urutan</small>
+        <article class="stat-card card">
+          <span class="stat-value">{{ report.summary.avg_resolution_minutes }} mnt</span>
+          <span class="stat-label">Rata-rata penyelesaian</span>
+          <span class="stat-sub">{{ report.summary.sequence_violations }} pelanggaran urutan</span>
         </article>
       </section>
 
-      <section class="card" aria-labelledby="period-title">
+      <section class="card report-section" aria-labelledby="period-title">
         <h2 id="period-title">Per periode</h2>
         <EmptyState v-if="!report.by_period.length" title="Kosong" message="Tidak ada data pada rentang ini." />
         <div v-else class="table-wrap">
@@ -199,7 +223,7 @@ async function exportCsv() {
         </div>
       </section>
 
-      <section class="card" aria-labelledby="guard-title">
+      <section class="card report-section" aria-labelledby="guard-title">
         <h2 id="guard-title">Per satpam</h2>
         <EmptyState v-if="!report.by_guard.length" title="Kosong" message="Tidak ada data satpam." />
         <div v-else class="table-wrap">
@@ -228,7 +252,7 @@ async function exportCsv() {
         </div>
       </section>
 
-      <section class="card" aria-labelledby="route-title">
+      <section class="card report-section" aria-labelledby="route-title">
         <h2 id="route-title">Per rute</h2>
         <EmptyState v-if="!report.by_route.length" title="Kosong" message="Tidak ada data rute." />
         <div v-else class="table-wrap">
@@ -261,24 +285,26 @@ async function exportCsv() {
         </div>
       </section>
 
-      <section class="panel-grid" aria-label="Rincian insiden">
+      <section class="breakdown-grid" aria-label="Rincian insiden">
         <article class="card">
           <h2>Insiden per kategori</h2>
           <EmptyState v-if="!report.incidents_by_category.length" title="Kosong" message="Tidak ada insiden." />
-          <ul v-else class="stack">
-            <li v-for="item in report.incidents_by_category" :key="item.category">
-              <span class="grow">{{ item.category }}</span>
-              <strong class="mono">{{ item.count }}</strong>
+          <ul v-else class="breakdown-list">
+            <li v-for="item in report.incidents_by_category" :key="item.category" class="breakdown-row">
+              <span class="breakdown-label">{{ item.category }}</span>
+              <span class="breakdown-bar"><i :style="{ width: `${Math.round((item.count / maxCategory) * 100)}%` }" /></span>
+              <strong class="mono breakdown-count">{{ item.count }}</strong>
             </li>
           </ul>
         </article>
         <article class="card">
           <h2>Insiden per prioritas</h2>
           <EmptyState v-if="!report.incidents_by_priority.length" title="Kosong" message="Tidak ada insiden." />
-          <ul v-else class="stack">
-            <li v-for="item in report.incidents_by_priority" :key="item.priority">
-              <span class="grow">{{ item.priority }}</span>
-              <strong class="mono">{{ item.count }}</strong>
+          <ul v-else class="breakdown-list">
+            <li v-for="item in report.incidents_by_priority" :key="item.priority" class="breakdown-row">
+              <span class="breakdown-label">{{ priorityLabel(item.priority) }}</span>
+              <span class="breakdown-bar"><i :style="{ width: `${Math.round((item.count / maxPriority) * 100)}%` }" /></span>
+              <strong class="mono breakdown-count">{{ item.count }}</strong>
             </li>
           </ul>
         </article>
@@ -286,3 +312,78 @@ async function exportCsv() {
     </template>
   </main>
 </template>
+
+<style scoped>
+.report-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+  flex-wrap: wrap;
+}
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.report-section {
+  margin-bottom: 12px;
+}
+.breakdown-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.breakdown-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.breakdown-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.breakdown-label {
+  flex: 0 1 130px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+.breakdown-bar {
+  flex: 1;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--glass-input);
+  border: 1px solid var(--glass-border-color);
+  overflow: hidden;
+  min-width: 60px;
+}
+.breakdown-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--sem-blue);
+}
+.breakdown-count {
+  flex: 0 0 auto;
+  min-width: 28px;
+  text-align: right;
+}
+@media (max-width: 1024px) {
+  .breakdown-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 760px) {
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+</style>

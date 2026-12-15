@@ -68,10 +68,10 @@ All padding/gap values use these tokens.
 
 ## Layout
 
-- Sidebar: fixed `260px` on desktop, horizontal scroll on mobile (`max-width: calc(100vw - 58px)`)
+- Sidebar: fixed `256px` on desktop; below `960px`, use a slide-in drawer capped at `calc(100vw - 56px)` and sized to `100dvh`
 - Workspace: CSS grid `minmax(260px, 1fr) minmax(0, 1fr)`
 - Table containment: `.table-wrap { max-width: 100%; overflow-x: auto; }` with `.table-wrap table { min-width: 640px; }`
-- Mobile breakpoint: `920px` (workspace), `700px` (sidebar, toolbar, table negative margins)
+- Mobile breakpoint: `960px` (workspace and sidebar drawer), `640px` (toolbar and content gutters)
 
 ## Touch Targets
 
@@ -81,8 +81,8 @@ All padding/gap values use these tokens.
 ## Active Navigation
 
 - Vue Router applies `.router-link-active` class
-- CSS: `.nav-item.router-link-active { background: #1d4ed8; color: #fff; }`
-- Visible distinction from inactive state (`color: #cbd5e1`)
+- Active items use a theme-aware surface tint, full border, and primary text, so selection is clear without a decorative edge stripe
+- Navigation rows and utility controls use 44px minimum height for reliable touch and keyboard use
 
 ## State Components
 

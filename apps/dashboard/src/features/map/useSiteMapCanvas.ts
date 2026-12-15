@@ -4,7 +4,9 @@ import { getSettings } from '../../api/settings';
 import {
   CAMERA_2D,
   CAMERA_3D,
+  MIN_ZOOM,
   clampCamera,
+  focusCamera,
   panCamera,
   projectPoint,
   rotateCamera,
@@ -20,6 +22,31 @@ import {
   buildingName,
   type SiteBuilding,
 } from './siteLayout';
+import {
+  TERRAIN_FILTER,
+  TVRI_PLAN_BOUNDS,
+  loadSatelliteTiles as fetchSatelliteTiles,
+  nextLayer,
+  type MapLayer,
+  type SatelliteTile,
+} from './satelliteTiles';
+
+export type BuildingRenderItem =
+  | { kind: 'building'; depth: number; building: SiteBuilding }
+  | { kind: 'tower'; depth: number }
+  | { kind: 'flag'; depth: number };
+
+/**
+ * Urutan gambar: permukaan datar (parkir/lapangan) lebih dulu agar bangunan
+ * bertingkat selalu menutupinya, lalu sisanya dari jauh ke dekat.
+ */
+export function compareBuildingRenderItems(a: BuildingRenderItem, b: BuildingRenderItem): number {
+  const flat = (item: BuildingRenderItem) =>
+    item.kind === 'building' &&
+    (item.building.style === 'parking' || item.building.style === 'court');
+  const flatDiff = Number(flat(a)) - Number(flat(b));
+  return flatDiff !== 0 ? -flatDiff : a.depth - b.depth;
+}
 
 /**
  * All canvas, camera, gesture, and drawing logic for the compound map. Kept in
@@ -33,12 +60,18 @@ export function useSiteMapCanvas() {
   const selectedId = ref<string | null>(null);
   const showLabels = ref(true);
   const showCheckpoints = ref(true);
+  const layer = ref<MapLayer>('schematic');
+  const showDesign = ref(true);
+  const satelliteLoading = ref(false);
+  const satelliteUnavailable = ref(false);
+  let satelliteTiles: SatelliteTile[] = [];
   let ctx: CanvasRenderingContext2D | null = null;
   let observer: ResizeObserver | null = null;
   let themeObserver: MutationObserver | null = null;
   let frame = 0;
   let width = 0;
   let height = 0;
+  let dpr = 1;
   let palette: Palette = readPalette();
   let hits: HitArea[] = [];
 
@@ -107,7 +140,7 @@ export function useSiteMapCanvas() {
     const element = wrap.value;
     const c = canvas.value;
     if (!element || !c) return;
-    const dpr = window.devicePixelRatio || 1;
+    dpr = window.devicePixelRatio || 1;
     width = element.clientWidth;
     height = Math.max(420, element.clientHeight);
     c.width = Math.round(width * dpr);
@@ -119,7 +152,16 @@ export function useSiteMapCanvas() {
     requestDraw();
   }
 
+  let activeRotation: { x: number; y: number; rad: number } | null = null;
+
   function project(x: number, y: number, z = 0) {
+    if (activeRotation) {
+      const { x: cx, y: cy, rad } = activeRotation;
+      const dx = x - cx, dy = y - cy;
+      const cos = Math.cos(rad), sin = Math.sin(rad);
+      x = cx + dx * cos - dy * sin;
+      y = cy + dx * sin + dy * cos;
+    }
     return projectPoint(x, y, z, camera.value, width, height);
   }
 
@@ -327,7 +369,7 @@ export function useSiteMapCanvas() {
   /**
    * Renders Gedung Studio Utama TVRI with its signature 2-tier charcoal hipped
    * roof, white clerestory neck, royal blue structural ribs & crown, and the
-   * protruding front car drop-off porte-cochère with triangular TVRI pediment.
+   * central upper balcony below the large TVRI gable (see reference photos).
    */
   function drawStudioIconic(b: SiteBuilding) {
     if (!ctx) return;
@@ -605,8 +647,8 @@ export function useSiteMapCanvas() {
       },
     );
 
-    // 8. Merged front lobby wing (see parts in siteLayout.ts)
-    drawStudioWing(faces, b);
+    // 8. Central balcony and TVRI gable from the reference photo.
+    const studioSign = drawStudioWing(faces, b);
 
     // Sort all faces back-to-front by exact orthographic view depth
     const sortedFaces = faces
@@ -661,6 +703,9 @@ export function useSiteMapCanvas() {
     ctx.moveTo(apexPt.x, apexPt.y);
     ctx.lineTo(spirePt.x, spirePt.y);
     ctx.stroke();
+
+    // TVRI board text on the central gable (drawn flat so it stays readable).
+    signText('TVRI', studioSign.x, studioSign.y, studioSign.z, C.blueDeep, 5.4);
 
     // Selection highlight ring around roof eave when selected
     if (selected) {
@@ -735,10 +780,92 @@ export function useSiteMapCanvas() {
     ], F.glass);
   }
 
+  /** Open pavilion: four corner posts carrying a roof, without walls. */
+  function drawPavilion(faces: Face3D[], m: FacadeMass) {
+    const post = Math.min(2.4, Math.min(m.w, m.d) * 0.16);
+    const corners: [number, number][] = [
+      [m.x - m.w / 2, m.y - m.d / 2],
+      [m.x + m.w / 2, m.y - m.d / 2],
+      [m.x + m.w / 2, m.y + m.d / 2],
+      [m.x - m.w / 2, m.y + m.d / 2],
+    ];
+    for (const [cx, cy] of corners) {
+      pushBox(faces, cx, cy, post / 2, post / 2, 0, m.h, {
+        front: F.wallLit,
+        back: F.wallShade,
+        left: F.wall,
+        right: F.wallLit,
+        stroke: F.outline,
+        lineWidth: 0.5,
+      });
+    }
+    const hw = m.w / 2 * 1.06, hd = m.d / 2 * 1.06;
+    const peak = Math.min(6, Math.max(2.5, Math.min(m.w, m.d) * 0.28));
+    pushFrustum(faces, m.x, m.y, hw, hd, m.h, 0.5, 0.5, m.h + peak, {
+      front: F.roofTop,
+      back: F.roofSide,
+      left: F.roofSide,
+      right: F.roofSide,
+      top: F.roofTop,
+      stroke: 'rgba(28, 25, 23, 0.5)',
+      lineWidth: 0.5,
+    });
+  }
+
+  /** Guard post: white body, wide glass band, deep dark hip roof. */
+  function drawGuardPost(faces: Face3D[], m: FacadeMass, safeH: number) {
+    const x0 = m.x - m.w / 2;
+    const x1 = m.x + m.w / 2;
+    const y0 = m.y - m.d / 2;
+    const y1 = m.y + m.d / 2;
+    const margin = Math.min(3.2, m.w * 0.1);
+
+    southBand(faces, m, x0 + margin, x1 - margin, safeH * 0.4, safeH * 0.78, F.glassLit);
+    southBand(faces, m, x0 + margin, x1 - margin, safeH * 0.36, safeH * 0.4, F.wallShade);
+    for (const side of [-1, 1] as const) {
+      sideBand(faces, m, side, y0 + margin, y1 - margin, safeH * 0.4, safeH * 0.78);
+    }
+    // Glass door, blue name plate, and a low bench on the front face.
+    southBand(faces, m, m.x - 2.6, m.x + 2.6, 0, safeH * 0.62, F.glass);
+    southBand(faces, m, m.x - 4.5, m.x + 4.5, safeH * 0.76, safeH * 0.9, F.accent);
+    southBand(faces, m, x0 + margin, x0 + margin + m.w * 0.32, 0, 2.2, F.wall);
+
+    // Deep overhang so the small post reads as a tiled pavilion roof.
+    pushFrustum(faces, m.x, m.y, m.w / 2 * 1.18, m.d / 2 * 1.18, safeH, 0.6, 0.6, safeH + 5, {
+      front: F.roofSide,
+      back: F.roofSide,
+      left: F.roofSide,
+      right: F.roofSide,
+      top: F.roofTop,
+      stroke: F.outline,
+      lineWidth: 0.6,
+    });
+  }
+
+  /** Triangular gable roof with the ridge on the long axis. */
+  function drawGableRoof(faces: Face3D[], m: FacadeMass, safeH: number) {
+    const x0 = m.x - m.w / 2, x1 = m.x + m.w / 2;
+    const y0 = m.y - m.d / 2, y1 = m.y + m.d / 2;
+    const ov = 1.2;
+    const rx0 = x0 - ov, rx1 = x1 + ov, ry0 = y0 - ov, ry1 = y1 + ov;
+    const zR = safeH + Math.min(8, Math.max(3, Math.min(m.w, m.d) * 0.3));
+    if (m.d >= m.w) {
+      quad(faces, [{ x: x0, y: y1, z: safeH }, { x: x1, y: y1, z: safeH }, { x: m.x, y: y1, z: zR }], F.wallLit, F.outline, 0.5, 0.2);
+      quad(faces, [{ x: rx0, y: ry0, z: safeH }, { x: rx0, y: ry1, z: safeH }, { x: m.x, y: y1, z: zR }, { x: m.x, y: y0, z: zR }], F.roofSide, F.outline, 0.4, 0.15);
+      quad(faces, [{ x: rx1, y: ry1, z: safeH }, { x: rx1, y: ry0, z: safeH }, { x: m.x, y: y0, z: zR }, { x: m.x, y: y1, z: zR }], F.roofTop, F.outline, 0.4, 0.15);
+      quad(faces, [{ x: x1, y: y0, z: safeH }, { x: x0, y: y0, z: safeH }, { x: m.x, y: y0, z: zR }], F.wallShade, F.outline, 0.5, 0.2);
+    } else {
+      quad(faces, [{ x: rx1, y: ry0, z: safeH }, { x: rx0, y: ry0, z: safeH }, { x: x0, y: m.y, z: zR }, { x: x1, y: m.y, z: zR }], F.roofSide, F.outline, 0.4, 0.15);
+      quad(faces, [{ x: rx0, y: ry1, z: safeH }, { x: rx1, y: ry1, z: safeH }, { x: x1, y: m.y, z: zR }, { x: x0, y: m.y, z: zR }], F.roofTop, F.outline, 0.4, 0.15);
+      quad(faces, [{ x: x0, y: y0, z: safeH }, { x: x0, y: y1, z: safeH }, { x: x0, y: m.y, z: zR }], F.wallShade, F.outline, 0.5, 0.2);
+      quad(faces, [{ x: x1, y: y1, z: safeH }, { x: x1, y: y0, z: safeH }, { x: x1, y: m.y, z: zR }], F.wallLit, F.outline, 0.5, 0.2);
+    }
+  }
+
   function drawFacadeMass(
     faces: Face3D[],
     m: FacadeMass,
-    options: { fins: boolean; entrance: boolean; hip: boolean; door: boolean },
+    options: { fins: boolean; entrance: boolean; hip: boolean; gable?: boolean; ribs?: boolean; door: boolean; guard?: boolean; canopy?: boolean },
   ) {
     const safeH = Math.max(4, m.h);
     pushBox(faces, m.x, m.y, m.w / 2, m.d / 2, 0, safeH, {
@@ -749,6 +876,11 @@ export function useSiteMapCanvas() {
       stroke: F.outline,
       lineWidth: 0.6,
     });
+
+    if (options.guard) {
+      drawGuardPost(faces, m, safeH);
+      return;
+    }
 
     const floors = Math.max(1, Math.round(safeH / 10.5));
     const fh = safeH / floors;
@@ -794,6 +926,7 @@ export function useSiteMapCanvas() {
     if (options.entrance) {
       const doorW = Math.min(m.w * 0.44, 22);
       const zCanopy = Math.min(9.5, safeH * 0.42);
+      if (options.canopy !== false) {
       // Slab and blue fascia.
       pushBox(faces, m.x, y1 + 2.2, doorW / 2 + 2, 3.4, zCanopy, zCanopy + 1.1, {
         front: F.wallLit,
@@ -821,10 +954,16 @@ export function useSiteMapCanvas() {
           depthBias: 0.3,
         });
       }
+      }
     }
 
-    if (options.hip) {
-      pushFrustum(faces, m.x, m.y, m.w / 2 + 0.8, m.d / 2 + 0.8, safeH, m.w * 0.34, m.d * 0.34, safeH + 5.6, {
+    if (options.gable) {
+      drawGableRoof(faces, m, safeH);
+    } else if (options.hip) {
+      pushFrustum(faces, m.x, m.y, m.w / 2 + 0.8, m.d / 2 + 0.8, safeH,
+        m.w >= m.d ? Math.max(0.6, m.w * 0.06) : 0.6,
+        m.d > m.w ? Math.max(0.6, m.d * 0.06) : 0.6,
+        safeH + 5.6, {
         front: F.roofTop,
         back: F.roofSide,
         left: F.roofSide,
@@ -833,18 +972,20 @@ export function useSiteMapCanvas() {
         stroke: 'rgba(28, 25, 23, 0.5)',
         lineWidth: 0.6,
       });
-      // Four blue structural ribs on the south slope, Studio-style.
-      const ribs = 4;
-      for (let i = 0; i < ribs; i++) {
-        const t = 0.16 + (0.68 * i) / (ribs - 1);
-        const bx = m.x - m.w / 2 + m.w * t;
-        const tx = m.x - m.w * 0.34 + m.w * 0.68 * t;
-        quad(faces, [
-          { x: bx - 0.7, y: m.y + m.d / 2 + 0.85, z: safeH },
-          { x: bx + 0.7, y: m.y + m.d / 2 + 0.85, z: safeH },
-          { x: tx + 0.5, y: m.y + m.d * 0.34, z: safeH + 5.4 },
-          { x: tx - 0.5, y: m.y + m.d * 0.34, z: safeH + 5.4 },
-        ], F.accent, F.accentDeep, 0.35, 0.45);
+      if (options.ribs) {
+        // Four blue structural ribs on the south slope, Studio-style.
+        const ribs = 4;
+        for (let i = 0; i < ribs; i++) {
+          const t = 0.16 + (0.68 * i) / (ribs - 1);
+          const bx = m.x - m.w / 2 + m.w * t;
+          const tx = m.x - m.w * 0.34 + m.w * 0.68 * t;
+          quad(faces, [
+            { x: bx - 0.7, y: m.y + m.d / 2 + 0.85, z: safeH },
+            { x: bx + 0.7, y: m.y + m.d / 2 + 0.85, z: safeH },
+            { x: tx + 0.5, y: m.y + m.d * 0.34, z: safeH + 5.4 },
+            { x: tx - 0.5, y: m.y + m.d * 0.34, z: safeH + 5.4 },
+          ], F.accent, F.accentDeep, 0.35, 0.45);
+        }
       }
     } else {
       // Dark flat roof with a light parapet, matching the schematic language.
@@ -886,6 +1027,7 @@ export function useSiteMapCanvas() {
    */
   function drawFacadeBuilding(b: SiteBuilding) {
     if (!ctx) return;
+    activeRotation = b.rotation ? { x: b.x, y: b.y, rad: -b.rotation * Math.PI / 180 } : null;
     const faces: Face3D[] = [];
     const masses = facadeMasses(b);
     const labels: { text: string; x: number; y: number; z: number; color: string; size: number }[] = [];
@@ -894,15 +1036,26 @@ export function useSiteMapCanvas() {
     const isSmall = b.style === 'guard' || b.style === 'mushola';
 
     masses.forEach((m) => {
-      if (isGpo && m.h < b.h) {
+      if (isGpo) {
+        // The GPO lobby faces the flagpole on the east side.
         drawGpoWing(faces, m, labels);
         return;
       }
+      if (b.style === 'pavilion') {
+        drawPavilion(faces, m);
+        return;
+      }
+      const gableRoof = b.id === 'GPO' || b.id === 'MUSEUM' || b.id === 'KANTIN';
       drawFacadeMass(faces, m, {
-        fins: isGpo || b.id === 'STUDIO',
-        entrance: isGpo ? false : !isSmall,
-        hip: isGor,
+        fins: b.id === 'STUDIO',
+        entrance: !isSmall,
+        hip: !gableRoof,
+        gable: gableRoof,
+        ribs: isGor || b.id === 'STUDIO',
         door: isSmall,
+        // Museum, gudang utara, Gedung 3, dan kantin tidak punya kanopi asli.
+        canopy: !['MUSEUM', 'GUDANG_1', 'GUDANG_2', 'GEDUNG_3', 'KANTIN'].includes(b.id),
+        guard: b.style === 'guard',
       });
     });
 
@@ -954,6 +1107,34 @@ export function useSiteMapCanvas() {
       ].map((p) => project(p.x, p.y, 0.1)) : []));
     }
 
+    if (isGpo) {
+      // Garis biru tepi atap dan bargeboard pelana dari foto, digambar setelah
+      // faces agar tetap terbaca sebagai garis di segala zoom (sama seperti mobile).
+      const ov = 1.2;
+      const zR = b.h + Math.min(8, Math.max(3, Math.min(b.w, b.d) * 0.3));
+      ctx.strokeStyle = F.accent;
+      ctx.lineWidth = Math.max(1.2, 1.4 * camera.value.zoom);
+      ctx.stroke(pathOf([
+        project(b.x - b.w / 2, b.y - b.d / 2, b.h),
+        project(b.x + b.w / 2, b.y - b.d / 2, b.h),
+        project(b.x + b.w / 2, b.y + b.d / 2, b.h),
+        project(b.x - b.w / 2, b.y + b.d / 2, b.h),
+      ]));
+      ctx.lineWidth = Math.max(1.6, 2.0 * camera.value.zoom);
+      for (const edgeY of [b.y - b.d / 2 - ov, b.y + b.d / 2 + ov]) {
+        const pts = [
+          project(b.x - b.w / 2 - ov, edgeY, b.h),
+          project(b.x, edgeY, zR),
+          project(b.x + b.w / 2 + ov, edgeY, b.h),
+        ];
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        ctx.lineTo(pts[1].x, pts[1].y);
+        ctx.lineTo(pts[2].x, pts[2].y);
+        ctx.stroke();
+      }
+    }
+
     for (const label of labels) {
       signText(label.text, label.x, label.y, label.z, label.color, label.size);
     }
@@ -963,12 +1144,14 @@ export function useSiteMapCanvas() {
     } else if (isGor) {
       signText('GOR', b.x, signY, b.h - 3.4, '#1e3a8a', 4.8);
     }
+    activeRotation = null;
   }
 
   /**
-   * GPO entrance portico from the user's photo: two white columns with blue
-   * ornaments, a recessed glass door, the TVRI Jawa Tengah sign band, and a
-   * full second-storey window band above it.
+   * GPO entrance portico from the user's photo: a projecting floor-2 room
+   * above the lobby balcony, its paired windows flanking the TVRI board,
+   * a slotted white parapet, four ornamented columns, and a wide eave skirt
+   * below the gable roof.
    */
   function drawGpoWing(
     faces: Face3D[],
@@ -992,26 +1175,75 @@ export function useSiteMapCanvas() {
     });
     // Ground-floor recessed entrance on the east face.
     quad(faces, [
-      { x: xE + 0.08, y: m.y - m.d * 0.3, z: 0 },
-      { x: xE + 0.08, y: m.y + m.d * 0.3, z: 0 },
-      { x: xE + 0.08, y: m.y + m.d * 0.3, z: signZ0 - 1.6 },
-      { x: xE + 0.08, y: m.y - m.d * 0.3, z: signZ0 - 1.6 },
+      { x: xE + 0.08, y: m.y - 9, z: 0 },
+      { x: xE + 0.08, y: m.y + 9, z: 0 },
+      { x: xE + 0.08, y: m.y + 9, z: signZ0 - 1.6 },
+      { x: xE + 0.08, y: m.y - 9, z: signZ0 - 1.6 },
     ], F.glass, F.outline, 0.4, 0.45);
-    // Second-floor window band.
-    quad(faces, [
-      { x: xE + 0.1, y: y0 + 2, z: signZ1 + 2 },
-      { x: xE + 0.1, y: y1 - 2, z: signZ1 + 2 },
-      { x: xE + 0.1, y: y1 - 2, z: h - 2.2 },
-      { x: xE + 0.1, y: y0 + 2, z: h - 2.2 },
-    ], F.glassLit, F.wallLit, 0.4, 0.45);
-    for (let i = 1; i < 4; i++) {
-      const wy = y0 + 2 + ((m.d - 4) * i) / 4;
+    // Projecting floor-2 room above the lobby balcony (photo): a bay that
+    // sits on the balcony slab, narrower than the front, carrying the paired
+    // windows and the TVRI board on its east face.
+    pushBox(faces, xE + 2.75, m.y, 2.75, 23, signZ0 - 0.7, h - 1.2, {
+      front: F.wall,
+      back: F.wall,
+      left: F.wallShade,
+      right: F.wallLit,
+      stroke: F.outline,
+      lineWidth: 0.5,
+      depthBias: 0.32,
+    });
+    const bayWinZ0 = signZ0 + 3.4;
+    const bayWinZ1 = h - 3.8;
+    for (const side of [-1, 1] as const) {
+      const gy = m.y + side * 15;
       quad(faces, [
-        { x: xE + 0.14, y: wy - 0.3, z: signZ1 + 2 },
-        { x: xE + 0.14, y: wy + 0.3, z: signZ1 + 2 },
-        { x: xE + 0.14, y: wy + 0.3, z: h - 2.2 },
-        { x: xE + 0.14, y: wy - 0.3, z: h - 2.2 },
+        { x: xE + 5.62, y: gy - 5.5, z: bayWinZ0 },
+        { x: xE + 5.62, y: gy + 5.5, z: bayWinZ0 },
+        { x: xE + 5.62, y: gy + 5.5, z: bayWinZ1 },
+        { x: xE + 5.62, y: gy - 5.5, z: bayWinZ1 },
+      ], F.glass, F.accentDeep, 0.5, 0.48);
+      quad(faces, [
+        { x: xE + 5.68, y: gy - 0.55, z: bayWinZ0 },
+        { x: xE + 5.68, y: gy + 0.55, z: bayWinZ0 },
+        { x: xE + 5.68, y: gy + 0.55, z: bayWinZ1 },
+        { x: xE + 5.68, y: gy - 0.55, z: bayWinZ1 },
+      ], F.wallLit, undefined, 0.3, 0.52);
+      const zMid = (bayWinZ0 + bayWinZ1) / 2;
+      quad(faces, [
+        { x: xE + 5.68, y: gy - 5.5, z: zMid - 0.55 },
+        { x: xE + 5.68, y: gy + 5.5, z: zMid - 0.55 },
+        { x: xE + 5.68, y: gy + 5.5, z: zMid + 0.55 },
+        { x: xE + 5.68, y: gy - 5.5, z: zMid + 0.55 },
+      ], F.wallLit, undefined, 0.3, 0.52);
+      // Bay side window on the south/north cheek.
+      const cheekY = m.y + side * 23.18;
+      quad(faces, [
+        { x: xE + 0.8, y: cheekY, z: bayWinZ0 },
+        { x: xE + 4.9, y: cheekY, z: bayWinZ0 },
+        { x: xE + 4.9, y: cheekY, z: bayWinZ1 },
+        { x: xE + 0.8, y: cheekY, z: bayWinZ1 },
+      ], F.glassLit, F.wallLit, 0.4, 0.45);
+    }
+    // Upper/lower east windows beyond the bay, so the wings are not blank.
+    for (const [wy0, wy1] of [[y0 + 3, m.y - 26], [m.y + 26, y1 - 3]] as const) {
+      quad(faces, [
+        { x: xE + 0.1, y: wy0, z: signZ1 + 2 },
+        { x: xE + 0.1, y: wy1, z: signZ1 + 2 },
+        { x: xE + 0.1, y: wy1, z: h - 2.2 },
+        { x: xE + 0.1, y: wy0, z: h - 2.2 },
+      ], F.glassLit, F.wallLit, 0.4, 0.45);
+      quad(faces, [
+        { x: xE + 0.14, y: (wy0 + wy1) / 2 - 0.3, z: signZ1 + 2 },
+        { x: xE + 0.14, y: (wy0 + wy1) / 2 + 0.3, z: signZ1 + 2 },
+        { x: xE + 0.14, y: (wy0 + wy1) / 2 + 0.3, z: h - 2.2 },
+        { x: xE + 0.14, y: (wy0 + wy1) / 2 - 0.3, z: h - 2.2 },
       ], F.wallLit, undefined, 0.3, 0.5);
+      quad(faces, [
+        { x: xE + 0.1, y: wy0, z: 2.5 },
+        { x: xE + 0.1, y: wy1, z: 2.5 },
+        { x: xE + 0.1, y: wy1, z: signZ0 - 3.5 },
+        { x: xE + 0.1, y: wy0, z: signZ0 - 3.5 },
+      ], F.glassLit, F.accent, 0.5, 0.45);
     }
     // South upper window band so the wing never reads as a blank white box.
     quad(faces, [
@@ -1029,21 +1261,21 @@ export function useSiteMapCanvas() {
         { x: wx - 0.3, y: y1 + 0.14, z: h - 2.2 },
       ], F.wallLit, undefined, 0.3, 0.5);
     }
-    // White sign fascia with a blue frame.
+    // Narrow TVRI board centred on the room wall between the window pairs.
     quad(faces, [
-      { x: xE + 0.16, y: y0 + 0.6, z: signZ0 },
-      { x: xE + 0.16, y: y1 - 0.6, z: signZ0 },
-      { x: xE + 0.16, y: y1 - 0.6, z: signZ1 },
-      { x: xE + 0.16, y: y0 + 0.6, z: signZ1 },
+      { x: xE + 5.66, y: m.y - 10.5, z: signZ0 + 2.6 },
+      { x: xE + 5.66, y: m.y + 10.5, z: signZ0 + 2.6 },
+      { x: xE + 5.66, y: m.y + 10.5, z: signZ0 + 7.6 },
+      { x: xE + 5.66, y: m.y - 10.5, z: signZ0 + 7.6 },
     ], F.wallLit, F.accent, 0.7, 0.55);
     labels.push(
-      { text: 'TVRI', x: xE + 0.24, y: m.y - 0.6, z: (signZ0 + signZ1) / 2 + 0.5, color: '#1e3a8a', size: 2.6 },
-      { text: 'JAWA TENGAH', x: xE + 0.24, y: m.y - 0.6, z: signZ0 + 1.1, color: '#1d4ed8', size: 1.15 },
+      { text: 'TVRI', x: xE + 5.8, y: m.y, z: signZ0 + 5.1, color: '#1e3a8a', size: 3.0 },
     );
-    // Two white portico columns with the blue ornament from the photo.
-    for (const side of [-1, 1] as const) {
-      const cy = m.y + side * (m.d / 2 - 3);
-      pushBox(faces, xE + 1.4, cy, 1.5, 1.6, 0, signZ0 + 0.4, {
+    // Four white portico columns with blue ornaments, as in the photo: an
+    // outer pair under the balcony corners and an inner pair by the door.
+    for (const off of [-21, -12, 12, 21]) {
+      const cy = m.y + off;
+      pushBox(faces, xE + 7.8, cy, 1.5, 1.6, 0, signZ0 - 0.7, {
         front: F.wallLit,
         back: F.wallShade,
         left: F.wall,
@@ -1055,21 +1287,21 @@ export function useSiteMapCanvas() {
       for (let k = 0; k < 3; k++) {
         const oy = cy + (k - 1) * 0.6;
         quad(faces, [
-          { x: xE + 2.95, y: oy - 0.18, z: 1.2 },
-          { x: xE + 2.95, y: oy + 0.18, z: 1.2 },
-          { x: xE + 2.95, y: oy + 0.18, z: signZ0 - 1.4 },
-          { x: xE + 2.95, y: oy - 0.18, z: signZ0 - 1.4 },
+          { x: xE + 9.35, y: oy - 0.18, z: 1.2 },
+          { x: xE + 9.35, y: oy + 0.18, z: 1.2 },
+          { x: xE + 9.35, y: oy + 0.18, z: signZ0 - 1.4 },
+          { x: xE + 9.35, y: oy - 0.18, z: signZ0 - 1.4 },
         ], F.accent, F.accentDeep, 0.25, 0.6);
       }
       quad(faces, [
-        { x: xE + 3.0, y: cy - 0.4, z: 7.4 },
-        { x: xE + 3.0, y: cy + 0.4, z: 7.4 },
-        { x: xE + 3.0, y: cy - 0.4, z: 9.2 },
-        { x: xE + 3.0, y: cy + 0.2, z: 9.2 },
+        { x: xE + 9.35, y: cy - 0.4, z: 7.4 },
+        { x: xE + 9.35, y: cy + 0.4, z: 7.4 },
+        { x: xE + 9.35, y: cy - 0.4, z: 9.2 },
+        { x: xE + 9.35, y: cy + 0.2, z: 9.2 },
       ], F.accent, undefined, 0.3, 0.6);
     }
-    // Drop-off canopy under the sign.
-    pushBox(faces, xE + 2.2, m.y, 2.2, m.d / 2 - 1, signZ0 - 1.8, signZ0 - 0.7, {
+    // Slab balkon lobby di bawah ruangan lantai 2, menjorok jauh seperti foto.
+    pushBox(faces, xE + 4.75, m.y, 4.75, 23, signZ0 - 1.8, signZ0 - 0.7, {
       front: F.wallLit,
       back: F.wallShade,
       left: F.wall,
@@ -1079,84 +1311,256 @@ export function useSiteMapCanvas() {
       depthBias: 0.4,
     });
     quad(faces, [
-      { x: xE + 3.05, y: y0 + 0.4, z: signZ0 - 0.4 },
-      { x: xE + 3.05, y: y1 - 0.4, z: signZ0 - 0.4 },
-      { x: xE + 3.05, y: y1 - 0.4, z: signZ1 - 1.2 },
-      { x: xE + 3.05, y: y0 + 0.4, z: signZ1 - 1.2 },
+      { x: xE + 9.55, y: m.y - 22.6, z: signZ0 - 1.8 },
+      { x: xE + 9.55, y: m.y + 22.6, z: signZ0 - 1.8 },
+      { x: xE + 9.55, y: m.y + 22.6, z: signZ0 - 0.7 },
+      { x: xE + 9.55, y: m.y - 22.6, z: signZ0 - 0.7 },
     ], F.accent, F.accentDeep, 0.3, 0.55);
-    // Flat roof.
+    // Dentil kecil di bawah tepi depan slab balkon, terlihat pada foto close-up.
+    for (let sy = -21; sy <= 21; sy += 3) {
+      quad(faces, [
+        { x: xE + 9.52, y: m.y + sy - 0.5, z: signZ0 - 2.75 },
+        { x: xE + 9.52, y: m.y + sy + 0.5, z: signZ0 - 2.75 },
+        { x: xE + 9.52, y: m.y + sy + 0.5, z: signZ0 - 1.8 },
+        { x: xE + 9.52, y: m.y + sy - 0.5, z: signZ0 - 1.8 },
+      ], F.wallLit, undefined, 0.3, 0.55);
+    }
+    // Parapet balkon di atas kanopi, seperti pada foto.
+    pushBox(faces, xE + 9.2, m.y, 0.3, 23, signZ0 - 0.7, signZ0 + 2.5, {
+      front: F.wallLit,
+      back: F.wallShade,
+      left: F.wall,
+      right: F.wallLit,
+      stroke: F.outline,
+      lineWidth: 0.45,
+      depthBias: 0.5,
+    });
+    for (const side of [-1, 1] as const) {
+      pushBox(faces, xE + 4.75, m.y + side * 23, 4.75, 0.3, signZ0 - 0.7, signZ0 + 2.5, {
+        front: F.wallLit,
+        back: F.wallShade,
+        left: F.wall,
+        right: F.wallLit,
+        stroke: F.outline,
+        lineWidth: 0.45,
+        depthBias: 0.5,
+      });
+    }
+    // Slot vertikal pada parapet balkon (depan dan kedua sisi), ciri khas
+    // balkon GPO pada foto close-up.
+    for (let sy = -20; sy <= 20; sy += 4) {
+      quad(faces, [
+        { x: xE + 9.56, y: m.y + sy - 0.55, z: signZ0 + 0.3 },
+        { x: xE + 9.56, y: m.y + sy + 0.55, z: signZ0 + 0.3 },
+        { x: xE + 9.56, y: m.y + sy + 0.55, z: signZ0 + 1.9 },
+        { x: xE + 9.56, y: m.y + sy - 0.55, z: signZ0 + 1.9 },
+      ], F.glass, undefined, 0.3, 0.6);
+    }
+    for (const side of [-1, 1] as const) {
+      const slotY = m.y + side * 23.38;
+      for (let sx = 1.8; sx <= 8.2; sx += 2.4) {
+        quad(faces, [
+          { x: xE + sx - 0.55, y: slotY, z: signZ0 + 0.3 },
+          { x: xE + sx + 0.55, y: slotY, z: signZ0 + 0.3 },
+          { x: xE + sx + 0.55, y: slotY, z: signZ0 + 1.9 },
+          { x: xE + sx - 0.55, y: slotY, z: signZ0 + 1.9 },
+        ], F.glass, undefined, 0.3, 0.6);
+      }
+    }
+    // Banner kegiatan lebar tergantung di depan parapet balkon.
     quad(faces, [
-      { x: m.x - m.w / 2, y: y0, z: h },
-      { x: m.x + m.w / 2, y: y0, z: h },
-      { x: m.x + m.w / 2, y: y1, z: h },
-      { x: m.x - m.w / 2, y: y1, z: h },
-    ], F.roofTop, 'rgba(28, 25, 23, 0.5)', 0.7, 0.05);
+      { x: xE + 9.85, y: m.y - 13, z: signZ0 - 2.2 },
+      { x: xE + 9.85, y: m.y + 13, z: signZ0 - 2.2 },
+      { x: xE + 9.85, y: m.y + 13, z: signZ0 + 2.8 },
+      { x: xE + 9.85, y: m.y - 13, z: signZ0 + 2.8 },
+    ], '#7dd3fc', F.accentDeep, 0.5, 0.6);
+    // Balok segitiga biru di bawah tepi atap sisi timur dan kedua ujung pelana.
+    for (const ty of [-24, -12, 0, 12, 24]) {
+      quad(faces, [
+        { x: xE + 0.12, y: m.y + ty - 0.8, z: h - 7.4 },
+        { x: xE + 0.12, y: m.y + ty + 0.8, z: h - 7.4 },
+        { x: xE + 10.8, y: m.y + ty + 0.8, z: h - 3.6 },
+        { x: xE + 10.8, y: m.y + ty - 0.8, z: h - 3.6 },
+      ], F.accent, F.accentDeep, 0.4, 0.5);
+    }
+    for (const tx of [-16, 0, 16]) {
+      quad(faces, [
+        { x: m.x + tx - 0.8, y: y1 + 1.2, z: h - 0.6 },
+        { x: m.x + tx + 0.8, y: y1 + 1.2, z: h - 0.6 },
+        { x: m.x + tx + 0.8, y: y1 + 0.1, z: h - 6.8 },
+        { x: m.x + tx - 0.8, y: y1 + 0.1, z: h - 6.8 },
+      ], F.accent, F.accentDeep, 0.4, 0.5);
+      quad(faces, [
+        { x: m.x + tx - 0.8, y: y0 - 1.2, z: h - 0.6 },
+        { x: m.x + tx + 0.8, y: y0 - 1.2, z: h - 0.6 },
+        { x: m.x + tx + 0.8, y: y0 - 0.1, z: h - 6.8 },
+        { x: m.x + tx - 0.8, y: y0 - 0.1, z: h - 6.8 },
+      ], F.accent, F.accentDeep, 0.4, 0.5);
+    }
+    // Gable roof, plus the wide dark eave skirt above the floor-2 room that
+    // projects past the balcony front on blue braces (photo close-up).
+    drawGableRoof(faces, m, h);
+    quad(faces, [
+      { x: xE - 1.2, y: m.y - 30, z: h - 0.6 },
+      { x: xE + 11, y: m.y - 30, z: h - 3.4 },
+      { x: xE + 11, y: m.y + 30, z: h - 3.4 },
+      { x: xE - 1.2, y: m.y + 30, z: h - 0.6 },
+    ], F.roofTop, F.outline, 0.5, 0.3);
+    quad(faces, [
+      { x: xE + 11.05, y: m.y - 30, z: h - 5.4 },
+      { x: xE + 11.05, y: m.y + 30, z: h - 5.4 },
+      { x: xE + 11.05, y: m.y + 30, z: h - 3.4 },
+      { x: xE + 11.05, y: m.y - 30, z: h - 3.4 },
+    ], F.accentDeep, F.outline, 0.4, 0.35);
   }
 
-  /** Low merged lobby wing for Studio, replacing the old attached polygon. */
+  /** Central balcony and gable of Studio from the reference photos: a deep
+   *  upper balcony with a trapezoid fascia below tall centre windows, blue
+   *  chevron braces at its corners, and the large TVRI gable above. Returns
+   *  the sign-board centre so the caller can draw the TVRI text flat. */
   function drawStudioWing(faces: Face3D[], b: SiteBuilding) {
-    const part = b.parts?.[0];
-    const m: FacadeMass = part
-      ? { x: part.x, y: part.y, w: part.w, d: part.d, h: part.h }
-      : { x: b.x, y: b.y + b.d / 2, w: b.w * 0.46, d: 18, h: 20 };
-    const x0 = m.x - m.w / 2;
-    const x1 = m.x + m.w / 2;
-    const y1 = m.y + m.d / 2;
+    const cx = b.x;
+    const cy = b.y;
+    const hw = b.w / 2;
+    const hd = b.d / 2;
+    const s = b.h / 48;
+    const yGround = cy + hd * 0.86 + 0.35;
+    const yUpper = cy + hd * 0.96 + 0.35;
+    const yBalcony = cy + hd * 1.1;
+    const yGable = cy + hd * 1.05;
+    const balHalfTop = hw * 0.46;
+    const balHalfBot = hw * 0.36;
+    const zBalTop = 26 * s;
+    const zBalBot = 19 * s;
 
-    pushBox(faces, m.x, m.y, m.w / 2, m.d / 2, 0, m.h, {
-      front: F.wallLit,
-      back: F.wallShade,
-      left: F.wall,
-      right: F.wallLit,
-      stroke: F.outline,
-      lineWidth: 0.6,
-    });
-    // Two planted floor bands.
-    southBand(faces, m, x0 + 2, x1 - 2, 4.2, 8.4, F.glassLit);
-    southBand(faces, m, x0 + 2, x1 - 2, 13.4, 17.4, F.glassLit);
+    // Tall centre windows behind the balcony, with white mullions like the photo.
+    quad(faces, [
+      { x: cx - hw * 0.38, y: yUpper, z: 20.5 * s },
+      { x: cx + hw * 0.38, y: yUpper, z: 20.5 * s },
+      { x: cx + hw * 0.38, y: yUpper, z: 28.5 * s },
+      { x: cx - hw * 0.38, y: yUpper, z: 28.5 * s },
+    ], F.glass, F.outline, 0.4, 0.28);
+    for (let i = 0; i <= 6; i++) {
+      const mx = cx - hw * 0.38 + (hw * 0.76 * i) / 6;
+      quad(faces, [
+        { x: mx - 0.45, y: yUpper + 0.22, z: 20.5 * s },
+        { x: mx + 0.45, y: yUpper + 0.22, z: 20.5 * s },
+        { x: mx + 0.45, y: yUpper + 0.22, z: 28.5 * s },
+        { x: mx - 0.45, y: yUpper + 0.22, z: 28.5 * s },
+      ], F.wallLit, undefined, 0.3, 0.34);
+    }
+
+    // Recessed entrance and the two white columns carrying the balcony corners.
+    quad(faces, [
+      { x: cx - 6.5, y: yGround, z: 0 },
+      { x: cx + 6.5, y: yGround, z: 0 },
+      { x: cx + 6.5, y: yGround, z: 10.5 * s },
+      { x: cx - 6.5, y: yGround, z: 10.5 * s },
+    ], F.glass, F.outline, 0.4, 0.32);
     for (const side of [-1, 1] as const) {
-      sideBand(faces, m, side, m.y - m.d / 2 + 2, y1 - 2, 4.2, 8.4);
-      sideBand(faces, m, side, m.y - m.d / 2 + 2, y1 - 2, 13.4, 17.4);
+      pushBox(faces, cx + side * balHalfBot, yBalcony - 3.2, 0.95, 0.95, 0, zBalBot, {
+        front: F.wallLit,
+        back: F.wallShade,
+        left: F.wall,
+        right: F.wallLit,
+        stroke: F.outline,
+        lineWidth: 0.45,
+        depthBias: 0.3,
+      });
     }
-    // Six blue ribs frame the glazed lobby front.
-    for (let i = 0; i <= 5; i++) {
-      const fx = x0 + 2.4 + ((m.w - 4.8) * i) / 5;
-      southBand(faces, m, fx - 0.6, fx + 0.6, 0.6, m.h - 0.6, F.accent);
+
+    // Balcony slab top, readable from above as a terrace strip south of the wall.
+    quad(faces, [
+      { x: cx - balHalfTop, y: yUpper - 1, z: zBalTop },
+      { x: cx + balHalfTop, y: yUpper - 1, z: zBalTop },
+      { x: cx + balHalfTop, y: yBalcony, z: zBalTop },
+      { x: cx - balHalfTop, y: yBalcony, z: zBalTop },
+    ], F.wall, F.outline, 0.5, 0.3);
+    // Trapezoid front fascia: wide at the top, narrower at the bottom (photo).
+    quad(faces, [
+      { x: cx - balHalfTop, y: yBalcony, z: zBalTop },
+      { x: cx + balHalfTop, y: yBalcony, z: zBalTop },
+      { x: cx + balHalfBot, y: yBalcony - 2.2, z: zBalBot },
+      { x: cx - balHalfBot, y: yBalcony - 2.2, z: zBalBot },
+    ], F.wallLit, F.outline, 0.6, 0.45);
+    // Blue trim line just under the fascia top edge.
+    quad(faces, [
+      { x: cx - balHalfTop + 0.8, y: yBalcony + 0.18, z: zBalTop - 1.1 * s },
+      { x: cx + balHalfTop - 0.8, y: yBalcony + 0.18, z: zBalTop - 1.1 * s },
+      { x: cx + balHalfTop - 0.8, y: yBalcony + 0.18, z: zBalTop },
+      { x: cx - balHalfTop + 0.8, y: yBalcony + 0.18, z: zBalTop },
+    ], F.accent, F.accentDeep, 0.4, 0.5);
+    for (const side of [-1, 1] as const) {
+      quad(faces, [
+        { x: cx + side * balHalfTop, y: yUpper, z: zBalTop },
+        { x: cx + side * balHalfTop, y: yBalcony, z: zBalTop },
+        { x: cx + side * balHalfBot, y: yBalcony - 2.2, z: zBalBot },
+        { x: cx + side * balHalfBot, y: yUpper, z: zBalBot },
+      ], F.wall, F.outline, 0.5, 0.35);
     }
-    // Recessed entry and drop-off canopy.
-    southBand(faces, m, m.x - 8, m.x + 8, 0, 8.2, F.glass);
-    pushBox(faces, m.x, y1 + 2.6, 12, 2.6, 9.4, 10.4, {
-      front: F.wallLit,
-      back: F.wallShade,
-      left: F.wall,
-      right: F.wallLit,
-      stroke: F.outline,
-      lineWidth: 0.5,
-    });
+    // Sloped underside back to the wall.
     quad(faces, [
-      { x: m.x - 12.4, y: y1 + 5.2, z: 9.5 },
-      { x: m.x + 12.4, y: y1 + 5.2, z: 9.5 },
-      { x: m.x + 12.4, y: y1 + 5.2, z: 10.5 },
-      { x: m.x - 12.4, y: y1 + 5.2, z: 10.5 },
-    ], F.accent, F.accentDeep, 0.4, 0.4);
-    // Low blue pediment with the TVRI badge above the wing, never a tall gable.
+      { x: cx - balHalfBot, y: yBalcony - 2.2, z: zBalBot },
+      { x: cx + balHalfBot, y: yBalcony - 2.2, z: zBalBot },
+      { x: cx + balHalfBot, y: yUpper, z: zBalBot },
+      { x: cx - balHalfBot, y: yUpper, z: zBalBot },
+    ], F.wallShade, F.outline, 0.5, 0.12);
+    // Event banner hanging on the balcony front, as in the photo.
     quad(faces, [
-      { x: m.x - 13, y: y1 + 0.2, z: m.h - 0.4 },
-      { x: m.x + 13, y: y1 + 0.2, z: m.h - 0.4 },
-      { x: m.x, y: y1 + 0.2, z: m.h + 8.6 },
-    ], F.accent, F.accentDeep, 0.5, 0.5);
+      { x: cx - hw * 0.24, y: yBalcony + 0.3, z: 20.2 * s },
+      { x: cx + hw * 0.24, y: yBalcony + 0.3, z: 20.2 * s },
+      { x: cx + hw * 0.24, y: yBalcony + 0.3, z: 25.2 * s },
+      { x: cx - hw * 0.24, y: yBalcony + 0.3, z: 25.2 * s },
+    ], '#f6a17c', '#c2410c', 0.5, 0.55);
+    // Blue chevron braces flanking the balcony: down-out from the gable, then
+    // down-in to the facade, forming the pointed knee struts in the photo.
+    for (const side of [-1, 1] as const) {
+      const kx = cx + side * (balHalfTop + 1.2);
+      quad(faces, [
+        { x: cx + side * hw * 0.16, y: yGable + 0.4, z: 35 * s },
+        { x: cx + side * hw * 0.16, y: yGable + 0.4, z: 32.4 * s },
+        { x: kx, y: yBalcony + 0.25, z: zBalTop + 0.8 },
+        { x: kx, y: yBalcony + 0.25, z: zBalTop + 3.4 },
+      ], F.accent, F.accentDeep, 0.5, 0.5);
+      quad(faces, [
+        { x: cx + side * hw * 0.22, y: yUpper + 1.2, z: 13 * s },
+        { x: cx + side * hw * 0.22, y: yUpper + 1.2, z: 15.8 * s },
+        { x: kx, y: yBalcony + 0.25, z: zBalTop + 0.8 },
+        { x: kx, y: yBalcony + 0.25, z: zBalTop - 1.8 },
+      ], F.accent, F.accentDeep, 0.5, 0.5);
+    }
+
+    // Large central gable over the balcony with blue bargeboards and the TVRI
+    // sign board, projecting out of the main hipped roof as in the photo.
+    const gableHalf = hw * 0.4;
+    const gableBaseZ = 26.5 * s;
+    const gableApexZ = 48 * s;
+    for (const side of [-1, 1] as const) {
+      quad(faces, [
+        { x: cx + side * (gableHalf + 1.8), y: yGable - 0.25, z: gableBaseZ - 0.6 },
+        { x: cx, y: yGable - 0.25, z: gableApexZ + 1.4 },
+        { x: cx, y: yGable - hd * 0.22, z: gableApexZ - 6.5 * s },
+        { x: cx + side * (gableHalf + 1.8), y: yGable - hd * 0.22, z: gableBaseZ + 3.5 * s },
+      ], F.roofSide, 'rgba(28, 25, 23, 0.6)', 0.6, 0.18);
+    }
     quad(faces, [
-      { x: m.x - 9.6, y: y1 + 0.3, z: m.h + 0.2 },
-      { x: m.x + 9.6, y: y1 + 0.3, z: m.h + 0.2 },
-      { x: m.x, y: y1 + 0.3, z: m.h + 5.6 },
-    ], F.wallLit, F.outline, 0.4, 0.55);
-    // Flat roof over the wing.
+      { x: cx - gableHalf - 1.8, y: yGable - 0.1, z: gableBaseZ - 0.6 },
+      { x: cx + gableHalf + 1.8, y: yGable - 0.1, z: gableBaseZ - 0.6 },
+      { x: cx, y: yGable - 0.1, z: gableApexZ + 1.4 },
+    ], F.accent, F.accentDeep, 0.6, 0.42);
     quad(faces, [
-      { x: x0, y: m.y - m.d / 2, z: m.h },
-      { x: x1, y: m.y - m.d / 2, z: m.h },
-      { x: x1, y: y1, z: m.h },
-      { x: x0, y: y1, z: m.h },
-    ], F.roofTop, 'rgba(28, 25, 23, 0.5)', 0.7, 0.05);
+      { x: cx - gableHalf, y: yGable + 0.25, z: gableBaseZ },
+      { x: cx + gableHalf, y: yGable + 0.25, z: gableBaseZ },
+      { x: cx, y: yGable + 0.25, z: gableApexZ },
+    ], F.wallLit, F.outline, 0.5, 0.48);
+    quad(faces, [
+      { x: cx - 9.5, y: yGable + 0.55, z: 34 * s },
+      { x: cx + 9.5, y: yGable + 0.55, z: 34 * s },
+      { x: cx + 9.5, y: yGable + 0.55, z: 39.5 * s },
+      { x: cx - 9.5, y: yGable + 0.55, z: 39.5 * s },
+    ], F.wallLit, F.accent, 0.6, 0.58);
+
+    return { x: cx, y: yGable + 0.9, z: 36.8 * s };
   }
 
   function drawBuilding(b: SiteBuilding) {
@@ -1198,7 +1602,7 @@ export function useSiteMapCanvas() {
     const roof = pathOf(top);
     ctx.fillStyle =
     b.style === 'parking' || b.style === 'court'
-    ? `${palette.green}33`
+    ? palette.green
     : palette.roof;
     ctx.fill(roof);
     ctx.strokeStyle = selected ? palette.accent : palette.grid;
@@ -1351,6 +1755,36 @@ export function useSiteMapCanvas() {
     ctx.closePath();
   }
 
+  function drawSatelliteTiles() {
+    if (!ctx) return;
+    const terrain = layer.value === 'terrain';
+    if (terrain) ctx.filter = TERRAIN_FILTER;
+    for (const tile of satelliteTiles) {
+      const tl = project(tile.topLeft.x, tile.topLeft.y, 0);
+      const tr = project(tile.topRight.x, tile.topRight.y, 0);
+      const bl = project(tile.bottomLeft.x, tile.bottomLeft.y, 0);
+      const brX = bl.x + (tr.x - tl.x);
+      const brY = bl.y + (tr.y - tl.y);
+      const minX = Math.min(tl.x, tr.x, bl.x, brX);
+      const maxX = Math.max(tl.x, tr.x, bl.x, brX);
+      const minY = Math.min(tl.y, tr.y, bl.y, brY);
+      const maxY = Math.max(tl.y, tr.y, bl.y, brY);
+      if (maxX < 0 || minX > width || maxY < 0 || minY > height) continue;
+      ctx.save();
+      ctx.setTransform(
+        dpr * (tr.x - tl.x),
+        dpr * (tr.y - tl.y),
+        dpr * (bl.x - tl.x),
+        dpr * (bl.y - tl.y),
+        dpr * tl.x,
+        dpr * tl.y,
+      );
+      ctx.drawImage(tile.image, 0, 0, 1, 1);
+      ctx.restore();
+    }
+    if (terrain) ctx.filter = 'none';
+  }
+
   function draw() {
     if (!ctx || width === 0) return;
     hits = [];
@@ -1358,6 +1792,10 @@ export function useSiteMapCanvas() {
     ctx.fillStyle = palette.bg;
     ctx.fillRect(0, 0, width, height);
 
+    const imagery = layer.value !== 'schematic' && satelliteTiles.length > 0;
+    if (imagery) {
+      drawSatelliteTiles();
+    } else {
     // Ground grid.
     ctx.strokeStyle = palette.grid;
     ctx.lineWidth = 1;
@@ -1382,6 +1820,9 @@ export function useSiteMapCanvas() {
       ctx.fill(pathOf(polygon(plaza)));
     }
 
+    }
+    const designVisible = !imagery || showDesign.value;
+    if (designVisible) {
     // Roads.
     for (const road of TVRI_ROADS) {
       const pts = road.map((p) => project(p.x, p.y));
@@ -1398,12 +1839,7 @@ export function useSiteMapCanvas() {
     }
 
     // Buildings, tower, and flagpole sorted far-to-near along camera depth.
-    type RenderItem =
-    | { kind: 'building'; depth: number; building: SiteBuilding }
-    | { kind: 'tower'; depth: number }
-    | { kind: 'flag'; depth: number };
-
-    const items: RenderItem[] = [
+    const items: BuildingRenderItem[] = [
       ...TVRI_BUILDINGS.map((building) => ({
         kind: 'building' as const,
         depth: viewDepth(building.x, building.y, 0),
@@ -1411,7 +1847,7 @@ export function useSiteMapCanvas() {
       })),
       { kind: 'tower' as const, depth: viewDepth(TVRI_TOWER.x, TVRI_TOWER.y, 0) },
       { kind: 'flag' as const, depth: viewDepth(TVRI_FLAG.x, TVRI_FLAG.y, 0) },
-    ].sort((a, b) => a.depth - b.depth);
+    ].sort(compareBuildingRenderItems);
 
     for (const item of items) {
       if (item.kind === 'building') {
@@ -1423,6 +1859,7 @@ export function useSiteMapCanvas() {
       }
     }
 
+    }
     // Labels drawn above structures so they stay readable and clickable.
     const labelOrder = [...TVRI_BUILDINGS].sort(
       (a, b) => viewDepth(a.x, a.y, 0) - viewDepth(b.x, b.y, 0),
@@ -1490,47 +1927,63 @@ export function useSiteMapCanvas() {
     requestDraw();
   }
 
+  // Zoom out maksimum sama seperti mobile: berhenti di framing penuh compound.
+  function fitZoom(): number {
+    if (!width || !height) return MIN_ZOOM;
+    const spanX = TVRI_PLAN_BOUNDS.maxX - TVRI_PLAN_BOUNDS.minX;
+    const spanY = TVRI_PLAN_BOUNDS.maxY - TVRI_PLAN_BOUNDS.minY;
+    return Math.min(width / (spanX * 1.15), height / (spanY * 1.15));
+  }
+
+  function clampCam(next: MapCamera): MapCamera {
+    return clampCamera(next, width, height, fitZoom());
+  }
+
   function onWheel(event: WheelEvent) {
     const factor = event.deltaY < 0 ? 1.12 : 1 / 1.12;
-    camera.value = clampCamera(
-      { ...camera.value, zoom: camera.value.zoom * factor },
-      width,
-      height,
-    );
+    camera.value = clampCam({ ...camera.value, zoom: camera.value.zoom * factor });
     requestDraw();
   }
 
   function rotate(delta: number) {
-    camera.value = clampCamera(
-      { ...camera.value, yaw: camera.value.yaw + delta },
-      width,
-      height,
-    );
+    camera.value = clampCam({ ...camera.value, yaw: camera.value.yaw + delta });
     requestDraw();
   }
 
   function zoom(factor: number) {
-    camera.value = clampCamera(
-      { ...camera.value, zoom: camera.value.zoom * factor },
-      width,
-      height,
-    );
+    camera.value = clampCam({ ...camera.value, zoom: camera.value.zoom * factor });
     requestDraw();
   }
 
   function toggleProjection() {
     const next = camera.value.is3D ? CAMERA_2D : CAMERA_3D;
-    camera.value = {
+    camera.value = clampCam({
       ...camera.value,
       is3D: next.is3D,
       yaw: next.yaw,
       pitch: next.pitch,
-    };
+    });
+    requestDraw();
+  }
+
+  function panBy(dx: number, dy: number) {
+    camera.value = clampCam(panCamera(camera.value, dx, dy, width, height));
+    requestDraw();
+  }
+
+  function focusBuilding(id: string) {
+    const building = TVRI_BUILDINGS.find((b) => b.id === id);
+    if (!building || !width) return;
+    camera.value = clampCam(
+      focusCamera(camera.value, building.x, building.y, building.h / 2, width, height, fitZoom()),
+    );
     requestDraw();
   }
 
   function reset() {
-    camera.value = { ...(camera.value.is3D ? CAMERA_3D : CAMERA_2D) };
+    const base = { ...(camera.value.is3D ? CAMERA_3D : CAMERA_2D) };
+    if (width && height) base.zoom = fitZoom();
+    camera.value = clampCam(base);
     requestDraw();
   }
 
@@ -1539,7 +1992,34 @@ export function useSiteMapCanvas() {
     requestDraw();
   }
 
-  watch([showLabels, showCheckpoints], requestDraw);
+  async function loadTiles() {
+    if (satelliteLoading.value || satelliteTiles.length > 0) return;
+    satelliteLoading.value = true;
+    satelliteUnavailable.value = false;
+    requestDraw();
+    try {
+      satelliteTiles = await fetchSatelliteTiles();
+      satelliteUnavailable.value = satelliteTiles.length === 0;
+    } catch {
+      satelliteUnavailable.value = true;
+    } finally {
+      satelliteLoading.value = false;
+      requestDraw();
+    }
+  }
+
+  function toggleLayer() {
+    layer.value = nextLayer(layer.value);
+  }
+
+  function toggleDesign() {
+    showDesign.value = !showDesign.value;
+  }
+
+  watch([showLabels, showCheckpoints, showDesign, layer], () => {
+    if (layer.value !== 'schematic') void loadTiles();
+    requestDraw();
+  });
 
   onMounted(async () => {
     if (wrap.value) {
@@ -1578,6 +2058,14 @@ export function useSiteMapCanvas() {
       selectedId,
       showLabels,
       showCheckpoints,
+      layer,
+      showDesign,
+      satelliteLoading,
+      satelliteUnavailable,
+      toggleLayer,
+      toggleDesign,
+      panBy,
+      focusBuilding,
       dragging,
       onPointerDown,
       onPointerMove,

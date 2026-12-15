@@ -33,6 +33,12 @@ describe('PatrolDetailPage contract', () => {
     }
   });
 
+  it('lets a supervisor force-complete a stuck patrol with a reason', () => {
+    for (const token of ['forceCompletePatrolSession', 'Tandai selesai', 'Alasan wajib diisi', 'audit log']) {
+      expect(page).toContain(token);
+    }
+  });
+
   it('is routed from the monitor list', () => {
     expect(router).toContain('admin/patrol/:id');
     expect(monitor).toContain('admin/patrol/');

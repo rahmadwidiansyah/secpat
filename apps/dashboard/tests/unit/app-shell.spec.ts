@@ -20,4 +20,10 @@ describe('AppShell nested route rendering contract', () => {
   it('opens the configuration group by default so its pages stay discoverable', () => {
     expect(source).toContain('const configOpen = ref(true)');
   });
+
+  it('exposes and supports the mobile navigation drawer with the keyboard', () => {
+    expect(source).toContain('id="primary-sidebar"');
+    expect(source).toContain("event.key === 'Escape'");
+    expect(source).toContain("event.key !== 'Tab'");
+  });
 });

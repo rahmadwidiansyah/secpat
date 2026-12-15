@@ -2,9 +2,17 @@ import { api } from './client';
 
 export type DeviceBindingPolicy = 'strict' | 'replace' | 'multi';
 
+export type PresenceGeofence = {
+  enabled: boolean;
+  latitude: number;
+  longitude: number;
+  radius_m: number;
+};
+
 export type AppSettings = {
   device_binding_policy: DeviceBindingPolicy;
   building_name_overrides: Record<string, string>;
+  presence_geofence: PresenceGeofence;
 };
 
 export async function getSettings(): Promise<AppSettings> {
@@ -26,4 +34,11 @@ export async function updateDeviceBindingPolicy(
 ): Promise<DeviceBindingPolicy> {
   const { data } = await api.put('/admin/settings/device-binding-policy', { value });
   return data.data.device_binding_policy;
+}
+
+export async function updatePresenceGeofence(
+  config: PresenceGeofence,
+): Promise<PresenceGeofence> {
+  const { data } = await api.put('/admin/settings/presence-geofence', config);
+  return data.data.presence_geofence;
 }

@@ -1,19 +1,31 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { RouterLink } from 'vue-router';
-import { RefreshCw } from '@lucide/vue';
+import { RefreshCw, Search } from '@lucide/vue';
 import { listIncidents, type Incident } from '../api/incidents';
 import { formatDateTime } from '../lib/datetime';
 import { formatStatusLabel, statusBadgeClass } from '../lib/status';
 import PageTopbar from '../components/layout/PageTopbar.vue';
+import AuthorizedImage from '../components/media/AuthorizedImage.vue';
 import EmptyState from '../components/state/EmptyState.vue';
 import ErrorState from '../components/state/ErrorState.vue';
 import LoadingState from '../components/state/LoadingState.vue';
+
+const STATUS_FILTERS = [
+  { value: '', label: 'Semua' },
+  { value: 'submitted', label: 'Terkirim' },
+  { value: 'verified', label: 'Diterima' },
+  { value: 'in_progress', label: 'Dalam proses' },
+  { value: 'resolved', label: 'Selesai' },
+  { value: 'closed', label: 'Ditutup' },
+  { value: 'rejected', label: 'Ditolak' },
+];
 
 const incidents = ref<Incident[]>([]);
 const loading = ref(true);
 const error = ref<string | null>(null);
 const listStatus = ref('');
+const query = ref('');
 const lastUpdated = ref<Date | null>(null);
 let refreshTimer: ReturnType<typeof setInterval> | undefined;
 
@@ -21,7 +33,7 @@ async function load(silent = false) {
   if (!silent) loading.value = true;
   error.value = null;
   try {
-    incidents.value = await listIncidents(listStatus.value || undefined);
+    incidents.value = await listIncidents();
     lastUpdated.value = new Date();
   } catch {
     error.value = 'Tidak bisa memuat insiden.';
@@ -42,11 +54,51 @@ const urgentCount = computed(() =>
     (i) => i.priority?.code === 'urgent' && !['resolved', 'closed', 'rejected'].includes(i.status),
   ).length,
 );
+
+const inProgressCount = computed(() =>
+  incidents.value.filter((i) => i.status === 'in_progress').length,
+);
+
+const resolvedCount = computed(() =>
+  incidents.value.filter((i) => i.status === 'resolved' || i.status === 'closed').length,
+);
+
+function countFor(value: string): number {
+  if (!value) return incidents.value.length;
+  return incidents.value.filter((i) => i.status === value).length;
+}
+
+const filteredIncidents = computed(() => {
+  const q = query.value.trim().toLowerCase();
+  return incidents.value.filter((i) => {
+    if (listStatus.value && i.status !== listStatus.value) return false;
+    if (!q) return true;
+    return (
+      i.title.toLowerCase().includes(q) ||
+      (i.report_number ?? '').toLowerCase().includes(q) ||
+      (i.reporter?.name ?? '').toLowerCase().includes(q) ||
+      (i.category?.name ?? '').toLowerCase().includes(q) ||
+      (i.room?.name ?? '').toLowerCase().includes(q)
+    );
+  });
+});
+
+function firstImagePath(i: Incident): string | null {
+  const att = i.attachments?.find(
+    (a) => a.media?.mime_type?.startsWith('image/') && a.media.download_path,
+  );
+  return att?.media?.download_path ?? null;
+}
+
+function resetFilters() {
+  listStatus.value = '';
+  query.value = '';
+}
 </script>
 
 <template>
   <main>
-    <PageTopbar title="Incident operations" subtitle="Ringkasan triage dan tindak lanjut">
+    <PageTopbar title="Insiden" subtitle="Ringkasan triage dan tindak lanjut">
       <template #actions>
         <span class="urgent-count badge" :class="urgentCount > 0 ? 'badge-red' : 'badge-neutral'">
           <strong>{{ urgentCount }}</strong> Urgent aktif
@@ -54,32 +106,70 @@ const urgentCount = computed(() =>
       </template>
     </PageTopbar>
 
+    <section class="incident-stats" aria-label="Ringkasan insiden">
+      <div class="stat-card card" :class="{ alert: urgentCount > 0 }">
+        <span class="stat-value">{{ urgentCount }}</span>
+        <span class="stat-label">Urgent aktif</span>
+      </div>
+      <div class="stat-card card">
+        <span class="stat-value">{{ incidents.length }}</span>
+        <span class="stat-label">Total insiden</span>
+      </div>
+      <div class="stat-card card">
+        <span class="stat-value">{{ inProgressCount }}</span>
+        <span class="stat-label">Dalam proses</span>
+      </div>
+      <div class="stat-card card">
+        <span class="stat-value">{{ resolvedCount }}</span>
+        <span class="stat-label">Selesai / ditutup</span>
+      </div>
+    </section>
+
     <section class="workspace">
-      <div class="incident-panel" aria-label="Daftar insiden">
+      <div class="incident-panel card" aria-label="Daftar insiden">
         <div class="incident-toolbar">
-          <div style="width: 220px; max-width: 100%;">
-            <label class="field-label" for="incident-status-filter">Status</label>
-            <select id="incident-status-filter" v-model="listStatus" class="input-ctrl" @change="load()">
-              <option value="">Semua</option>
-              <option value="submitted">Terkirim</option>
-              <option value="verified">Diterima</option>
-              <option value="in_progress">Dalam proses</option>
-              <option value="resolved">Selesai</option>
-              <option value="closed">Ditutup</option>
-              <option value="rejected">Ditolak</option>
+          <label class="status-filter">
+            <span class="visually-hidden">Filter status insiden</span>
+            <select v-model="listStatus" class="status-select" aria-label="Filter status insiden">
+              <option v-for="f in STATUS_FILTERS" :key="f.value || 'all'" :value="f.value">
+                {{ f.label }} ({{ countFor(f.value) }})
+              </option>
             </select>
+          </label>
+          <label class="incident-search search-input">
+            <Search class="icon-sm" aria-hidden="true" />
+            <input
+              v-model="query"
+              type="search"
+              placeholder="Cari judul, nomor, pelapor…"
+              aria-label="Cari insiden"
+            />
+          </label>
+          <div class="toolbar-right">
+            <span v-if="lastUpdated" class="meta mono updated-at">Diperbarui {{ lastUpdated.toLocaleTimeString('id-ID') }}</span>
+            <button
+              type="button"
+              class="secondary"
+              :disabled="!listStatus && !query"
+              @click="resetFilters"
+            >
+              Atur ulang
+            </button>
+            <button type="button" class="secondary" :disabled="loading" @click="load()">
+              <RefreshCw class="icon-xs" :class="{ 'spin-anim': loading }" aria-hidden="true" /> Segarkan
+            </button>
           </div>
-          <span v-if="lastUpdated" class="meta mono">Diperbarui {{ lastUpdated.toLocaleTimeString('id-ID') }}</span>
-          <button type="button" class="secondary" :disabled="loading" @click="load()">
-            <RefreshCw class="icon-xs" :class="{ 'spin-anim': loading }" aria-hidden="true" /> Segarkan
-          </button>
         </div>
 
         <LoadingState v-if="loading" />
         <ErrorState v-else-if="error" :message="error" @retry="load()" />
-        <EmptyState v-else-if="!incidents.length" title="Tidak ada insiden" message="Belum ada insiden yang cocok." />
+        <EmptyState
+          v-else-if="!filteredIncidents.length"
+          title="Tidak ada insiden"
+          message="Tidak ada insiden yang cocok dengan filter ini."
+        />
         <div v-else>
-          <RouterLink v-for="i in incidents" :key="i.id" class="triage-item" :to="`/incidents/${i.id}`">
+          <RouterLink v-for="i in filteredIncidents" :key="i.id" class="triage-item" :to="`/incidents/${i.id}`">
             <div class="triage-left">
               <div
                 class="triage-bar"
@@ -88,19 +178,129 @@ const urgentCount = computed(() =>
                   important: i.priority?.code === 'high',
                 }"
               />
-              <div>
+              <AuthorizedImage
+                v-if="firstImagePath(i)"
+                :path="firstImagePath(i)"
+                :alt="i.title"
+                class="triage-thumb"
+              />
+              <div class="triage-body">
                 <span class="mono triage-code">{{ i.report_number || 'Belum bernomor' }}</span>
                 <strong class="triage-title">{{ i.title }}</strong>
                 <span class="triage-guard">
                   {{ i.reporter?.name || 'Pelapor tidak diketahui' }}
                   <template v-if="i.received_at_server"> · {{ formatDateTime(i.received_at_server) }}</template>
+                  <template v-if="i.category"> · {{ i.category.name }}</template>
+                  <template v-else-if="i.room"> · {{ i.room.name }}</template>
                 </span>
               </div>
             </div>
-            <span class="badge" :class="statusBadgeClass(i.status)">{{ formatStatusLabel(i.status) }}</span>
+            <span class="triage-badges">
+              <span
+                v-if="i.priority?.code === 'urgent' || i.priority?.code === 'high'"
+                class="badge"
+                :class="statusBadgeClass(i.priority?.code)"
+              >
+                {{ i.priority?.name }}
+              </span>
+              <span class="badge" :class="statusBadgeClass(i.status)">{{ formatStatusLabel(i.status) }}</span>
+            </span>
           </RouterLink>
         </div>
       </div>
     </section>
   </main>
 </template>
+
+<style scoped>
+.incident-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.stat-card.alert {
+  border-color: var(--sem-red-border, var(--glass-border-color));
+}
+.stat-card.alert .stat-value {
+  color: var(--sem-red);
+}
+.incident-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border-bottom: 1px solid var(--divider-color);
+}
+.status-filter {
+  flex: 0 1 190px;
+  min-width: 160px;
+}
+.incident-search {
+  flex: 0 1 280px;
+  max-width: 320px;
+}
+.toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+.updated-at {
+  white-space: nowrap;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+.triage-body {
+  display: grid;
+  min-width: 0;
+}
+.triage-thumb {
+  width: 56px;
+  height: 56px;
+  flex: 0 0 auto;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid var(--glass-border-color);
+  background: var(--glass-input);
+}
+.triage-badges {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  flex-shrink: 0;
+}
+@media (max-width: 900px) {
+  .incident-toolbar {
+    flex-wrap: wrap;
+  }
+  .incident-search {
+    flex: 1 1 100%;
+    max-width: none;
+    order: 3;
+  }
+  .toolbar-right {
+    width: 100%;
+    justify-content: flex-end;
+    order: 4;
+  }
+}
+@media (max-width: 640px) {
+  .status-filter { flex: 1 1 100%; }
+  .updated-at { display: none; }
+}
+@media (max-width: 760px) {
+  .incident-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+</style>

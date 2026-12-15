@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
-import { Plus } from '@lucide/vue';
+import { computed, onMounted, ref } from 'vue';
+import { KeyRound, Plus, Search } from '@lucide/vue';
 import * as admin from '../../api/admin';
 import { formatStatusLabel, statusBadgeClass } from '../../lib/status';
 import PageTopbar from '../../components/layout/PageTopbar.vue';
@@ -17,6 +17,7 @@ type Guard = {
   email?: string | null;
   phone?: string | null;
   status: string;
+  role?: string;
   guard_profile?: { employee_number?: string; hired_at?: string | null };
 };
 type GuardForm = {
@@ -29,6 +30,7 @@ type GuardForm = {
   employee_number: string;
   hired_at: string;
   status: string;
+  role: string;
 };
 
 const blankForm = (): GuardForm => ({
@@ -41,6 +43,7 @@ const blankForm = (): GuardForm => ({
   employee_number: '',
   hired_at: '',
   status: 'active',
+  role: 'guard',
 });
 
 const rows = ref<Guard[]>([]);
@@ -55,6 +58,32 @@ const password = ref('');
 const password_confirmation = ref('');
 const deactivateTarget = ref<Guard | null>(null);
 const submitting = ref(false);
+const query = ref('');
+const statusFilter = ref('');
+
+const activeCount = computed(() => rows.value.filter((g) => g.status === 'active').length);
+const inactiveCount = computed(() => rows.value.filter((g) => g.status === 'inactive').length);
+const suspendedCount = computed(() => rows.value.filter((g) => g.status === 'suspended').length);
+const supervisorCount = computed(() => rows.value.filter((g) => g.role === 'supervisor').length);
+
+const filteredRows = computed(() => {
+  const q = query.value.trim().toLowerCase();
+  return rows.value.filter((g) => {
+    if (statusFilter.value && g.status !== statusFilter.value) return false;
+    if (!q) return true;
+    return (
+      g.name.toLowerCase().includes(q) ||
+      g.username.toLowerCase().includes(q) ||
+      (g.guard_profile?.employee_number ?? '').toLowerCase().includes(q) ||
+      (g.email ?? '').toLowerCase().includes(q)
+    );
+  });
+});
+
+function clearFilters() {
+  statusFilter.value = '';
+  query.value = '';
+}
 
 async function load() {
   loading.value = true;
@@ -87,6 +116,7 @@ function startEdit(guard: Guard) {
     employee_number: guard.guard_profile?.employee_number ?? '',
     hired_at: guard.guard_profile?.hired_at?.slice(0, 10) ?? '',
     status: guard.status,
+    role: guard.role ?? 'guard',
   };
   message.value = null;
   messageError.value = false;
@@ -134,6 +164,7 @@ async function saveGuard() {
     hired_at: form.value.hired_at || null,
     status: form.value.status as admin.GuardPayload['status'],
   };
+  if (!isCreate) payload.role = form.value.role as admin.GuardPayload['role'];
   if (isCreate) {
     payload.password = form.value.password;
     payload.password_confirmation = form.value.password_confirmation;
@@ -212,76 +243,145 @@ async function deactivate() {
     </PageTopbar>
 
     <p v-if="message" role="alert" :class="['notice', messageError ? 'error' : 'success']">{{ message }}</p>
+
+    <section class="guard-stats" aria-label="Ringkasan satpam">
+      <div class="stat-card card">
+        <span class="stat-value">{{ rows.length }}</span>
+        <span class="stat-label">Total personel</span>
+      </div>
+      <div class="stat-card card">
+        <span class="stat-value">{{ activeCount }}</span>
+        <span class="stat-label">Aktif</span>
+      </div>
+      <div class="stat-card card">
+        <span class="stat-value">{{ suspendedCount }}</span>
+        <span class="stat-label">Ditangguhkan</span>
+      </div>
+      <div class="stat-card card">
+        <span class="stat-value">{{ supervisorCount }}</span>
+        <span class="stat-label">Supervisor</span>
+      </div>
+    </section>
+
+    <div class="card filter-bar">
+      <label class="filter-field">
+        Status satpam
+        <select v-model="statusFilter" class="status-select" aria-label="Filter status satpam">
+          <option value="">Semua status ({{ rows.length }})</option>
+          <option value="active">Aktif ({{ activeCount }})</option>
+          <option value="inactive">Nonaktif ({{ inactiveCount }})</option>
+          <option value="suspended">Ditangguhkan ({{ suspendedCount }})</option>
+        </select>
+      </label>
+      <label class="filter-field search-field">
+        Cari satpam
+        <span class="search-input">
+          <Search class="icon-sm" aria-hidden="true" />
+          <input v-model="query" type="search" placeholder="Nama, username, nomor pegawai…" aria-label="Cari satpam" />
+        </span>
+      </label>
+      <button type="button" class="secondary" @click="clearFilters">Atur ulang</button>
+    </div>
+
     <LoadingState v-if="loading" />
     <ErrorState v-else-if="error" :message="error" @retry="load" />
-    <EmptyState v-else-if="!rows.length" title="Kosong" message="Belum ada satpam." />
-    <div v-else class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Nama</th>
-            <th>Username</th>
-            <th>No. pegawai</th>
-            <th>Status</th>
-            <th>Aksi</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="guard in rows" :key="guard.id">
-            <td><strong>{{ guard.name }}</strong></td>
-            <td class="mono">{{ guard.username }}</td>
-            <td class="mono">{{ guard.guard_profile?.employee_number || '-' }}</td>
-            <td>
-              <span class="badge" :class="statusBadgeClass(guard.status)">
-                {{ formatStatusLabel(guard.status) }}
-              </span>
-            </td>
-            <td>
-              <div class="row-actions">
-                <button type="button" class="secondary" :disabled="submitting" @click="startEdit(guard)">Edit</button>
-                <button
-                  v-if="guard.status === 'active'"
-                  type="button"
-                  class="secondary"
-                  :disabled="submitting"
-                  @click="deactivateTarget = guard"
-                >
-                  Nonaktifkan
-                </button>
-                <button type="button" class="secondary" :disabled="submitting" @click="openReset(guard)">
-                  Reset password
-                </button>
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+    <EmptyState
+      v-else-if="!filteredRows.length"
+      title="Kosong"
+      :message="query || statusFilter ? 'Tidak ada satpam yang cocok dengan filter ini.' : 'Belum ada satpam.'"
+    />
+    <div v-else class="guard-list card">
+      <div v-for="guard in filteredRows" :key="guard.id" class="triage-item guard-item">
+        <div class="triage-left">
+          <div class="triage-bar" :class="{ urgent: guard.status !== 'active' }" />
+          <span class="guard-avatar" aria-hidden="true">{{ guard.name.slice(0, 1) }}</span>
+          <div class="guard-body">
+            <strong class="triage-title">{{ guard.name }}</strong>
+            <span class="triage-guard">
+              <span class="mono">{{ guard.username }}</span>
+              <template v-if="guard.guard_profile?.employee_number"> · {{ guard.guard_profile.employee_number }}</template>
+              <template v-if="guard.role === 'supervisor'"> · Supervisor</template>
+            </span>
+            <span v-if="guard.email || guard.phone" class="meta">
+              {{ [guard.email, guard.phone].filter(Boolean).join(' · ') }}
+            </span>
+          </div>
+        </div>
+        <div class="guard-side">
+          <span class="badge" :class="statusBadgeClass(guard.status)">
+            {{ formatStatusLabel(guard.status) }}
+          </span>
+          <div class="row-actions">
+            <button type="button" class="secondary" :disabled="submitting" @click="startEdit(guard)">Edit</button>
+            <button
+              type="button"
+              class="secondary"
+              :disabled="submitting"
+              @click="openReset(guard)"
+            >
+              <KeyRound class="icon-xs" aria-hidden="true" /> Reset password
+            </button>
+            <button
+              v-if="guard.status === 'active'"
+              type="button"
+              class="danger"
+              :disabled="submitting"
+              @click="deactivateTarget = guard"
+            >
+              Nonaktifkan
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <ModalDialog
       :open="editor !== false"
-      :title="editor ? 'Edit satpam' : 'Tambah satpam'"
-      @update:open="(open: boolean) => !open && closeEditor()"
+      :title="editor ? `Edit satpam · ${editor.name}` : 'Tambah satpam'"
+      size="lg"
+      @update:open="(open: boolean) => { if (!open) closeEditor(); }"
     >
-      <form class="modal-form" @submit.prevent="saveGuard">
-        <label>Nama<input v-model="form.name" required autocomplete="name" /></label>
-        <label>Username<input v-model="form.username" required autocomplete="username" /></label>
-        <label>Email<input v-model="form.email" type="email" autocomplete="email" /></label>
-        <label>Telepon<input v-model="form.phone" type="tel" autocomplete="tel" /></label>
-        <template v-if="!editor">
-          <label>Password<input v-model="form.password" type="password" required minlength="8" autocomplete="new-password" /></label>
-          <label>Konfirmasi password<input v-model="form.password_confirmation" type="password" required minlength="8" autocomplete="new-password" /></label>
-        </template>
-        <label>Nomor pegawai<input v-model="form.employee_number" required /></label>
-        <label>Tanggal mulai kerja<input v-model="form.hired_at" type="date" /></label>
-        <label>
-          Status
-          <select v-model="form.status" :disabled="!!editor">
-            <option value="active">Aktif</option>
-            <option value="inactive">Nonaktif</option>
-            <option value="suspended">Ditangguhkan</option>
-          </select>
-        </label>
+      <form class="modal-form guard-modal-form" @submit.prevent="saveGuard">
+        <div class="form-section">
+          <h3>Identitas akun</h3>
+          <div class="form-grid-2">
+            <label class="form-field">Nama<input v-model="form.name" required autocomplete="name" /></label>
+            <label class="form-field">Username<input v-model="form.username" required autocomplete="username" /></label>
+            <label class="form-field">Email<input v-model="form.email" type="email" autocomplete="email" /></label>
+            <label class="form-field">Telepon<input v-model="form.phone" type="tel" autocomplete="tel" /></label>
+          </div>
+        </div>
+        <div v-if="!editor" class="form-section">
+          <h3>Password awal</h3>
+          <div class="form-grid-2">
+            <label class="form-field">Password<input v-model="form.password" type="password" required minlength="8" autocomplete="new-password" /></label>
+            <label class="form-field">Konfirmasi password<input v-model="form.password_confirmation" type="password" required minlength="8" autocomplete="new-password" /></label>
+          </div>
+        </div>
+        <div class="form-section">
+          <h3>Kepegawaian</h3>
+          <div class="form-grid-2">
+            <label class="form-field">Nomor pegawai<input v-model="form.employee_number" required /></label>
+            <label class="form-field">Tanggal mulai kerja<input v-model="form.hired_at" type="date" /></label>
+          </div>
+          <div class="form-grid-2">
+            <label v-if="editor" class="form-field">
+              Role
+              <select v-model="form.role">
+                <option value="guard">Satpam</option>
+                <option value="supervisor">Supervisor</option>
+              </select>
+            </label>
+            <label class="form-field">
+              Status
+              <select v-model="form.status" :disabled="!!editor">
+                <option value="active">Aktif</option>
+                <option value="inactive">Nonaktif</option>
+                <option value="suspended">Ditangguhkan</option>
+              </select>
+            </label>
+          </div>
+        </div>
         <div class="actions">
           <button type="button" class="secondary" @click="closeEditor">Batal</button>
           <button type="submit" class="primary" :disabled="submitting">{{ submitting ? 'Menyimpan...' : 'Simpan' }}</button>
@@ -292,17 +392,17 @@ async function deactivate() {
     <ModalDialog
       :open="!!resetTarget"
       :title="`Reset password ${resetTarget?.username ?? ''}`"
-      subtitle="Password tidak ditampilkan. Token + device session dicabut. Tercatat audit."
+      subtitle="Password tidak ditampilkan. Token dan sesi perangkat dicabut. Tercatat audit."
       size="sm"
-      @update:open="(open: boolean) => !open && closeReset()"
+      @update:open="(open: boolean) => { if (!open) closeReset(); }"
     >
-      <form class="modal-form" @submit.prevent="resetPassword">
-        <label class="form-span">
+      <form class="modal-form guard-modal-form" @submit.prevent="resetPassword">
+        <label class="form-field">
           Password baru
           <input v-model="password" type="password" required minlength="8" autocomplete="new-password" />
         </label>
-        <label class="form-span">
-          Konfirmasi
+        <label class="form-field">
+          Konfirmasi password
           <input v-model="password_confirmation" type="password" required minlength="8" autocomplete="new-password" />
         </label>
         <div class="actions">
@@ -319,8 +419,93 @@ async function deactivate() {
       danger
       confirm-label="Nonaktifkan"
       :confirm-disabled="submitting"
-      @update:open="(open: boolean) => !open && (deactivateTarget = null)"
+      @update:open="(open: boolean) => { if (!open) deactivateTarget = null; }"
       @confirm="deactivate"
     />
   </main>
 </template>
+
+<style scoped>
+.guard-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.guard-list {
+  padding: 4px 0;
+}
+.guard-avatar {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--glass-elevated);
+  border: 1px solid var(--glass-border-color);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.guard-body {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+.guard-side {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.guard-modal-form {
+  grid-template-columns: 1fr;
+}
+.form-section {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.form-section h3 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.form-field {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  min-width: 0;
+}
+.form-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.form-grid-2 > * {
+  min-width: 0;
+}
+.guard-modal-form input,
+.guard-modal-form select,
+.guard-modal-form textarea {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+@media (max-width: 760px) {
+  .guard-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .form-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+</style>

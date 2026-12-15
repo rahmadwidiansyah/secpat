@@ -179,7 +179,7 @@ try {
     await page.getByText('Jadwal dibuat sebagai draft.').waitFor({ timeout: 15000 });
 
     const scheduleRow = await rowWith(page, '2030-01-01');
-    assert.match(await scheduleRow.innerText(), /Draft/);
+    assert.match(await scheduleRow.innerText(), /Draf/);
     await scheduleRow.getByRole('link', { name: 'Atur penugasan' }).click();
     await expectHeading(page, 'Penugasan');
 

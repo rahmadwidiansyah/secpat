@@ -3,6 +3,7 @@ import {
   CAMERA_2D,
   CAMERA_3D,
   clampCamera,
+  focusCamera,
   MAX_PITCH,
   panCamera,
   rotateCamera,
@@ -78,5 +79,18 @@ describe('map projection', () => {
 
   it('zoom minimum tidak membuat peta hilang', () => {
     expect(clampCamera({ ...CAMERA_3D, zoom: 0 }, 400, 600).zoom).toBe(MIN_ZOOM);
+  });
+
+  it('focusCamera menempatkan titik rencana di tengah layar', () => {
+    const focused = focusCamera({ ...CAMERA_3D }, 100, 50, 10, 800, 600);
+    const p = projectPoint(100, 50, 10, focused, 800, 600);
+
+    expect(p.x).toBeCloseTo(400);
+    expect(p.y).toBeCloseTo(300);
+    expect(focused.zoom).toBeGreaterThanOrEqual(1.2);
+  });
+
+  it('zoom minimum khusus menahan zoom out pada framing penuh', () => {
+    expect(clampCamera({ ...CAMERA_3D, zoom: 0 }, 400, 600, 0.65).zoom).toBe(0.65);
   });
 });

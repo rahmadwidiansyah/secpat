@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { RouterView, useRoute, useRouter } from 'vue-router';
 import {
   AlertTriangle,
@@ -20,23 +20,91 @@ import {
   Settings,
   ShieldAlert,
   Sun,
+  Smartphone,
   UserCheck,
 } from '@lucide/vue';
 import { useAuthStore } from '../stores/auth';
 import { useSidebar } from '../composables/useSidebar';
+import { NAV_SECTIONS } from '../lib/navigation';
 
 const auth = useAuthStore();
 const router = useRouter();
 const route = useRoute();
 const { mobileOpen, closeMobileSidebar } = useSidebar();
+const sidebarRef = ref<HTMLElement | null>(null);
 const isDark = ref(document.documentElement.dataset.theme !== 'light');
 const configOpen = ref(true);
+let previousBodyOverflow = '';
+let bodyScrollLocked = false;
 
 function toggleTheme() {
   isDark.value = !isDark.value;
   document.documentElement.dataset.theme = isDark.value ? 'dark' : 'light';
   localStorage.setItem('secpat-theme', isDark.value ? 'dark' : 'light');
 }
+
+function focusMenuTrigger() {
+  document.querySelector<HTMLButtonElement>('[aria-controls="primary-sidebar"]')?.focus();
+}
+
+function handleDocumentKeydown(event: KeyboardEvent) {
+  if (!mobileOpen.value || !window.matchMedia('(max-width: 960px)').matches) return;
+
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    closeMobileSidebar();
+    return;
+  }
+
+  if (event.key !== 'Tab') return;
+
+  const focusable = sidebarRef.value?.querySelectorAll<HTMLElement>('a[href], button:not([disabled])');
+  if (!focusable?.length) return;
+
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
+function handleDesktopViewportChange(event: MediaQueryListEvent) {
+  if (event.matches) closeMobileSidebar();
+}
+
+const desktopViewport = window.matchMedia('(min-width: 961px)');
+
+onMounted(() => {
+  document.addEventListener('keydown', handleDocumentKeydown);
+  desktopViewport.addEventListener('change', handleDesktopViewportChange);
+});
+onBeforeUnmount(() => {
+  document.removeEventListener('keydown', handleDocumentKeydown);
+  desktopViewport.removeEventListener('change', handleDesktopViewportChange);
+  if (bodyScrollLocked) {
+    document.body.style.overflow = previousBodyOverflow;
+  }
+});
+
+watch(mobileOpen, (isOpen) => {
+  const isMobile = window.matchMedia('(max-width: 960px)').matches;
+  if (isOpen && isMobile) {
+    previousBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    bodyScrollLocked = true;
+    nextTick(() => sidebarRef.value?.querySelector<HTMLElement>('a[href], button:not([disabled])')?.focus());
+  } else {
+    if (bodyScrollLocked) {
+      document.body.style.overflow = previousBodyOverflow;
+      bodyScrollLocked = false;
+    }
+    if (isMobile && sidebarRef.value?.contains(document.activeElement)) nextTick(focusMenuTrigger);
+  }
+});
 
 watch(
   () => route.fullPath,
@@ -56,26 +124,25 @@ const initials = computed(() => {
 });
 
 // Config group is active when any config sub-route is active
-const configRoutes = [
-  '/admin/shifts',
-  '/admin/schedules',
-  '/admin/assignments',
-  '/admin/routes',
-  '/admin/checkpoints',
-  '/admin/qr-codes',
-  '/admin/buildings',
-  '/admin/directory',
-  '/admin/zones',
-  '/admin/guards',
-  '/admin/devices',
-  '/admin/settings',
-];
+const configRoutes = NAV_SECTIONS.find((section) => section.label === 'Konfigurasi')?.paths ?? [];
 const isConfigActive = computed(() => configRoutes.some(r => route.path.startsWith(r)));
 
 // Auto-open config group when a config route is active
 watch(isConfigActive, (active) => {
   if (active) configOpen.value = true;
 }, { immediate: true });
+
+// Keep the active item visible while the long configuration list is open.
+watch(
+  [() => route.fullPath, configOpen],
+  async () => {
+    await nextTick();
+    sidebarRef.value
+      ?.querySelector<HTMLElement>('.nav-item.router-link-active')
+      ?.scrollIntoView({ block: 'nearest' });
+  },
+  { immediate: true },
+);
 
 async function doLogout() {
   closeMobileSidebar();
@@ -95,7 +162,15 @@ async function doLogout() {
       @click="closeMobileSidebar"
     />
 
-    <aside class="sidebar" :class="{ 'mobile-open': mobileOpen }" aria-label="Navigasi utama">
+    <aside
+      id="primary-sidebar"
+      ref="sidebarRef"
+      class="sidebar"
+      :class="{ 'mobile-open': mobileOpen }"
+      :role="mobileOpen ? 'dialog' : undefined"
+      :aria-modal="mobileOpen ? 'true' : undefined"
+      :aria-label="mobileOpen ? 'Menu navigasi' : 'Navigasi utama'"
+    >
       <div class="brand">
         <span class="brand-mark brand-badge" aria-hidden="true">SP</span>
         <div>
@@ -104,7 +179,7 @@ async function doLogout() {
         </div>
       </div>
 
-      <nav>
+      <nav aria-label="Navigasi dashboard">
         <!-- Group 1: Operasional harian -->
         <div class="nav-group">
           <span class="nav-label">Operasional</span>
@@ -121,7 +196,7 @@ async function doLogout() {
             <Route class="icon-sm" aria-hidden="true" /> Patroli
           </RouterLink>
           <RouterLink class="nav-item" data-short="DTY" to="/admin/duty">
-            <UserCheck class="icon-sm" aria-hidden="true" /> Satpam duty
+            <UserCheck class="icon-sm" aria-hidden="true" /> Satpam Duty
           </RouterLink>
         </div>
 
@@ -142,7 +217,7 @@ async function doLogout() {
           </button>
 
           <template v-if="configOpen">
-            <!-- Jadwal & penugasan -->
+            <span class="nav-sublabel">Jadwal &amp; penugasan</span>
             <RouterLink class="nav-item" data-short="SHF" to="/admin/shifts">
               <Compass class="icon-sm" aria-hidden="true" /> Shift
             </RouterLink>
@@ -153,20 +228,20 @@ async function doLogout() {
               <UserCheck class="icon-sm" aria-hidden="true" /> Penugasan
             </RouterLink>
 
-            <!-- Rute & titik -->
+            <span class="nav-sublabel">Rute &amp; titik</span>
             <RouterLink class="nav-item" data-short="RUT" to="/admin/routes">
-              <Route class="icon-sm" aria-hidden="true" /> Rute &amp; checkpoint
+              <Route class="icon-sm" aria-hidden="true" /> Rute
             </RouterLink>
             <RouterLink class="nav-item nav-item-sub" data-short="CHK" to="/admin/checkpoints">
               <MapPin class="icon-sm" aria-hidden="true" /> Checkpoint
             </RouterLink>
             <RouterLink class="nav-item nav-item-sub" data-short="QR" to="/admin/qr-codes">
-              <QrCode class="icon-sm" aria-hidden="true" /> QR code
+              <QrCode class="icon-sm" aria-hidden="true" /> QR Code
             </RouterLink>
 
-            <!-- Lokasi -->
+            <span class="nav-sublabel">Lokasi</span>
             <RouterLink class="nav-item" data-short="GED" to="/admin/buildings">
-              <Map class="icon-sm" aria-hidden="true" /> Lokasi &amp; gedung
+              <Map class="icon-sm" aria-hidden="true" /> Gedung
             </RouterLink>
             <RouterLink class="nav-item nav-item-sub" data-short="DIR" to="/admin/directory">
               <Building class="icon-sm" aria-hidden="true" /> Direktori
@@ -175,12 +250,16 @@ async function doLogout() {
               <Layers class="icon-sm" aria-hidden="true" /> Zona
             </RouterLink>
 
-            <!-- SDM & perangkat -->
+            <span class="nav-sublabel">SDM &amp; perangkat</span>
             <RouterLink class="nav-item" data-short="SPD" to="/admin/guards">
-              <UserCheck class="icon-sm" aria-hidden="true" /> Satpam &amp; perangkat
+              <UserCheck class="icon-sm" aria-hidden="true" /> Satpam
+            </RouterLink>
+            <RouterLink class="nav-item nav-item-sub" data-short="DEV" to="/admin/devices">
+              <Smartphone class="icon-sm" aria-hidden="true" /> Perangkat
             </RouterLink>
 
-            <RouterLink class="nav-item nav-item-sub" data-short="SET" to="/admin/settings">
+            <span class="nav-sublabel">Sistem</span>
+            <RouterLink class="nav-item" data-short="SET" to="/admin/settings">
               <Settings class="icon-sm" aria-hidden="true" /> Pengaturan
             </RouterLink>
           </template>
@@ -243,15 +322,17 @@ async function doLogout() {
   align-items: center;
   justify-content: space-between;
   width: 100%;
+  min-height: 34px;
   background: none;
   border: none;
-  padding: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   font: inherit;
   color: inherit;
 }
-
-.nav-item-sub {
-  padding-left: 2rem;
+.nav-label-toggle:hover {
+  background: var(--glass-input);
+  color: var(--text-primary);
 }
 </style>

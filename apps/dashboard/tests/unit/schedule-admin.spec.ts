@@ -39,7 +39,7 @@ describe('ScheduleAdmin contract', () => {
   });
 
   it('offers permanent delete only for cancelled schedules', () => {
-    for (const token of ['purgeSchedule', 'confirmPurge', 'Hapus permanen', "s.status === 'cancelled'"]) {
+    for (const token of ['purgeSchedule', 'confirmPurge', 'Hapus permanen', "sc.status === 'cancelled'"]) {
       expect(page).toContain(token);
     }
   });

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
-import { Play } from '@lucide/vue';
+import { Play, Search } from '@lucide/vue';
 import { listAuditLogs } from '../../api/incidents';
 import { formatDateTime } from '../../lib/datetime';
 import PageTopbar from '../../components/layout/PageTopbar.vue';
@@ -48,8 +48,39 @@ function quickFilter(value: string) {
   load();
 }
 
+function resetFilters() {
+  action.value = '';
+  actor.value = '';
+  subjectType.value = '';
+  from.value = '';
+  to.value = '';
+  load();
+}
+
 function pretty(value: unknown) {
   return JSON.stringify(value ?? {}, null, 2);
+}
+
+const SUBJECT_LABELS: Record<string, string> = {
+  incident: 'Insiden',
+  device: 'Perangkat',
+  guard: 'Satpam',
+  user: 'Pengguna',
+  patrol_session: 'Sesi patroli',
+  patrol_checkpoint: 'Checkpoint patroli',
+  qr_token: 'Token QR',
+  schedule: 'Jadwal',
+  assignment: 'Penugasan',
+  route: 'Rute',
+  building: 'Gedung',
+  zone: 'Zona',
+  auth: 'Otentikasi',
+};
+
+// Known subject types get Indonesian labels; unknown ones stay readable by stripping separators.
+function formatSubjectType(value: string | null | undefined) {
+  if (!value) return '-';
+  return SUBJECT_LABELS[value] ?? value.replace(/[._]/g, ' ');
 }
 
 onMounted(load);
@@ -59,13 +90,36 @@ onMounted(load);
   <main>
     <PageTopbar title="Audit log" subtitle="Catatan aktivitas keamanan, perubahan status, dan pencabutan akses" />
 
-    <form class="card filters" @submit.prevent="load">
-      <label>Action<input v-model="action" placeholder="Cari action..." /></label>
-      <label>Actor ID<input v-model="actor" placeholder="UUID user" /></label>
-      <label>Subject type<input v-model="subjectType" placeholder="mis. incident" /></label>
-      <label>Dari<input v-model="from" type="date" /></label>
-      <label>Sampai<input v-model="to" type="date" /></label>
-      <button type="submit" class="secondary">Filter</button>
+    <form class="card filter-bar" @submit.prevent="load">
+      <label class="filter-field search-field">
+        Aksi
+        <span class="search-input">
+          <Search class="icon-sm" aria-hidden="true" />
+          <input v-model="action" type="search" placeholder="Nama aksi, mis. device.revoked" aria-label="Cari aksi audit" />
+        </span>
+      </label>
+      <label class="filter-field">
+        Aktor
+        <input v-model="actor" placeholder="ID pengguna" aria-label="Filter aktor" />
+      </label>
+      <label class="filter-field">
+        Tipe subjek
+        <input v-model="subjectType" placeholder="mis. incident" aria-label="Filter tipe subjek" />
+      </label>
+      <div class="filter-range">
+        <label class="filter-field">
+          Dari
+          <input v-model="from" type="date" />
+        </label>
+        <label class="filter-field">
+          Sampai
+          <input v-model="to" type="date" />
+        </label>
+      </div>
+      <div class="filter-actions">
+        <button type="button" class="secondary" @click="resetFilters">Atur ulang</button>
+        <button type="submit" class="primary">Terapkan</button>
+      </div>
     </form>
 
     <div class="chips-bar" aria-label="Filter cepat">
@@ -91,8 +145,8 @@ onMounted(load);
           <tr>
             <th>Waktu</th>
             <th>Aksi</th>
-            <th>Actor</th>
-            <th>Subject</th>
+            <th>Aktor</th>
+            <th>Subjek</th>
             <th>Perangkat</th>
             <th>IP</th>
             <th>Detail</th>
@@ -103,7 +157,7 @@ onMounted(load);
             <td class="mono" style="white-space:nowrap;">{{ formatDateTime(r.created_at) }}</td>
             <td class="mono"><strong>{{ r.action }}</strong></td>
             <td>{{ r.actor?.name ?? r.actor_user_id }}</td>
-            <td class="mono">{{ r.subject_type }} {{ r.subject_id }}</td>
+            <td class="mono">{{ formatSubjectType(r.subject_type) }} {{ r.subject_id }}</td>
             <td class="mono">{{ r.device_id ?? '-' }}</td>
             <td class="mono">{{ r.ip_address ?? '-' }}</td>
             <td>
@@ -118,7 +172,7 @@ onMounted(load);
 
     <ModalDialog
       :open="!!selectedLog"
-      :title="`Audit Payload — ${selectedLog?.action ?? ''}`"
+      :title="`Audit Payload · ${selectedLog?.action ?? ''}`"
       :subtitle="selectedLog ? `${selectedLog.actor?.name ?? selectedLog.actor_user_id} · ${formatDateTime(selectedLog.created_at)}` : undefined"
       size="lg"
       @update:open="(open: boolean) => !open && (selectedLog = null)"
@@ -139,3 +193,17 @@ onMounted(load);
     </ModalDialog>
   </main>
 </template>
+
+<style scoped>
+/* Keep Dari and Sampai on the same line so the range reads as one control. */
+.filter-range {
+  display: flex;
+  gap: 12px;
+  flex: 1 1 360px;
+  max-width: 420px;
+}
+.filter-range .filter-field { flex: 1 1 0; max-width: none; }
+@media (max-width: 640px) {
+  .filter-range { flex: 1 1 100%; max-width: none; }
+}
+</style>

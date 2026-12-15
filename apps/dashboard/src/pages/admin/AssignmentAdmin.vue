@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
-import { Plus, Users } from '@lucide/vue';
+import { Plus, Search, Users } from '@lucide/vue';
 import * as admin from '../../api/admin';
 import { errorMessage } from '../../api/errors';
 import { formatDateTime } from '../../lib/datetime';
@@ -65,6 +65,39 @@ const confirmPurge = ref<Assignment | null>(null);
 const form = ref<AssignmentForm>(blankForm());
 const bulkForm = ref<BulkForm>(blankBulkForm());
 const filters = ref({ schedule_id: '', status: '' });
+const query = ref('');
+
+const assignedCount = computed(() => rows.value.filter(r => r.status === 'assigned' || r.status === 'accepted').length);
+const completedCount = computed(() => rows.value.filter(r => r.status === 'completed').length);
+const cancelledCount = computed(() => rows.value.filter(r => r.status === 'cancelled').length);
+
+const statusOptions = computed(() => [
+  { value: '', label: 'Semua status', count: rows.value.length },
+  { value: 'assigned', label: 'Ditugaskan', count: rows.value.filter(r => r.status === 'assigned').length },
+  { value: 'accepted', label: 'Diterima', count: rows.value.filter(r => r.status === 'accepted').length },
+  { value: 'completed', label: 'Selesai', count: completedCount.value },
+  { value: 'cancelled', label: 'Dibatalkan', count: cancelledCount.value },
+]);
+
+const filteredRows = computed(() => {
+  const q = query.value.trim().toLowerCase();
+  return rows.value.filter(r => {
+    if (filters.value.schedule_id && r.schedule_id !== filters.value.schedule_id) return false;
+    if (filters.value.status && r.status !== filters.value.status) return false;
+    if (!q) return true;
+    return (
+      (r.guard_user?.name ?? '').toLowerCase().includes(q) ||
+      (r.route?.code ?? '').toLowerCase().includes(q) ||
+      (r.route?.name ?? '').toLowerCase().includes(q) ||
+      (r.schedule?.shift?.name ?? '').toLowerCase().includes(q)
+    );
+  });
+});
+
+function clearFilters() {
+  filters.value = { schedule_id: '', status: '' };
+  query.value = '';
+}
 
 // Sudah ditugaskan ke jadwal yang dipilih di bulk form
 const alreadyAssignedGuardIds = computed(() =>
@@ -89,16 +122,14 @@ function statusLabel(status: string) {
 
 function scheduleLabel(s: Schedule) {
   const date = String(s.duty_date).slice(0, 10);
-  const shift = s.shift ? `${s.shift.code} — ${s.shift.name}` : '';
+  const shift = s.shift ? `${s.shift.code} · ${s.shift.name}` : '';
   return shift ? `${date} · ${shift}` : date;
 }
 
 async function load() {
   loading.value = true;
   error.value = null;
-  const params: Record<string, unknown> = { per_page: 100 };
-  if (filters.value.schedule_id) params.schedule_id = filters.value.schedule_id;
-  if (filters.value.status) params.status = filters.value.status;
+  const params: Record<string, unknown> = { per_page: 200 };
   try {
     [rows.value, schedules.value, guards.value, routes.value] = await Promise.all([
       admin.list('/admin/assignments', params),
@@ -328,9 +359,6 @@ async function doPurge() {
   }
 }
 
-function applyFilters() {
-  load();
-}
 </script>
 
 <template>
@@ -348,84 +376,108 @@ function applyFilters() {
 
     <p v-if="message" role="alert" :class="['notice', messageError ? 'error' : '']">{{ message }}</p>
 
-    <div class="filters">
-      <label>
+    <section class="assign-stats" aria-label="Ringkasan penugasan">
+      <div class="stat-card card">
+        <span class="stat-value">{{ rows.length }}</span>
+        <span class="stat-label">Total penugasan</span>
+      </div>
+      <div class="stat-card card">
+        <span class="stat-value">{{ assignedCount }}</span>
+        <span class="stat-label">Ditugaskan / diterima</span>
+      </div>
+      <div class="stat-card card">
+        <span class="stat-value">{{ completedCount }}</span>
+        <span class="stat-label">Selesai</span>
+      </div>
+      <div class="stat-card card">
+        <span class="stat-value">{{ cancelledCount }}</span>
+        <span class="stat-label">Dibatalkan</span>
+      </div>
+    </section>
+
+    <div class="card filter-bar">
+      <label class="filter-field">
         Jadwal
-        <select v-model="filters.schedule_id" @change="applyFilters">
+        <select v-model="filters.schedule_id" class="status-select" aria-label="Filter jadwal">
           <option value="">Semua jadwal</option>
-          <option v-for="s in schedules" :key="s.id" :value="s.id">{{ scheduleLabel(s) }}</option>
+          <option v-for="sch in schedules" :key="sch.id" :value="sch.id">{{ scheduleLabel(sch) }}</option>
         </select>
       </label>
-      <label>
+      <label class="filter-field">
         Status
-        <select v-model="filters.status" @change="applyFilters">
-          <option value="">Semua status</option>
-          <option value="assigned">Ditugaskan</option>
-          <option value="accepted">Diterima</option>
-          <option value="completed">Selesai</option>
-          <option value="cancelled">Dibatalkan</option>
+        <select v-model="filters.status" class="status-select" aria-label="Filter status penugasan">
+          <option v-for="opt in statusOptions" :key="opt.value || 'all'" :value="opt.value">
+            {{ opt.label }} ({{ opt.count }})
+          </option>
         </select>
       </label>
+      <label class="filter-field search-field">
+        Cari penugasan
+        <span class="search-input">
+          <Search class="icon-sm" aria-hidden="true" />
+          <input v-model="query" type="search" placeholder="Nama satpam, rute, shift…" aria-label="Cari penugasan" />
+        </span>
+      </label>
+      <button type="button" class="secondary" @click="clearFilters">Atur ulang</button>
     </div>
 
     <LoadingState v-if="loading" />
     <ErrorState v-else-if="error" :message="error" @retry="load" />
-    <EmptyState v-else-if="!rows.length" title="Kosong" message="Belum ada penugasan." />
-    <div v-else class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Jadwal</th>
-            <th>Satpam</th>
-            <th>Rute</th>
-            <th>Jendela</th>
-            <th>Status</th>
-            <th>Aksi</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="a in rows" :key="a.id">
-            <td>
-              <strong class="mono">{{ a.schedule ? String(a.schedule.duty_date).slice(0, 10) : '-' }}</strong>
-              <small class="field-help" style="display:block;">{{ a.schedule?.shift?.name ?? '-' }}</small>
-            </td>
-            <td><strong>{{ a.guard_user?.name ?? a.guard_user_id }}</strong></td>
-            <td>
-              <span class="mono">{{ a.route?.code ?? '-' }}</span> — {{ a.route?.name ?? a.route_id }}
-            </td>
-            <td class="mono">
-              {{ formatDateTime(a.window_start_at) }} <small class="field-help">s.d.</small> {{ formatDateTime(a.window_end_at) }}
-            </td>
-            <td>
-              <span :class="['status-chip', `st-${a.status}`]">{{ statusLabel(a.status) }}</span>
-            </td>
-            <td>
-              <div class="row-actions">
-                <button type="button" class="secondary" @click="startEdit(a)">Edit</button>
-                <button
-                  v-if="a.status !== 'cancelled'"
-                  type="button"
-                  class="danger"
-                  :disabled="submitting"
-                  @click="confirmCancel = a"
-                >
-                  Batalkan
-                </button>
-                <button
-                  v-else-if="a.status === 'cancelled'"
-                  type="button"
-                  class="danger"
-                  :disabled="submitting"
-                  @click="confirmPurge = a"
-                >
-                  Hapus
-                </button>
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+    <EmptyState
+      v-else-if="!filteredRows.length"
+      title="Kosong"
+      :message="query || filters.schedule_id || filters.status ? 'Tidak ada penugasan yang cocok dengan filter ini.' : 'Belum ada penugasan.'"
+    />
+    <div v-else class="assign-list card">
+      <div v-for="a in filteredRows" :key="a.id" class="triage-item assign-item">
+        <div class="triage-left">
+          <div
+            class="triage-bar"
+            :class="{
+              urgent: a.status === 'cancelled',
+              important: a.status === 'assigned',
+            }"
+          />
+          <span class="guard-avatar" aria-hidden="true">{{ (a.guard_user?.name ?? '?').slice(0, 1) }}</span>
+          <div class="assign-body">
+            <strong class="triage-title">{{ a.guard_user?.name ?? a.guard_user_id }}</strong>
+            <span class="triage-guard">
+              <span class="mono">{{ a.route?.code ?? '-' }}</span> · {{ a.route?.name ?? a.route_id }}
+              <template v-if="a.schedule?.shift?.name"> · {{ a.schedule.shift.name }}</template>
+            </span>
+            <span class="meta mono">
+              {{ a.schedule ? String(a.schedule.duty_date).slice(0, 10) : '-' }} ·
+              {{ formatDateTime(a.window_start_at) }} s.d. {{ formatDateTime(a.window_end_at) }} ·
+              {{ a.expected_patrol_count }}× patroli
+            </span>
+          </div>
+        </div>
+        <div class="assign-status-slot">
+          <span :class="['status-chip', `st-${a.status}`]">{{ statusLabel(a.status) }}</span>
+        </div>
+        <div class="row-actions assign-actions">
+            <button type="button" class="secondary" @click="startEdit(a)">Edit</button>
+            <button
+              v-if="a.status !== 'cancelled'"
+              type="button"
+              class="danger"
+              :disabled="submitting"
+              @click="confirmCancel = a"
+            >
+              Batalkan
+            </button>
+            <button
+              v-else-if="a.status === 'cancelled'"
+              type="button"
+              class="danger"
+              :disabled="submitting"
+              @click="confirmPurge = a"
+            >
+              Hapus
+            </button>
+          </div>
+        </div>
+      </div>
 
     <!-- Modal: tambah satu penugasan -->
     <ModalDialog
@@ -433,47 +485,55 @@ function applyFilters() {
       :title="editing ? 'Edit penugasan' : 'Tambah penugasan'"
       @update:open="(open: boolean) => !open && closeForm()"
     >
-      <form v-if="creating || editing" class="modal-form" @submit.prevent="save">
-        <label class="form-span">
-          Jadwal
-          <select v-model="form.schedule_id" :disabled="!!editing" required>
-            <option value="">Pilih jadwal</option>
-            <option v-for="s in scheduleOptions" :key="s.id" :value="s.id">
-              {{ scheduleLabel(s) }}
-            </option>
-          </select>
-        </label>
-        <label>
-          Satpam
-          <select v-model="form.guard_user_id" :disabled="!!editing" required>
-            <option value="">Pilih satpam</option>
-            <option v-for="g in guardOptions" :key="g.id" :value="g.id">
-              {{ g.name }}{{ g.status === 'active' ? '' : ' (nonaktif)' }}
-            </option>
-          </select>
-        </label>
-        <label>
-          Rute
-          <select v-model="form.route_id" required>
-            <option value="">Pilih rute</option>
-            <option v-for="r in routeOptions" :key="r.id" :value="r.id">
-              {{ r.code }} — {{ r.name }}{{ r.is_active ? '' : ' (nonaktif)' }}
-            </option>
-          </select>
-        </label>
-        <label class="form-span">
-          Jumlah patroli
-          <input v-model.number="form.expected_patrol_count" type="number" min="1" max="50" />
-        </label>
-        <p v-if="selectedSchedule" class="field-help form-span">
-          Jendela tugas mengikuti jadwal: {{ formatDateTime(selectedSchedule.starts_at) }} s.d. {{ formatDateTime(selectedSchedule.ends_at) }}.
-          <template v-if="editing">
-            Jendela tersimpan: {{ formatDateTime(editing?.window_start_at) }} s.d. {{ formatDateTime(editing?.window_end_at) }}.
-          </template>
-        </p>
-        <p v-if="editing" class="field-help form-span">
-          Jadwal dan satpam tidak bisa diubah saat edit. Batalkan penugasan lalu buat yang baru bila perlu.
-        </p>
+      <form v-if="creating || editing" class="modal-form assignment-modal-form" @submit.prevent="save">
+        <div class="form-section">
+          <h3>Jadwal &amp; petugas</h3>
+          <label class="form-field">
+            Jadwal
+            <select v-model="form.schedule_id" :disabled="!!editing" required>
+              <option value="">Pilih jadwal</option>
+              <option v-for="sch in scheduleOptions" :key="sch.id" :value="sch.id">
+                {{ scheduleLabel(sch) }}
+              </option>
+            </select>
+          </label>
+          <div class="form-grid-2">
+            <label class="form-field">
+              Satpam
+              <select v-model="form.guard_user_id" :disabled="!!editing" required>
+                <option value="">Pilih satpam</option>
+                <option v-for="g in guardOptions" :key="g.id" :value="g.id">
+                  {{ g.name }}{{ g.status === 'active' ? '' : ' (nonaktif)' }}
+                </option>
+              </select>
+            </label>
+            <label class="form-field">
+              Rute
+              <select v-model="form.route_id" required>
+                <option value="">Pilih rute</option>
+                <option v-for="r in routeOptions" :key="r.id" :value="r.id">
+                  {{ r.code }} · {{ r.name }}{{ r.is_active ? '' : ' (nonaktif)' }}
+                </option>
+              </select>
+            </label>
+          </div>
+        </div>
+        <div class="form-section">
+          <h3>Jendela &amp; jumlah patroli</h3>
+          <label class="form-field">
+            Jumlah patroli
+            <input v-model.number="form.expected_patrol_count" type="number" min="1" max="50" />
+          </label>
+          <p v-if="selectedSchedule" class="field-help">
+            Jendela tugas mengikuti jadwal: {{ formatDateTime(selectedSchedule.starts_at) }} s.d. {{ formatDateTime(selectedSchedule.ends_at) }}.
+            <template v-if="editing">
+              Jendela tersimpan: {{ formatDateTime(editing?.window_start_at) }} s.d. {{ formatDateTime(editing?.window_end_at) }}.
+            </template>
+          </p>
+          <p v-if="editing" class="field-help">
+            Jadwal dan satpam tidak bisa diubah saat edit. Batalkan penugasan lalu buat yang baru bila perlu.
+          </p>
+        </div>
         <div class="actions">
           <button type="button" class="secondary" @click="closeForm">Batal</button>
           <button type="submit" class="primary" :disabled="submitting">
@@ -490,33 +550,40 @@ function applyFilters() {
       size="lg"
       @update:open="(open: boolean) => !open && closeForm()"
     >
-      <form v-if="bulkCreating" class="modal-form" @submit.prevent="saveBulk">
-        <label class="form-span">
-          Jadwal
-          <select v-model="bulkForm.schedule_id" required>
-            <option value="">Pilih jadwal</option>
-            <option v-for="s in activeSchedules" :key="s.id" :value="s.id">
-              {{ scheduleLabel(s) }}
-            </option>
-          </select>
-        </label>
-        <label>
-          Rute
-          <select v-model="bulkForm.route_id" required>
-            <option value="">Pilih rute</option>
-            <option v-for="r in bulkRouteOptions" :key="r.id" :value="r.id">
-              {{ r.code }} — {{ r.name }}{{ r.is_active ? '' : ' (nonaktif)' }}
-            </option>
-          </select>
-        </label>
-        <label>
-          Jumlah patroli per satpam
-          <input v-model.number="bulkForm.expected_patrol_count" type="number" min="1" max="50" />
-        </label>
-
-        <div class="form-span">
+      <form v-if="bulkCreating" class="modal-form assignment-modal-form" @submit.prevent="saveBulk">
+        <div class="form-section">
+          <h3>Jadwal &amp; rute</h3>
+          <label class="form-field">
+            Jadwal
+            <select v-model="bulkForm.schedule_id" required>
+              <option value="">Pilih jadwal</option>
+              <option v-for="sch in activeSchedules" :key="sch.id" :value="sch.id">
+                {{ scheduleLabel(sch) }}
+              </option>
+            </select>
+          </label>
+          <div class="form-grid-2">
+            <label class="form-field">
+              Rute
+              <select v-model="bulkForm.route_id" required>
+                <option value="">Pilih rute</option>
+                <option v-for="r in bulkRouteOptions" :key="r.id" :value="r.id">
+                  {{ r.code }} · {{ r.name }}{{ r.is_active ? '' : ' (nonaktif)' }}
+                </option>
+              </select>
+            </label>
+            <label class="form-field">
+              Jumlah patroli per satpam
+              <input v-model.number="bulkForm.expected_patrol_count" type="number" min="1" max="50" />
+            </label>
+          </div>
+          <p v-if="selectedBulkSchedule" class="field-help">
+            Jendela tugas mengikuti jadwal: {{ formatDateTime(selectedBulkSchedule.starts_at) }} s.d. {{ formatDateTime(selectedBulkSchedule.ends_at) }}.
+          </p>
+        </div>
+        <div class="form-section">
           <div class="bulk-guard-header">
-            <span>Satpam (pilih yang akan ditugaskan)</span>
+            <h3>Pilih satpam</h3>
             <div class="bulk-guard-actions">
               <button type="button" class="secondary" @click="selectAllGuards">Pilih semua</button>
               <button type="button" class="secondary" @click="clearGuardSelection">Hapus pilihan</button>
@@ -528,7 +595,10 @@ function applyFilters() {
               v-for="g in bulkGuardOptions"
               :key="g.id"
               class="guard-check-item"
-              :class="{ 'already-assigned': alreadyAssignedGuardIds.includes(g.id) }"
+              :class="{
+                'already-assigned': alreadyAssignedGuardIds.includes(g.id),
+                selected: bulkForm.guard_user_ids.includes(g.id),
+              }"
             >
               <input
                 type="checkbox"
@@ -541,14 +611,10 @@ function applyFilters() {
               <span v-if="alreadyAssignedGuardIds.includes(g.id)" class="field-help">(sudah ditugaskan)</span>
             </label>
           </div>
-          <p class="field-help" style="margin-top: 6px;">
+          <p class="field-help">
             {{ bulkForm.guard_user_ids.length }} satpam dipilih.
           </p>
         </div>
-
-        <p v-if="selectedBulkSchedule" class="field-help form-span">
-          Jendela tugas mengikuti jadwal: {{ formatDateTime(selectedBulkSchedule.starts_at) }} s.d. {{ formatDateTime(selectedBulkSchedule.ends_at) }}.
-        </p>
         <div class="actions">
           <button type="button" class="secondary" @click="closeForm">Batal</button>
           <button type="submit" class="primary" :disabled="submitting || !bulkForm.guard_user_ids.length">
@@ -561,7 +627,7 @@ function applyFilters() {
     <ConfirmDialog
       :open="!!confirmCancel"
       title="Batalkan penugasan"
-      message="Penugasan ditandai cancelled dan tidak dihapus permanen. Tercatat di audit log."
+      message="Penugasan akan dibatalkan dan tidak dihapus permanen. Tercatat di audit log."
       danger
       confirm-label="Batalkan"
       :confirm-disabled="submitting"
@@ -602,7 +668,7 @@ function applyFilters() {
   gap: 6px;
   max-height: 260px;
   overflow-y: auto;
-  border: 1px solid var(--border, #e2e8f0);
+  border: 1px solid var(--glass-border-color);
   border-radius: 6px;
   padding: 10px;
 }
@@ -618,11 +684,105 @@ function applyFilters() {
 }
 
 .guard-check-item:hover {
-  background: var(--surface-hover, rgba(0,0,0,0.04));
+  background: var(--glass-hover);
 }
 
 .guard-check-item.already-assigned {
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+.assign-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.assign-list {
+  padding: 4px 0;
+}
+.guard-avatar {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--glass-elevated);
+  border: 1px solid var(--glass-border-color);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.assign-body {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+.assign-status-slot {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+}
+.assign-actions {
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.assignment-modal-form {
+  grid-template-columns: 1fr;
+}
+.form-section {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.form-section h3 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.form-field {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  min-width: 0;
+}
+.form-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.form-grid-2 > * {
+  min-width: 0;
+}
+.assignment-modal-form input,
+.assignment-modal-form select,
+.assignment-modal-form textarea {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.guard-check-item {
+  border: 1px solid transparent;
+}
+.guard-check-item.selected {
+  background: var(--sem-blue-bg);
+  border-color: var(--sem-blue-border);
+}
+@media (max-width: 760px) {
+  .assign-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .form-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
 </style>

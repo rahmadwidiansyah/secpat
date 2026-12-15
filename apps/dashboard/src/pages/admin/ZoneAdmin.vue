@@ -1,15 +1,49 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
+import { Layers, Plus, Search } from '@lucide/vue';
 import * as admin from '../../api/admin';
-import AdminCrudPage from '../../components/admin/AdminCrudPage.vue';
-import type { AdminColumn, AdminField } from '../../types/admin';
+import { errorMessage } from '../../api/errors';
+import {
+  buildFieldPayload,
+  createFormDefaults,
+  editFormValues,
+  validateRequiredFields,
+} from '../../lib/admin-crud';
+import type { AdminField } from '../../types/admin';
+import PageTopbar from '../../components/layout/PageTopbar.vue';
+import ModalDialog from '../../components/ui/ModalDialog.vue';
+import ConfirmDialog from '../../components/state/ConfirmDialog.vue';
+import ValidationSummary from '../../components/state/ValidationSummary.vue';
+import EmptyState from '../../components/state/EmptyState.vue';
+import ErrorState from '../../components/state/ErrorState.vue';
+import LoadingState from '../../components/state/LoadingState.vue';
 
 type Building = { id: string; code: string; name: string; is_active: boolean };
-const buildings = ref<Building[]>([]);
+type ZoneRow = {
+  id: string;
+  building_id: string;
+  code: string;
+  name: string;
+  floor_label?: string | null;
+  description?: string | null;
+  is_active: boolean;
+  building?: { id: string; name: string } | null;
+};
 
-onMounted(async () => {
-  buildings.value = await admin.list('/admin/buildings', { per_page: 200 }).catch(() => []);
-});
+const buildings = ref<Building[]>([]);
+const rows = ref<ZoneRow[]>([]);
+const loading = ref(true);
+const error = ref<string | null>(null);
+const message = ref<string | null>(null);
+const messageError = ref(false);
+const editor = ref<false | 'create' | ZoneRow>(false);
+const form = ref<Record<string, any>>({});
+const confirmDelete = ref<ZoneRow | null>(null);
+const submitting = ref(false);
+const validation = ref<string[]>([]);
+const query = ref('');
+const statusFilter = ref('');
+const buildingFilter = ref('');
 
 const fields = computed<AdminField[]>(() => [
   {
@@ -19,7 +53,7 @@ const fields = computed<AdminField[]>(() => [
     required: true,
     options: buildings.value.map(building => ({
       value: building.id,
-      label: `${building.code} — ${building.name}${building.is_active ? '' : ' (nonaktif)'}`,
+      label: `${building.code} · ${building.name}${building.is_active ? '' : ' (nonaktif)'}`,
       disabled: !building.is_active,
     })),
   },
@@ -30,33 +64,389 @@ const fields = computed<AdminField[]>(() => [
   { key: 'is_active', label: 'Aktif', type: 'checkbox', defaultValue: true },
 ]);
 
-const columns = computed<AdminColumn[]>(() => [
-  {
-    key: 'building_id',
-    label: 'Gedung',
-    format: row => row.building?.name
-      ?? buildings.value.find(building => building.id === row.building_id)?.name
-      ?? row.building_id,
-  },
-  { key: 'code', label: 'Kode', mono: true },
-  { key: 'name', label: 'Nama' },
-  { key: 'floor_label', label: 'Lantai' },
-  {
-    key: 'is_active',
-    label: 'Status',
-    badge: row => (row.is_active ? 'badge-green' : 'badge-neutral'),
-    format: row => (row.is_active ? 'Aktif' : 'Nonaktif'),
-  },
-]);
+const isCreate = computed(() => editor.value === 'create');
+const editingRow = computed(() =>
+  editor.value !== false && editor.value !== 'create' ? editor.value : null,
+);
+
+const activeCount = computed(() => rows.value.filter((r) => r.is_active).length);
+const inactiveCount = computed(() => rows.value.filter((r) => !r.is_active).length);
+const referencedBuildings = computed(() => new Set(rows.value.map((r) => r.building_id)).size);
+
+function buildingName(row: ZoneRow): string {
+  return row.building?.name ?? buildings.value.find((b) => b.id === row.building_id)?.name ?? '-';
+}
+
+const filteredRows = computed(() => {
+  const q = query.value.trim().toLowerCase();
+  return rows.value.filter((r) => {
+    if (statusFilter.value === 'active' && !r.is_active) return false;
+    if (statusFilter.value === 'inactive' && r.is_active) return false;
+    if (buildingFilter.value && r.building_id !== buildingFilter.value) return false;
+    if (!q) return true;
+    return (
+      r.code.toLowerCase().includes(q) ||
+      r.name.toLowerCase().includes(q) ||
+      buildingName(r).toLowerCase().includes(q) ||
+      (r.floor_label ?? '').toLowerCase().includes(q)
+    );
+  });
+});
+
+function clearFilters() {
+  statusFilter.value = '';
+  buildingFilter.value = '';
+  query.value = '';
+}
+
+async function load() {
+  loading.value = true;
+  error.value = null;
+  try {
+    [rows.value, buildings.value] = await Promise.all([
+      admin.list('/admin/zones') as Promise<ZoneRow[]>,
+      admin.list('/admin/buildings', { per_page: 200 }).catch(() => []) as Promise<Building[]>,
+    ]);
+  } catch {
+    error.value = 'Tidak bisa memuat zona.';
+  } finally {
+    loading.value = false;
+  }
+}
+onMounted(load);
+
+function clearMessages() {
+  message.value = null;
+  messageError.value = false;
+}
+
+function startCreate() {
+  editor.value = 'create';
+  form.value = createFormDefaults(fields.value);
+  if (buildingFilter.value) form.value.building_id = buildingFilter.value;
+  validation.value = [];
+  clearMessages();
+}
+
+function startEdit(row: ZoneRow) {
+  editor.value = row;
+  form.value = editFormValues(fields.value, row);
+  validation.value = [];
+  clearMessages();
+}
+
+function cancel() {
+  editor.value = false;
+  form.value = {};
+  validation.value = [];
+}
+
+async function save() {
+  validation.value = [];
+  clearMessages();
+  const missing = validateRequiredFields(fields.value, form.value);
+  if (missing.length) {
+    validation.value = missing;
+    return;
+  }
+  submitting.value = true;
+  try {
+    const body = buildFieldPayload(fields.value, form.value);
+    if (editingRow.value) {
+      await admin.update('/admin/zones', editingRow.value.id, body);
+      message.value = 'Zona diperbarui.';
+    } else {
+      await admin.create('/admin/zones', body);
+      message.value = 'Zona ditambahkan.';
+    }
+    cancel();
+    await load();
+  } catch (cause: any) {
+    validation.value = [errorMessage(cause, 'Gagal menyimpan zona. Periksa isian dan izin.')];
+  } finally {
+    submitting.value = false;
+  }
+}
+
+async function doDelete() {
+  if (!confirmDelete.value) return;
+  clearMessages();
+  submitting.value = true;
+  try {
+    await admin.remove('/admin/zones', confirmDelete.value.id);
+    message.value = 'Zona dihapus.';
+    await load();
+  } catch (cause: any) {
+    message.value = errorMessage(cause, 'Gagal menghapus zona.');
+    messageError.value = true;
+  } finally {
+    submitting.value = false;
+    confirmDelete.value = null;
+  }
+}
 </script>
 
 <template>
-  <AdminCrudPage
-    endpoint="/admin/zones"
-    title="Zona"
-    subtitle="Pembagian lantai atau area di dalam gedung"
-    :fields="fields"
-    :columns="columns"
-    allow-delete
-  />
+  <main>
+    <PageTopbar title="Zona" subtitle="Pembagian lantai atau area di dalam gedung">
+      <template #actions>
+        <button type="button" class="primary" @click="startCreate">
+          <Plus class="icon-xs" aria-hidden="true" /> Tambah zona
+        </button>
+      </template>
+    </PageTopbar>
+
+    <p v-if="message" role="alert" :class="['notice', messageError ? 'error' : 'success']">{{ message }}</p>
+
+    <section class="zone-stats" aria-label="Ringkasan zona">
+      <div class="stat-card card">
+        <span class="stat-value">{{ rows.length }}</span>
+        <span class="stat-label">Total zona</span>
+      </div>
+      <div class="stat-card card">
+        <span class="stat-value">{{ activeCount }}</span>
+        <span class="stat-label">Aktif</span>
+      </div>
+      <div class="stat-card card">
+        <span class="stat-value">{{ inactiveCount }}</span>
+        <span class="stat-label">Nonaktif</span>
+      </div>
+      <div class="stat-card card">
+        <span class="stat-value">{{ referencedBuildings }}</span>
+        <span class="stat-label">Gedung terhubung</span>
+      </div>
+    </section>
+
+    <div class="card filter-bar">
+      <label class="filter-field">
+        Gedung
+        <select v-model="buildingFilter" class="status-select" aria-label="Filter gedung">
+          <option value="">Semua gedung</option>
+          <option v-for="b in buildings" :key="b.id" :value="b.id">
+            {{ b.code }} · {{ b.name }}
+          </option>
+        </select>
+      </label>
+      <label class="filter-field">
+        Status zona
+        <select v-model="statusFilter" class="status-select" aria-label="Filter status zona">
+          <option value="">Semua status ({{ rows.length }})</option>
+          <option value="active">Aktif ({{ activeCount }})</option>
+          <option value="inactive">Nonaktif ({{ inactiveCount }})</option>
+        </select>
+      </label>
+      <label class="filter-field search-field">
+        Cari zona
+        <span class="search-input">
+          <Search class="icon-sm" aria-hidden="true" />
+          <input v-model="query" type="search" placeholder="Kode, nama, gedung, lantai…" aria-label="Cari zona" />
+        </span>
+      </label>
+      <button type="button" class="secondary" @click="clearFilters">Atur ulang</button>
+    </div>
+
+    <LoadingState v-if="loading" />
+    <ErrorState v-else-if="error" :message="error" @retry="load" />
+    <EmptyState
+      v-else-if="!filteredRows.length"
+      title="Kosong"
+      :message="query || statusFilter || buildingFilter ? 'Tidak ada zona yang cocok dengan filter ini.' : 'Belum ada zona.'"
+    />
+    <div v-else class="zone-list card">
+      <div v-for="row in filteredRows" :key="row.id" class="triage-item zone-item">
+        <div class="triage-left">
+          <div class="triage-bar" :class="{ urgent: !row.is_active }" />
+          <span class="zone-icon" aria-hidden="true"><Layers class="icon-sm" /></span>
+          <div class="zone-body">
+            <span class="mono zone-code">{{ row.code }}</span>
+            <strong class="triage-title">{{ row.name }}</strong>
+            <span class="triage-guard">
+              {{ buildingName(row) }}
+              <template v-if="row.floor_label"> · {{ row.floor_label }}</template>
+            </span>
+            <span v-if="row.description" class="meta zone-desc">{{ row.description }}</span>
+          </div>
+        </div>
+        <div class="zone-side">
+          <span class="badge" :class="row.is_active ? 'badge-green' : 'badge-neutral'">
+            {{ row.is_active ? 'Aktif' : 'Nonaktif' }}
+          </span>
+          <div class="row-actions">
+            <button type="button" class="secondary" @click="startEdit(row)">Edit</button>
+            <button type="button" class="danger" :disabled="submitting" @click="confirmDelete = row">Hapus</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <ModalDialog
+      :open="editor !== false"
+      :title="isCreate ? 'Tambah zona' : `Edit zona · ${editingRow?.code ?? ''}`"
+      size="lg"
+      @update:open="(open: boolean) => { if (!open) cancel(); }"
+    >
+      <ValidationSummary :errors="validation" />
+      <form class="modal-form zone-modal-form" @submit.prevent="save">
+        <div class="form-section">
+          <h3>Gedung</h3>
+          <label class="form-field">
+            Gedung
+            <select v-model="form.building_id" required>
+              <option value="">Pilih gedung</option>
+              <option
+                v-for="opt in fields.find((f) => f.key === 'building_id')?.options ?? []"
+                :key="String(opt.value)"
+                :value="opt.value"
+                :disabled="opt.disabled"
+              >
+                {{ opt.label }}
+              </option>
+            </select>
+          </label>
+        </div>
+        <div class="form-section">
+          <h3>Kode &amp; nama</h3>
+          <div class="form-grid-2">
+            <label class="form-field">
+              Kode
+              <input v-model="form.code" type="text" required maxlength="40" placeholder="UTAMA-L1" />
+            </label>
+            <label class="form-field">
+              Nama
+              <input v-model="form.name" type="text" required maxlength="150" placeholder="Lantai 1" />
+            </label>
+          </div>
+          <label class="form-field">
+            Lantai
+            <input v-model="form.floor_label" type="text" placeholder="Contoh: Lantai 2 / Basement" />
+          </label>
+        </div>
+        <div class="form-section">
+          <h3>Deskripsi</h3>
+          <label class="form-field">
+            Deskripsi zona
+            <textarea v-model="form.description" rows="3" />
+          </label>
+        </div>
+        <div class="form-section">
+          <h3>Status</h3>
+          <label class="check-field">
+            <input v-model="form.is_active" type="checkbox" />
+            <span>Zona aktif</span>
+          </label>
+        </div>
+        <div class="actions">
+          <button type="button" class="secondary" @click="cancel">Batal</button>
+          <button type="submit" class="primary" :disabled="submitting">
+            {{ submitting ? 'Menyimpan...' : 'Simpan' }}
+          </button>
+        </div>
+      </form>
+    </ModalDialog>
+
+    <ConfirmDialog
+      :open="!!confirmDelete"
+      title="Hapus zona"
+      :message="`Zona ${confirmDelete?.code ?? ''} (${confirmDelete?.name ?? ''}) akan dihapus permanen. Tindakan ini tercatat di audit log.`"
+      danger
+      confirm-label="Hapus permanen"
+      :confirm-disabled="submitting"
+      @update:open="(open: boolean) => { if (!open) confirmDelete = null; }"
+      @confirm="doDelete"
+    />
+  </main>
 </template>
+
+<style scoped>
+.zone-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.zone-list {
+  padding: 4px 0;
+}
+.zone-icon {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: var(--glass-elevated);
+  border: 1px solid var(--glass-border-color);
+  color: var(--text-secondary);
+}
+.zone-body {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+.zone-code {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+.zone-desc {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.zone-side {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.zone-modal-form {
+  grid-template-columns: 1fr;
+}
+.form-section {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.form-section h3 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.form-field {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  min-width: 0;
+}
+.form-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.form-grid-2 > * {
+  min-width: 0;
+}
+.zone-modal-form input,
+.zone-modal-form select,
+.zone-modal-form textarea {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+@media (max-width: 760px) {
+  .zone-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .form-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+</style>

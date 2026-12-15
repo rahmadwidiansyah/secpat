@@ -1,7 +1,17 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
-import { ArrowLeft, FileText } from '@lucide/vue';
+import {
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  ClipboardList,
+  Download,
+  FileText,
+  SlidersHorizontal,
+  UserPlus,
+  X,
+} from '@lucide/vue';
 import {
   addAction,
   assign,
@@ -24,6 +34,8 @@ import { list as listAdmin, uploadMedia } from '../api/admin';
 import { formatDateTime } from '../lib/datetime';
 import { formatStatusLabel, statusBadgeClass } from '../lib/status';
 import PageTopbar from '../components/layout/PageTopbar.vue';
+import ModalDialog from '../components/ui/ModalDialog.vue';
+import AuthorizedImage from '../components/media/AuthorizedImage.vue';
 import ConfirmDialog from '../components/state/ConfirmDialog.vue';
 import ErrorState from '../components/state/ErrorState.vue';
 import LoadingState from '../components/state/LoadingState.vue';
@@ -81,6 +93,84 @@ const actionNote = ref('');
 const resolutionFile = ref<File | null>(null);
 const resolutionInput = ref<HTMLInputElement | null>(null);
 
+// --- popup: triage, penugasan, tindakan, lightbox bukti ---
+const triageOpen = ref(false);
+const assignOpen = ref(false);
+const actionOpen = ref(false);
+const lightboxIndex = ref(-1);
+
+const MEDIA_ROLE_LABELS: Record<string, string> = {
+  resolution: 'Foto penyelesaian',
+  evidence: 'Bukti',
+  attachment: 'Lampiran',
+};
+
+function mediaRoleLabel(role: string): string {
+  return MEDIA_ROLE_LABELS[role] ?? role.replace(/_/g, ' ');
+}
+
+const NOTIFICATION_LABELS: Record<string, string> = {
+  queued: 'Antre',
+  sent: 'Terkirim',
+  delivered: 'Terkirim',
+  failed: 'Gagal',
+  acknowledged: 'Dikonfirmasi',
+};
+
+function notificationLabel(status: string): string {
+  return NOTIFICATION_LABELS[status] ?? status.replace(/_/g, ' ');
+}
+
+const galleryItems = computed(() => {
+  const items: Array<{ path: string; caption: string; meta: string }> = [];
+  for (const a of inc.value?.attachments ?? []) {
+    if (a.media?.mime_type?.startsWith('image/') && a.media.download_path) {
+      items.push({
+        path: a.media.download_path,
+        caption: a.caption || a.attachment_type,
+        meta: a.media.sha256 ? `SHA-256 ${a.media.sha256.slice(0, 12)}…` : a.attachment_type,
+      });
+    }
+  }
+  for (const act of inc.value?.actions ?? []) {
+    for (const m of act.media ?? []) {
+      if (m.media?.mime_type?.startsWith('image/') && m.media.download_path) {
+        items.push({
+          path: m.media.download_path,
+          caption: actionTypeLabel(act.action_type),
+          meta: act.actor?.name ?? 'Sistem',
+        });
+      }
+    }
+  }
+  return items;
+});
+
+const lightboxItem = computed(() =>
+  lightboxIndex.value >= 0 ? galleryItems.value[lightboxIndex.value] : null,
+);
+
+function openLightbox(path: string) {
+  const idx = galleryItems.value.findIndex((item) => item.path === path);
+  if (idx >= 0) lightboxIndex.value = idx;
+}
+
+function stepLightbox(delta: number) {
+  const n = galleryItems.value.length;
+  if (!n) return;
+  lightboxIndex.value = (lightboxIndex.value + delta + n) % n;
+}
+
+function onLightboxKey(event: KeyboardEvent) {
+  if (lightboxIndex.value < 0) return;
+  if (event.key === 'Escape') lightboxIndex.value = -1;
+  if (event.key === 'ArrowRight') stepLightbox(1);
+  if (event.key === 'ArrowLeft') stepLightbox(-1);
+}
+
+onMounted(() => window.addEventListener('keydown', onLightboxKey));
+onUnmounted(() => window.removeEventListener('keydown', onLightboxKey));
+
 async function load() {
   loading.value = true;
   error.value = null;
@@ -126,6 +216,7 @@ async function saveTriage() {
     }
     await changeStatus(inc.value.id, status.value, triageNote.value);
     setMsg('Triage disimpan.');
+    triageOpen.value = false;
     await load();
   } catch (e: any) {
     setMsg(e?.response?.data?.message ?? 'Gagal menyimpan triage.', true);
@@ -155,6 +246,7 @@ async function doAssign() {
     await assign(inc.value.id, assigned.value);
     setMsg('Penugasan ditambah.');
     assigned.value = '';
+    assignOpen.value = false;
     await load();
   } catch (e: any) {
     setMsg(e?.response?.data?.message ?? 'Gagal menambah penugasan.', true);
@@ -189,6 +281,7 @@ async function doAddAction() {
     actionNote.value = '';
     resolutionFile.value = null;
     if (resolutionInput.value) resolutionInput.value.value = '';
+    actionOpen.value = false;
     await load();
   } catch (e: any) {
     setMsg(e?.response?.data?.message ?? 'Gagal mencatat tindakan.', true);
@@ -234,142 +327,252 @@ function actionTypeLabel(type: string): string {
     <article v-else-if="inc">
       <p v-if="msg" role="alert" :class="['notice', msgError ? 'error' : 'success']">{{ msg }}</p>
 
-      <!-- Info utama -->
-      <div class="card">
-        <div class="detail-heading">
-          <div>
-            <small class="mono">{{ inc.report_number || 'Belum bernomor' }}</small>
-            <h1>{{ inc.title }}</h1>
-          </div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
-            <span class="badge" :class="statusBadgeClass(inc.priority?.code ?? 'neutral')">
-              {{ inc.priority?.name ?? 'Prioritas' }}
-            </span>
-            <span class="badge" :class="statusBadgeClass(inc.status)">
-              {{ formatStatusLabel(inc.status) }}
-            </span>
-          </div>
-        </div>
-        <dl class="facts">
-          <div><dt>Pelapor</dt><dd>{{ inc.reporter?.name || '-' }}</dd></div>
-          <div>
-            <dt>Ruangan</dt>
-            <dd>{{ inc.room ? `${inc.room.name} (${inc.room.room_code})` : '-' }}</dd>
-          </div>
-          <div>
-            <dt>Diterima server</dt>
-            <dd class="mono">{{ formatDateTime(inc.received_at_server) }}</dd>
-          </div>
-          <div v-if="inc.occurred_at_device">
-            <dt>Terjadi (perangkat)</dt>
-            <dd class="mono">{{ formatDateTime(inc.occurred_at_device) }}</dd>
-          </div>
-        </dl>
-        <p class="description">{{ inc.description }}</p>
-      </div>
-
-      <!-- Penerima broadcast -->
-      <section
-        v-if="inc.recipients?.length"
-        class="card"
-        aria-labelledby="recipients-title"
-      >
-        <h2 id="recipients-title">Penerima broadcast</h2>
-        <p class="meta">
-          {{ acknowledgedCount }} / {{ inc.recipients.length }} sudah konfirmasi
-        </p>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Nama</th>
-                <th>Notifikasi</th>
-                <th>Dikirim</th>
-                <th>Konfirmasi</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="r in inc.recipients" :key="r.id">
-                <td><strong>{{ r.user?.name ?? r.user_id }}</strong></td>
-                <td><span class="badge badge-neutral">{{ r.notification_status }}</span></td>
-                <td class="mono">{{ formatDateTime(r.sent_at) }}</td>
-                <td>
-                  <span v-if="r.acknowledged_at" class="status-chip st-accepted mono">
-                    {{ formatDateTime(r.acknowledged_at) }}
-                  </span>
-                  <span v-else class="status-chip warn">Belum</span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- Lampiran -->
-      <section v-if="inc.attachments?.length" class="card" aria-labelledby="attachments-title">
-        <h2 id="attachments-title">Lampiran</h2>
-        <div class="evidence-grid">
-          <div v-for="a in inc.attachments" :key="a.id" class="card">
-            <img
-              v-if="a.media?.mime_type?.startsWith('image/') && a.media.download_path"
-              :src="evidenceUrl(a.media.download_path)"
-              :alt="`Lampiran ${a.attachment_type}`"
-              loading="lazy"
-              class="evidence-thumb"
-            />
-            <p style="margin-top:8px;">
-              <a
-                v-if="a.media?.download_path"
-                :href="evidenceUrl(a.media.download_path)"
-                target="_blank"
-                rel="noopener"
-              >
-                {{ a.caption || a.attachment_type }}
-              </a>
-              <span v-else class="meta">{{ a.caption || a.attachment_type }}</span>
-            </p>
-          </div>
-        </div>
-      </section>
-
-      <!-- Timeline tindakan -->
-      <section class="card" aria-labelledby="timeline-title">
-        <h2 id="timeline-title">Timeline tindakan</h2>
-        <p v-if="!inc.actions?.length" class="meta">Belum ada tindakan yang dicatat.</p>
-        <ol v-else class="timeline">
-          <li v-for="a in inc.actions" :key="a.id" class="timeline-item">
-            <div class="timeline-dot" aria-hidden="true" />
-            <div class="timeline-content">
-              <div class="timeline-header">
-                <strong class="timeline-type">{{ actionTypeLabel(a.action_type) }}</strong>
-                <span class="meta timeline-meta">
-                  {{ a.actor?.name ?? 'Sistem' }} · {{ formatDateTime(a.created_at) }}
+      <div class="detail-layout">
+        <div class="detail-main">
+          <!-- Info utama -->
+          <div class="card">
+            <div class="detail-heading">
+              <div>
+                <small class="mono">{{ inc.report_number || 'Belum bernomor' }}</small>
+                <h1>{{ inc.title }}</h1>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
+                <span class="badge" :class="statusBadgeClass(inc.priority?.code ?? 'neutral')">
+                  {{ inc.priority?.name ?? 'Prioritas' }}
+                </span>
+                <span class="badge" :class="statusBadgeClass(inc.status)">
+                  {{ formatStatusLabel(inc.status) }}
                 </span>
               </div>
-              <p v-if="a.note" class="timeline-note">{{ a.note }}</p>
-              <div v-if="a.media?.length" class="timeline-media">
-                <a
-                  v-for="m in a.media"
-                  :key="m.id"
-                  :href="m.media?.download_path ? evidenceUrl(m.media.download_path) : '#'"
-                  target="_blank"
-                  rel="noopener"
-                  class="media-link"
+            </div>
+            <dl class="facts">
+              <div><dt>Pelapor</dt><dd>{{ inc.reporter?.name || '-' }}</dd></div>
+              <div>
+                <dt>Ruangan</dt>
+                <dd>{{ inc.room ? `${inc.room.name} (${inc.room.room_code})` : '-' }}</dd>
+              </div>
+              <div v-if="inc.category">
+                <dt>Kategori</dt>
+                <dd>{{ inc.category.name }}</dd>
+              </div>
+              <div>
+                <dt>Diterima server</dt>
+                <dd class="mono">{{ formatDateTime(inc.received_at_server) }}</dd>
+              </div>
+              <div v-if="inc.occurred_at_device">
+                <dt>Terjadi (perangkat)</dt>
+                <dd class="mono">{{ formatDateTime(inc.occurred_at_device) }}</dd>
+              </div>
+            </dl>
+            <p class="description">{{ inc.description }}</p>
+          </div>
+
+          <!-- Lampiran -->
+          <section v-if="inc.attachments?.length" class="card" aria-labelledby="attachments-title">
+            <h2 id="attachments-title">Lampiran</h2>
+            <div class="evidence-grid">
+              <div v-for="a in inc.attachments" :key="a.id" class="evidence-cell">
+                <button
+                  v-if="a.media?.mime_type?.startsWith('image/') && a.media.download_path"
+                  type="button"
+                  class="evidence-thumb-btn"
+                  :aria-label="`Lihat ${a.caption || a.attachment_type}`"
+                  @click="openLightbox(a.media.download_path)"
                 >
-                  Unduh {{ m.media_role }}
-                </a>
+                  <AuthorizedImage
+                    :path="a.media.download_path"
+                    :alt="a.caption || a.attachment_type"
+                    class="evidence-thumb"
+                  />
+                </button>
+                <div v-else class="evidence-file">
+                  <FileText class="icon-sm" aria-hidden="true" />
+                  <a
+                    v-if="a.media?.download_path"
+                    :href="evidenceUrl(a.media.download_path)"
+                    target="_blank"
+                    rel="noopener"
+                  >
+                    {{ a.caption || a.attachment_type }}
+                  </a>
+                  <span v-else class="meta">{{ a.caption || a.attachment_type }}</span>
+                </div>
+                <p v-if="a.media?.mime_type?.startsWith('image/')" class="meta evidence-caption">
+                  {{ a.caption || a.attachment_type }}
+                </p>
               </div>
             </div>
-          </li>
-        </ol>
-      </section>
+          </section>
 
-      <div class="panel-grid">
-        <!-- Triage & dokumen -->
-        <section class="card">
-          <h2>Triage &amp; dokumen</h2>
+          <!-- Timeline tindakan -->
+          <section class="card" aria-labelledby="timeline-title">
+            <h2 id="timeline-title">Timeline tindakan</h2>
+            <p v-if="!inc.actions?.length" class="meta">Belum ada tindakan yang dicatat.</p>
+            <ol v-else class="timeline">
+              <li v-for="a in inc.actions" :key="a.id" class="timeline-item">
+                <div class="timeline-dot" aria-hidden="true" />
+                <div class="timeline-content">
+                  <div class="timeline-header">
+                    <strong class="timeline-type">{{ actionTypeLabel(a.action_type) }}</strong>
+                    <span class="meta timeline-meta">
+                      {{ a.actor?.name ?? 'Sistem' }} · {{ formatDateTime(a.created_at) }}
+                    </span>
+                  </div>
+                  <p v-if="a.note" class="timeline-note">{{ a.note }}</p>
+                  <div v-if="a.media?.length" class="timeline-media">
+                    <template v-for="m in a.media" :key="m.id">
+                      <button
+                        v-if="m.media?.mime_type?.startsWith('image/') && m.media.download_path"
+                        type="button"
+                        class="evidence-thumb-btn small"
+                        :aria-label="`Lihat ${mediaRoleLabel(m.media_role)}`"
+                        @click="openLightbox(m.media.download_path)"
+                      >
+                        <AuthorizedImage
+                          :path="m.media.download_path"
+                          :alt="mediaRoleLabel(m.media_role)"
+                          class="evidence-thumb small"
+                        />
+                      </button>
+                      <a
+                        v-else-if="m.media?.download_path"
+                        :href="evidenceUrl(m.media.download_path)"
+                        target="_blank"
+                        rel="noopener"
+                        class="media-link"
+                      >
+                        <Download class="icon-xs" aria-hidden="true" /> Unduh {{ mediaRoleLabel(m.media_role) }}
+                      </a>
+                    </template>
+                  </div>
+                </div>
+              </li>
+            </ol>
+          </section>
+        </div>
+
+        <div class="detail-aside">
+          <section class="card quick-actions" aria-labelledby="quick-actions-title">
+            <h2 id="quick-actions-title">Tindakan cepat</h2>
+            <button type="button" class="secondary quick-btn" @click="triageOpen = true">
+              <SlidersHorizontal class="icon-sm" aria-hidden="true" /> Ubah triage
+            </button>
+            <button type="button" class="secondary quick-btn" @click="assignOpen = true">
+              <UserPlus class="icon-sm" aria-hidden="true" /> Tugaskan satpam
+            </button>
+            <button type="button" class="secondary quick-btn" @click="actionOpen = true">
+              <ClipboardList class="icon-sm" aria-hidden="true" /> Catat tindakan
+            </button>
+            <button type="button" class="secondary quick-btn" @click="confirmPdf = true">
+              <FileText class="icon-sm" aria-hidden="true" /> Buat PDF
+            </button>
+            <div v-if="docs.length" class="docs-list">
+              <h3>Dokumen</h3>
+              <a
+                v-for="d in docs"
+                :key="d.id"
+                :href="documentDownloadUrl(d.id)"
+                target="_blank"
+                rel="noopener"
+                class="doc-link mono"
+              >
+                v{{ d.version }} · {{ d.document_number }}
+              </a>
+            </div>
+          </section>
+
+          <!-- Penerima broadcast -->
+          <section
+            v-if="inc.recipients?.length"
+            class="card"
+            aria-labelledby="recipients-title"
+          >
+            <h2 id="recipients-title">Penerima broadcast</h2>
+            <p class="meta">
+              {{ acknowledgedCount }} / {{ inc.recipients.length }} sudah konfirmasi
+            </p>
+            <ul class="recipient-list">
+              <li v-for="r in inc.recipients" :key="r.id" class="recipient-item">
+                <span class="recipient-avatar" aria-hidden="true">{{ (r.user?.name ?? '?').slice(0, 1) }}</span>
+                <span class="recipient-meta">
+                  <strong>{{ r.user?.name ?? r.user_id }}</strong>
+                  <small class="meta">{{ notificationLabel(r.notification_status) }}</small>
+                </span>
+                <span v-if="r.acknowledged_at" class="recipient-ack meta mono">
+                  {{ formatDateTime(r.acknowledged_at) }}
+                </span>
+                <span v-else class="recipient-ack status-chip warn">Belum</span>
+              </li>
+            </ul>
+          </section>
+
+          <!-- Penugasan satpam -->
+          <section class="card" aria-labelledby="assignments-title">
+            <h2 id="assignments-title">Penugasan satpam</h2>
+            <p v-if="!inc.assignments?.length" class="meta">Belum ada satpam yang ditugaskan.</p>
+            <ul v-else class="assignment-list">
+              <li v-for="item in inc.assignments" :key="item.id" class="assignment-item">
+                <div class="assignment-info">
+                  <strong>{{ guardName(item.assigned_to_user_id) }}</strong>
+                  <small class="meta mono">Ditugaskan {{ formatDateTime(item.assigned_at) }}</small>
+                </div>
+                <div class="assignment-status">
+                  <span class="badge" :class="statusBadgeClass(item.status)">
+                    {{ formatStatusLabel(item.status) }}
+                  </span>
+                  <button
+                    v-if="item.status === 'assigned'"
+                    type="button"
+                    class="secondary"
+                    :disabled="submitting"
+                    @click="doMarkAssignment(item.id, 'completed')"
+                  >
+                    Selesai
+                  </button>
+                  <button
+                    v-if="item.status !== 'cancelled' && item.status !== 'completed'"
+                    type="button"
+                    class="danger"
+                    :disabled="submitting"
+                    @click="doMarkAssignment(item.id, 'cancelled')"
+                  >
+                    Batalkan
+                  </button>
+                </div>
+              </li>
+            </ul>
+          </section>
+
+          <!-- Tolak insiden -->
+          <section class="card danger-zone" aria-labelledby="reject-title">
+            <h2 id="reject-title">Tolak insiden</h2>
+            <p class="meta" style="margin-bottom:12px;">
+              Gunakan hanya jika laporan tidak valid atau duplikat. Tercatat di audit log.
+            </p>
+            <button
+              type="button"
+              class="danger"
+              :disabled="submitting || inc.status === 'rejected'"
+              @click="confirmReject = true"
+            >
+              Tolak insiden
+            </button>
+            <p v-if="inc.status === 'rejected'" class="meta" style="margin-top:6px;">
+              Insiden ini sudah ditolak.
+            </p>
+          </section>
+        </div>
+      </div>
+
+      <ModalDialog
+        :open="triageOpen"
+        title="Ubah triage"
+        size="lg"
+        @update:open="(open: boolean) => { if (!open) triageOpen = false; }"
+      >
+        <form class="modal-form incident-modal-form" @submit.prevent="saveTriage">
           <ValidationSummary :errors="validation" />
-          <div class="triage-grid">
+          <div class="form-grid-2">
             <label class="field">
               Prioritas
               <select v-model="priority">
@@ -403,143 +606,110 @@ function actionTypeLabel(type: string): string {
             />
           </label>
           <div class="actions">
-            <button type="button" class="secondary" :disabled="submitting" @click="confirmPdf = true">
-              <FileText class="icon-xs" aria-hidden="true" /> Buat PDF
-            </button>
+            <button type="button" class="secondary" @click="triageOpen = false">Batal</button>
             <button
-              type="button"
+              type="submit"
               class="primary"
               :disabled="!reason.trim() || submitting"
-              @click="saveTriage"
             >
               {{ submitting ? 'Menyimpan...' : 'Simpan triage' }}
             </button>
           </div>
-          <div v-if="docs.length" style="margin-top:12px;">
-            <h3>Versi dokumen</h3>
-            <a
-              v-for="d in docs"
-              :key="d.id"
-              :href="documentDownloadUrl(d.id)"
-              target="_blank"
-              rel="noopener"
-              class="doc-link mono"
-            >
-              v{{ d.version }} · {{ d.document_number }}
-            </a>
-          </div>
-        </section>
+        </form>
+      </ModalDialog>
 
-        <!-- Penugasan satpam -->
-        <section class="card">
-          <h2>Penugasan satpam</h2>
-          <div v-if="availableGuards.length" class="inline-form" style="margin-bottom:12px;">
-            <label class="field">
-              <span class="visually-hidden">Satpam</span>
-              <select v-model="assigned">
-                <option value="">Pilih satpam...</option>
-                <option v-for="g in availableGuards" :key="g.id" :value="g.id">{{ g.name }}</option>
-              </select>
-            </label>
-            <button
-              type="button"
-              class="secondary"
-              :disabled="!assigned || submitting"
-              @click="doAssign"
-            >
-              Tugaskan
-            </button>
-          </div>
-          <p v-else-if="!guards.length" class="meta">Tidak ada satpam aktif.</p>
-
-          <p v-if="!inc.assignments?.length" class="meta">Belum ada satpam yang ditugaskan.</p>
-          <ul v-else class="assignment-list">
-            <li v-for="item in inc.assignments" :key="item.id" class="assignment-item">
-              <div class="assignment-info">
-                <strong>{{ guardName(item.assigned_to_user_id) }}</strong>
-                <small class="meta mono">Ditugaskan {{ formatDateTime(item.assigned_at) }}</small>
-              </div>
-              <div class="assignment-status">
-                <span class="badge" :class="statusBadgeClass(item.status)">
-                  {{ formatStatusLabel(item.status) }}
-                </span>
-                <button
-                  v-if="item.status === 'assigned'"
-                  type="button"
-                  class="secondary"
-                  :disabled="submitting"
-                  @click="doMarkAssignment(item.id, 'completed')"
-                >
-                  Selesai
-                </button>
-                <button
-                  v-if="item.status !== 'cancelled' && item.status !== 'completed'"
-                  type="button"
-                  class="danger"
-                  :disabled="submitting"
-                  @click="doMarkAssignment(item.id, 'cancelled')"
-                >
-                  Batalkan
-                </button>
-              </div>
-            </li>
-          </ul>
-        </section>
-      </div>
-
-      <!-- Form tindak lanjut baru -->
-      <section class="card">
-        <h2>Catat tindakan</h2>
-        <div class="triage-grid">
+      <ModalDialog
+        :open="assignOpen"
+        title="Tugaskan satpam"
+        size="lg"
+        @update:open="(open: boolean) => { if (!open) assignOpen = false; }"
+      >
+        <form class="modal-form incident-modal-form" @submit.prevent="doAssign">
           <label class="field">
-            Jenis tindakan
-            <select v-model="actionType">
-              <option v-for="t in ACTION_TYPES" :key="t.value" :value="t.value">{{ t.label }}</option>
+            Satpam
+            <select v-model="assigned">
+              <option value="">Pilih satpam...</option>
+              <option v-for="g in availableGuards" :key="g.id" :value="g.id">{{ g.name }}</option>
             </select>
           </label>
+          <p v-if="!guards.length" class="meta">Tidak ada satpam aktif.</p>
+          <p v-else-if="!availableGuards.length" class="meta">Semua satpam aktif sudah ditugaskan.</p>
+          <div class="actions">
+            <button type="button" class="secondary" @click="assignOpen = false">Batal</button>
+            <button type="submit" class="primary" :disabled="!assigned || submitting">
+              {{ submitting ? 'Menugaskan...' : 'Tugaskan' }}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
+
+      <ModalDialog
+        :open="actionOpen"
+        title="Catat tindakan"
+        size="lg"
+        @update:open="(open: boolean) => { if (!open) actionOpen = false; }"
+      >
+        <form class="modal-form incident-modal-form" @submit.prevent="doAddAction">
+          <div class="form-grid-2">
+            <label class="field">
+              Jenis tindakan
+              <select v-model="actionType">
+                <option v-for="t in ACTION_TYPES" :key="t.value" :value="t.value">{{ t.label }}</option>
+              </select>
+            </label>
+            <label class="field">
+              Foto bukti (opsional)
+              <input
+                ref="resolutionInput"
+                type="file"
+                accept="image/jpeg,image/png"
+                @change="resolutionFile = ($event.target as HTMLInputElement).files?.[0] ?? null"
+              />
+              <span v-if="resolutionFile" class="meta">{{ resolutionFile.name }}</span>
+            </label>
+          </div>
           <label class="field">
-            Foto bukti (opsional)
-            <input
-              ref="resolutionInput"
-              type="file"
-              accept="image/jpeg,image/png"
-              @change="resolutionFile = ($event.target as HTMLInputElement).files?.[0] ?? null"
+            Catatan
+            <textarea
+              v-model="actionNote"
+              rows="3"
+              placeholder="Deskripsikan tindakan yang dilakukan..."
             />
           </label>
-        </div>
-        <label class="field">
-          Catatan
-          <textarea
-            v-model="actionNote"
-            rows="3"
-            placeholder="Deskripsikan tindakan yang dilakukan..."
-          />
-        </label>
-        <div class="actions">
-          <button type="button" class="secondary" :disabled="submitting" @click="doAddAction">
-            Catat tindakan
-          </button>
-        </div>
-      </section>
+          <div class="actions">
+            <button type="button" class="secondary" @click="actionOpen = false">Batal</button>
+            <button type="submit" class="primary" :disabled="submitting">
+              {{ submitting ? 'Mencatat...' : 'Catat tindakan' }}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
 
-      <!-- Tolak insiden -->
-      <section class="card">
-        <h2>Tolak insiden</h2>
-        <p class="meta" style="margin-bottom:12px;">
-          Gunakan hanya jika laporan tidak valid atau duplikat. Tercatat di audit log.
-        </p>
-        <button
-          type="button"
-          class="danger"
-          :disabled="submitting || inc.status === 'rejected'"
-          @click="confirmReject = true"
-        >
-          Tolak insiden
-        </button>
-        <p v-if="inc.status === 'rejected'" class="meta" style="margin-top:6px;">
-          Insiden ini sudah ditolak.
-        </p>
-      </section>
+      <ModalDialog
+        :open="lightboxIndex >= 0"
+        :title="lightboxItem?.caption ?? 'Bukti visual'"
+        size="lg"
+        @update:open="(open: boolean) => { if (!open) lightboxIndex = -1; }"
+      >
+        <div v-if="lightboxItem" class="lightbox">
+          <AuthorizedImage :path="lightboxItem.path" :alt="lightboxItem.caption" class="lightbox-img" />
+          <div class="lightbox-meta">
+            <span>{{ lightboxItem.meta }}</span>
+            <span>{{ lightboxIndex + 1 }} / {{ galleryItems.length }}</span>
+          </div>
+          <div class="lightbox-actions">
+            <button v-if="galleryItems.length > 1" type="button" class="secondary" @click="stepLightbox(-1)">
+              <ChevronLeft class="icon-xs" aria-hidden="true" /> Sebelumnya
+            </button>
+            <a class="secondary" :href="evidenceUrl(lightboxItem.path)" target="_blank" rel="noopener">
+              <Download class="icon-xs" aria-hidden="true" /> Unduh asli
+            </a>
+            <button v-if="galleryItems.length > 1" type="button" class="secondary" @click="stepLightbox(1)">
+              Berikutnya <ChevronRight class="icon-xs" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </ModalDialog>
 
       <ConfirmDialog
         v-model:open="confirmPdf"
@@ -551,7 +721,7 @@ function actionTypeLabel(type: string): string {
       <ConfirmDialog
         v-model:open="confirmReject"
         title="Tolak insiden"
-        message="Insiden ditandai rejected. Tidak bisa dibatalkan. Tercatat audit."
+        message="Insiden akan ditandai sebagai ditolak dan tidak bisa dibatalkan. Tercatat audit."
         danger
         confirm-label="Tolak"
         @confirm="doReject"
@@ -576,7 +746,7 @@ function actionTypeLabel(type: string): string {
   top: 8px;
   bottom: 8px;
   width: 2px;
-  background: var(--border, #e2e8f0);
+  background: var(--glass-border-color);
 }
 
 .timeline-item {
@@ -595,16 +765,16 @@ function actionTypeLabel(type: string): string {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: var(--primary, #2563eb);
-  border: 2px solid var(--surface, white);
-  box-shadow: 0 0 0 2px var(--border, #e2e8f0);
+  background: var(--sem-blue);
+  border: 2px solid var(--bg-canvas);
+  box-shadow: 0 0 0 2px var(--glass-border-strong);
 }
 
 .timeline-content {
   padding: 10px 12px;
-  background: var(--surface-alt, #f8fafc);
+  background: var(--glass-input);
   border-radius: 8px;
-  border: 1px solid var(--border, #e2e8f0);
+  border: 1px solid var(--glass-border-color);
 }
 
 .timeline-header {
@@ -657,9 +827,9 @@ function actionTypeLabel(type: string): string {
   justify-content: space-between;
   gap: 8px;
   padding: 10px 12px;
-  background: var(--surface-alt, #f8fafc);
+  background: var(--glass-input);
   border-radius: 8px;
-  border: 1px solid var(--border, #e2e8f0);
+  border: 1px solid var(--glass-border-color);
   flex-wrap: wrap;
 }
 
@@ -689,5 +859,194 @@ function actionTypeLabel(type: string): string {
   overflow: hidden;
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
+}
+
+.detail-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 12px;
+  align-items: start;
+}
+.detail-main {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.detail-aside {
+  position: sticky;
+  top: 12px;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.quick-actions {
+  display: grid;
+  gap: 8px;
+}
+.quick-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: flex-start;
+}
+.docs-list {
+  display: grid;
+  gap: 4px;
+  border-top: 1px solid var(--divider-color);
+  padding-top: 10px;
+}
+.docs-list h3 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.recipient-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.recipient-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.recipient-avatar {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--glass-elevated);
+  border: 1px solid var(--glass-border-color);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.recipient-meta {
+  display: grid;
+  min-width: 0;
+}
+.recipient-meta strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.recipient-ack {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 11px;
+}
+.evidence-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+.evidence-cell {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.evidence-thumb-btn {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 1px solid var(--glass-border-color);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--glass-input);
+  cursor: zoom-in;
+}
+.evidence-thumb-btn.small {
+  width: 96px;
+}
+.evidence-thumb {
+  display: block;
+  width: 100%;
+  height: 118px;
+  object-fit: cover;
+}
+.evidence-thumb.small {
+  height: 72px;
+}
+.evidence-caption {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.evidence-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  border: 1px dashed var(--glass-border-strong);
+  border-radius: 10px;
+  min-width: 0;
+}
+.danger-zone {
+  border-color: var(--sem-red-border, var(--glass-border-color));
+}
+.incident-modal-form {
+  grid-template-columns: 1fr;
+}
+.form-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+@media (max-width: 560px) {
+  .form-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+.lightbox {
+  display: grid;
+  gap: 10px;
+}
+.lightbox-img {
+  width: 100%;
+  max-height: 62vh;
+  object-fit: contain;
+  border-radius: 10px;
+  background: var(--glass-input);
+}
+.lightbox-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  min-width: 0;
+}
+.lightbox-meta span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lightbox-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.lightbox-actions .secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+@media (max-width: 1024px) {
+  .detail-layout {
+    grid-template-columns: 1fr;
+  }
+  .detail-aside {
+    position: static;
+  }
 }
 </style>

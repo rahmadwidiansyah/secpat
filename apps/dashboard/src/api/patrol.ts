@@ -58,3 +58,8 @@ export async function getPatrolSession(id: string): Promise<PatrolSessionDetail>
   const { data } = await api.get(`/admin/patrol-sessions/${id}`);
   return data.data;
 }
+
+/** Supervisor safety valve when the guard's device cannot finish a round. */
+export async function forceCompletePatrolSession(id: string, reason: string): Promise<void> {
+  await api.post(`/admin/patrol-sessions/${id}/force-complete`, { reason });
+}

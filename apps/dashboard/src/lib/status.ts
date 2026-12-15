@@ -27,6 +27,8 @@ const STATUS_TEXT: Record<string, string> = {
   visited: 'Dikunjungi',
   skipped: 'Dilewati',
   exception: 'Eksepsi',
+  unavailable: 'Tidak tersedia',
+  manual: 'Manual',
 };
 
 export function statusBadgeClass(status: string | null | undefined): BadgeVariant {

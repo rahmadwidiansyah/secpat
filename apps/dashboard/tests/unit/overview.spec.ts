@@ -11,7 +11,7 @@ const login = read('src/pages/LoginPage.vue');
 
 describe('OverviewPage contract', () => {
   it('polls the overview query with cleanup-friendly options', () => {
-    for (const token of ['useQuery', 'refetchInterval: 30000', 'refetchIntervalInBackground: false', 'staleTime: 10000', 'on_duty', 'patrol_today', 'urgent', 'device_alerts', 'review_queue_count', 'Muat ulang']) {
+    for (const token of ['useQuery', 'refetchInterval: 30000', 'refetchIntervalInBackground: false', 'staleTime: 10000', 'on_duty', 'patrol_today', 'urgent', 'device_alerts', 'review_queue_count', 'Segarkan']) {
       expect(page).toContain(token);
     }
   });

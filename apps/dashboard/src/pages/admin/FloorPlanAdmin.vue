@@ -194,8 +194,8 @@ onMounted(load);
             <p class="muted">{{ selectedRoom.room_code }} · {{ selectedRoom.room_type ?? 'tanpa tipe' }}</p>
             <dl>
               <div><dt>Status</dt><dd>{{ selectedRoom.verification_status }}</dd></div>
-              <div><dt>Titik pusat</dt><dd>{{ selectedRoom.center_x ?? '–' }}, {{ selectedRoom.center_y ?? '–' }}</dd></div>
-              <div><dt>Luas</dt><dd>{{ selectedRoom.area_m2 ?? '–' }} m²</dd></div>
+              <div><dt>Titik pusat</dt><dd>{{ selectedRoom.center_x ?? '-' }}, {{ selectedRoom.center_y ?? '-' }}</dd></div>
+              <div><dt>Luas</dt><dd>{{ selectedRoom.area_m2 ?? '-' }} m²</dd></div>
             </dl>
             <button
               v-if="(selectedRoom.boundary?.length ?? 0) >= 3"

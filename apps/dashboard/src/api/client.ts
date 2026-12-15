@@ -56,6 +56,14 @@ export function apiUrl(path: string | null | undefined): string {
   }
 }
 
+/**
+ * `download_path` dari API sudah memuat `/api/v1`, sedangkan baseURL axios
+ * juga memuatnya; potong satu agar tidak menjadi `/api/v1/api/v1/...`.
+ */
+export function apiPathFromDownloadPath(path: string): string {
+  return path.replace(/^\/api\/v1(?=\/)/, '');
+}
+
 api.interceptors.request.use((config) => {
   const token = readXsrfToken(document.cookie);
   if (token) config.headers['X-XSRF-TOKEN'] = token;

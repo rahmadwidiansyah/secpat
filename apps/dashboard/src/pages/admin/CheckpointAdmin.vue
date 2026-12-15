@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import { Plus, Trash2 } from '@lucide/vue';
+import { MapPin, Plus, Search, Trash2 } from '@lucide/vue';
 import * as admin from '../../api/admin';
 import { roomsForZone } from '../../lib/roomScope';
 import PageTopbar from '../../components/layout/PageTopbar.vue';
@@ -63,6 +63,40 @@ const messageError = ref(false);
 const editor = ref<Checkpoint | null | false>(false);
 const form = ref<CheckpointForm>(emptyForm());
 const submitting = ref(false);
+const query = ref('');
+const statusFilter = ref('');
+
+const activeCount = computed(() => rows.value.filter(r => r.is_active).length);
+const photoRequiredCount = computed(() => rows.value.filter(r => r.requires_photo).length);
+const selfieCount = computed(() => rows.value.filter(r => r.selfie_eligible).length);
+
+function zoneName(row: Checkpoint): string {
+  return row.zone?.name ?? zones.value.find(z => z.id === row.zone_id)?.name ?? '-';
+}
+
+function roomName(row: Checkpoint): string {
+  return row.room?.name ?? (row.room_id ? rooms.value.find(r => r.id === row.room_id)?.name ?? '-' : '-');
+}
+
+const filteredRows = computed(() => {
+  const q = query.value.trim().toLowerCase();
+  return rows.value.filter(r => {
+    if (statusFilter.value === 'active' && !r.is_active) return false;
+    if (statusFilter.value === 'inactive' && r.is_active) return false;
+    if (!q) return true;
+    return (
+      r.code.toLowerCase().includes(q) ||
+      r.name.toLowerCase().includes(q) ||
+      zoneName(r).toLowerCase().includes(q) ||
+      roomName(r).toLowerCase().includes(q)
+    );
+  });
+});
+
+function clearFilters() {
+  statusFilter.value = '';
+  query.value = '';
+}
 
 const selectedZone = computed(() => zones.value.find((zone) => zone.id === form.value.zone_id) ?? null);
 const roomOptions = computed(() => roomsForZone(rooms.value, selectedZone.value, form.value.room_id || null));
@@ -218,113 +252,205 @@ async function save() {
     </PageTopbar>
 
     <p v-if="message" role="alert" :class="['notice', messageError ? 'error' : 'success']">{{ message }}</p>
+
+    <section class="checkpoint-stats" aria-label="Ringkasan checkpoint">
+      <div class="stat-card card">
+        <span class="stat-value">{{ rows.length }}</span>
+        <span class="stat-label">Total checkpoint</span>
+      </div>
+      <div class="stat-card card">
+        <span class="stat-value">{{ activeCount }}</span>
+        <span class="stat-label">Aktif</span>
+      </div>
+      <div class="stat-card card">
+        <span class="stat-value">{{ photoRequiredCount }}</span>
+        <span class="stat-label">Foto wajib</span>
+      </div>
+      <div class="stat-card card">
+        <span class="stat-value">{{ selfieCount }}</span>
+        <span class="stat-label">Selfie diizinkan</span>
+      </div>
+    </section>
+
+    <div class="card filter-bar">
+      <label class="filter-field">
+        Status checkpoint
+        <select v-model="statusFilter" class="status-select" aria-label="Filter status checkpoint">
+          <option value="">Semua status ({{ rows.length }})</option>
+          <option value="active">Aktif ({{ activeCount }})</option>
+          <option value="inactive">Nonaktif ({{ rows.length - activeCount }})</option>
+        </select>
+      </label>
+      <label class="filter-field search-field">
+        Cari checkpoint
+        <span class="search-input">
+          <Search class="icon-sm" aria-hidden="true" />
+          <input v-model="query" type="search" placeholder="Kode, nama, zona, ruangan…" aria-label="Cari checkpoint" />
+        </span>
+      </label>
+      <button type="button" class="secondary" @click="clearFilters">Atur ulang</button>
+    </div>
     <LoadingState v-if="loading" />
     <ErrorState v-else-if="error" :message="error" @retry="load" />
-    <EmptyState v-else-if="!rows.length" title="Kosong" message="Belum ada checkpoint." />
-    <div v-else class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Kode</th>
-            <th>Nama</th>
-            <th>Zona</th>
-            <th>Ruangan</th>
-            <th>Foto wajib</th>
-            <th>Selfie</th>
-            <th>Status</th>
-            <th>Aksi</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="row in rows" :key="row.id">
-            <td class="mono">{{ row.code }}</td>
-            <td><strong>{{ row.name }}</strong></td>
-            <td>{{ row.zone?.name ?? zones.find(z => z.id === row.zone_id)?.name ?? row.zone_id }}</td>
-            <td>{{ row.room?.name ?? rooms.find(r => r.id === row.room_id)?.name ?? '–' }}</td>
-            <td>
-              <span class="badge" :class="row.requires_photo ? 'badge-blue' : 'badge-neutral'">
-                {{ row.requires_photo ? 'Ya' : 'Tidak' }}
-              </span>
-            </td>
-            <td>
-              <span class="badge" :class="row.selfie_eligible ? 'badge-amber' : 'badge-neutral'">
-                {{ row.selfie_eligible ? 'Diizinkan' : 'Tidak' }}
-              </span>
-            </td>
-            <td>
-              <span class="badge" :class="row.is_active ? 'badge-green' : 'badge-neutral'">
-                {{ row.is_active ? 'Aktif' : 'Nonaktif' }}
-              </span>
-            </td>
-            <td>
-              <button type="button" class="secondary" :disabled="submitting" @click="startEdit(row)">Edit</button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+    <EmptyState
+      v-else-if="!filteredRows.length"
+      title="Kosong"
+      :message="query || statusFilter ? 'Tidak ada checkpoint yang cocok dengan filter ini.' : 'Belum ada checkpoint.'"
+    />
+    <div v-else class="checkpoint-list card">
+      <div v-for="row in filteredRows" :key="row.id" class="triage-item checkpoint-item">
+        <div class="triage-left">
+          <div class="triage-bar" :class="{ urgent: !row.is_active, important: row.gps_required }" />
+          <span class="checkpoint-icon" aria-hidden="true"><MapPin class="icon-sm" /></span>
+          <div class="checkpoint-body">
+            <span class="mono checkpoint-code">{{ row.code }}</span>
+            <strong class="triage-title">{{ row.name }}</strong>
+            <span class="triage-guard">
+              {{ zoneName(row) }}
+              <template v-if="row.room?.floor?.name"> · {{ row.room.floor.name }}</template>
+              · {{ roomName(row) }}
+            </span>
+            <span class="meta mono">
+              <template v-if="row.latitude != null && row.longitude != null">
+                GPS {{ row.latitude }}, {{ row.longitude }}<template v-if="row.gps_radius_m"> ±{{ row.gps_radius_m }}m</template>
+              </template>
+              <template v-else>GPS belum diatur</template>
+            </span>
+            <span class="chip-row">
+              <span v-if="row.requires_photo" class="badge badge-blue">Foto wajib</span>
+              <span v-if="row.gps_required" class="status-chip warn">GPS wajib</span>
+              <span v-if="row.selfie_eligible" class="badge badge-amber">Selfie diizinkan</span>
+            </span>
+          </div>
+        </div>
+        <div class="checkpoint-side">
+          <span class="badge" :class="row.is_active ? 'badge-green' : 'badge-neutral'">
+            {{ row.is_active ? 'Aktif' : 'Nonaktif' }}
+          </span>
+          <button type="button" class="secondary" :disabled="submitting" @click="startEdit(row)">Edit</button>
+        </div>
+      </div>
     </div>
 
     <ModalDialog
       :open="editor !== false"
-      :title="editor ? 'Edit checkpoint' : 'Tambah checkpoint'"
+      :title="editor ? `Edit checkpoint · ${editor.code}` : 'Tambah checkpoint'"
       size="lg"
       @update:open="(open: boolean) => !open && closeEditor()"
     >
-      <form class="modal-form" @submit.prevent="save">
-        <label>
-          Zona
-          <select v-model="form.zone_id" required @change="onZoneChange">
-            <option value="">Pilih zona</option>
-            <option v-for="zone in zones" :key="zone.id" :value="zone.id">{{ zone.code }} — {{ zone.name }}</option>
-          </select>
-        </label>
-        <label>
-          Ruangan (opsional)
-          <select v-model="form.room_id">
-            <option value="">Tanpa ruangan</option>
-            <option v-for="room in roomOptions" :key="room.id" :value="room.id">
-              {{ room.floor?.building?.code ?? '' }} · {{ room.floor?.name ?? '' }} · {{ room.room_code }} — {{ room.name }}
-            </option>
-          </select>
-        </label>
-        <label>Kode<input v-model="form.code" required maxlength="40" /></label>
-        <label>Nama<input v-model="form.name" required maxlength="150" /></label>
-        <label>Deskripsi lokasi<input v-model="form.location_description" /></label>
-        <label>Latitude<input v-model.number="form.latitude" type="number" min="-90" max="90" step="any" /></label>
-        <label>Longitude<input v-model.number="form.longitude" type="number" min="-180" max="180" step="any" /></label>
-        <label>Radius GPS (m)<input v-model.number="form.gps_radius_m" type="number" min="1" /></label>
-        <div class="form-span" style="display:flex; flex-wrap:wrap; gap:16px;">
-          <label><input v-model="form.gps_required" type="checkbox" /> GPS wajib</label>
-          <label><input v-model="form.requires_photo" type="checkbox" /> Foto wajib</label>
-          <label><input v-model="form.selfie_eligible" type="checkbox" /> Selfie diizinkan</label>
-          <label><input v-model="form.is_active" type="checkbox" /> Aktif</label>
-        </div>
-        <fieldset>
-          <legend>Checklist checkpoint</legend>
-          <p v-if="!form.checklist_items.length" class="meta">Belum ada item checklist.</p>
-          <div v-for="(item, index) in form.checklist_items" :key="index" class="card form-grid">
-            <label>Key<input v-model="item.item_key" required maxlength="60" /></label>
-            <label>Label<input v-model="item.label" required maxlength="180" /></label>
-            <label class="form-span">Deskripsi<input v-model="item.description" /></label>
-            <label><input v-model="item.is_required" type="checkbox" /> Wajib diisi</label>
-            <label><input v-model="item.is_active" type="checkbox" /> Aktif</label>
-            <div class="form-span" style="display:flex; justify-content:flex-end;">
-              <button
-                type="button"
-                class="danger"
-                :aria-label="`Hapus item checklist ${index + 1}`"
-                @click="removeItem(index)"
-              >
-                <Trash2 class="icon-xs" aria-hidden="true" /> Hapus item
-              </button>
-            </div>
+      <form class="modal-form checkpoint-modal-form" @submit.prevent="save">
+        <div class="form-section">
+          <h3>Zona &amp; ruangan</h3>
+          <div class="form-grid-2">
+            <label class="form-field">
+              Zona
+              <select v-model="form.zone_id" required @change="onZoneChange">
+                <option value="">Pilih zona</option>
+                <option v-for="zone in zones" :key="zone.id" :value="zone.id">{{ zone.code }} · {{ zone.name }}</option>
+              </select>
+            </label>
+            <label class="form-field">
+              Ruangan (opsional)
+              <select v-model="form.room_id">
+                <option value="">Tanpa ruangan</option>
+                <option v-for="room in roomOptions" :key="room.id" :value="room.id">
+                  {{ room.floor?.building?.code ?? '' }} · {{ room.floor?.name ?? '' }} · {{ room.room_code }} · {{ room.name }}
+                </option>
+              </select>
+            </label>
           </div>
-          <div>
+        </div>
+
+        <div class="form-section">
+          <h3>Kode &amp; nama</h3>
+          <div class="form-grid-2">
+            <label class="form-field">Kode<input v-model="form.code" required maxlength="40" /></label>
+            <label class="form-field">Nama<input v-model="form.name" required maxlength="150" /></label>
+          </div>
+          <label class="form-field">
+            Deskripsi lokasi
+            <input v-model="form.location_description" />
+          </label>
+        </div>
+
+        <div class="form-section">
+          <h3>Lokasi GPS</h3>
+          <div class="form-grid-2">
+            <label class="form-field">Latitude<input v-model.number="form.latitude" type="number" min="-90" max="90" step="any" /></label>
+            <label class="form-field">Longitude<input v-model.number="form.longitude" type="number" min="-180" max="180" step="any" /></label>
+          </div>
+          <label class="form-field">
+            Radius GPS (m)
+            <input v-model.number="form.gps_radius_m" type="number" min="1" />
+          </label>
+        </div>
+
+        <div class="form-section">
+          <h3>Kewajiban &amp; status</h3>
+          <div class="check-grid">
+            <label class="check-field">
+              <input v-model="form.gps_required" type="checkbox" />
+              <span>GPS wajib</span>
+            </label>
+            <label class="check-field">
+              <input v-model="form.requires_photo" type="checkbox" />
+              <span>Foto wajib</span>
+            </label>
+            <label class="check-field">
+              <input v-model="form.selfie_eligible" type="checkbox" />
+              <span>Selfie diizinkan</span>
+            </label>
+            <label class="check-field">
+              <input v-model="form.is_active" type="checkbox" />
+              <span>Checkpoint aktif</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="form-section">
+          <div class="checklist-head">
+            <h3>Checklist checkpoint</h3>
             <button type="button" class="secondary" @click="addItem">
               <Plus class="icon-xs" aria-hidden="true" /> Tambah item checklist
             </button>
           </div>
-        </fieldset>
+          <p v-if="!form.checklist_items.length" class="meta">Belum ada item checklist.</p>
+          <div v-else class="checklist-editor-list">
+            <div v-for="(item, index) in form.checklist_items" :key="index" class="checklist-item-card">
+              <div class="checklist-item-head">
+                <span class="checkpoint-order mono">{{ index + 1 }}</span>
+                <strong class="checklist-item-title">{{ item.label || 'Item baru' }}</strong>
+                <button
+                  type="button"
+                  class="danger"
+                  :aria-label="`Hapus item checklist ${index + 1}`"
+                  @click="removeItem(index)"
+                >
+                  <Trash2 class="icon-xs" aria-hidden="true" /> Hapus item
+                </button>
+              </div>
+              <div class="form-grid-2">
+                <label class="form-field">Key<input v-model="item.item_key" required maxlength="60" /></label>
+                <label class="form-field">Label<input v-model="item.label" required maxlength="180" /></label>
+              </div>
+              <label class="form-field">
+                Deskripsi
+                <input v-model="item.description" />
+              </label>
+              <div class="check-grid">
+                <label class="check-field">
+                  <input v-model="item.is_required" type="checkbox" />
+                  <span>Wajib diisi</span>
+                </label>
+                <label class="check-field">
+                  <input v-model="item.is_active" type="checkbox" />
+                  <span>Aktif</span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div class="actions">
           <button type="button" class="secondary" @click="closeEditor">Batal</button>
           <button type="submit" class="primary" :disabled="submitting">Simpan</button>
@@ -333,3 +459,138 @@ async function save() {
     </ModalDialog>
   </main>
 </template>
+
+<style scoped>
+.checkpoint-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.checkpoint-list {
+  padding: 4px 0;
+}
+.checkpoint-icon {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: var(--glass-elevated);
+  border: 1px solid var(--glass-border-color);
+  color: var(--text-secondary);
+}
+.checkpoint-body {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+.checkpoint-code {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+.checkpoint-side {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.checkpoint-modal-form {
+  grid-template-columns: 1fr;
+}
+.form-section {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.form-section h3 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.form-field {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  min-width: 0;
+}
+.form-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.form-grid-2 > * {
+  min-width: 0;
+}
+.checkpoint-modal-form input,
+.checkpoint-modal-form select,
+.checkpoint-modal-form textarea {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.check-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+.checklist-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.checklist-editor-list {
+  display: grid;
+  gap: 10px;
+}
+.checklist-item-card {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--glass-border-color);
+  border-radius: 10px;
+  background: var(--glass-input);
+  min-width: 0;
+}
+.checklist-item-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.checkpoint-order {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--glass-elevated);
+  border: 1px solid var(--glass-border-color);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.checklist-item-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+}
+@media (max-width: 760px) {
+  .checkpoint-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .form-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+</style>
