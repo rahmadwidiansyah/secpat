@@ -93,8 +93,9 @@ const actionNote = ref('');
 const resolutionFile = ref<File | null>(null);
 const resolutionInput = ref<HTMLInputElement | null>(null);
 
-// --- popup: triage, penugasan, tindakan, lightbox bukti ---
-const triageOpen = ref(false);
+// --- popup: status, prioritas, penugasan, tindakan, lightbox bukti ---
+const statusOpen = ref(false);
+const priorityOpen = ref(false);
 const assignOpen = ref(false);
 const actionOpen = ref(false);
 const lightboxIndex = ref(-1);
@@ -198,7 +199,24 @@ function setMsg(text: string, isError = false) {
   msgError.value = isError;
 }
 
-async function saveTriage() {
+async function saveStatus() {
+  validation.value = [];
+  msg.value = null;
+  if (!inc.value) return;
+  submitting.value = true;
+  try {
+    await changeStatus(inc.value.id, status.value, triageNote.value);
+    setMsg('Status disimpan.');
+    statusOpen.value = false;
+    await load();
+  } catch (e: any) {
+    setMsg(e?.response?.data?.message ?? 'Gagal menyimpan status.', true);
+  } finally {
+    submitting.value = false;
+  }
+}
+
+async function savePriority() {
   validation.value = [];
   msg.value = null;
   if (!reason.value.trim()) {
@@ -214,12 +232,11 @@ async function saveTriage() {
     } else {
       await changePriority(inc.value.id, priority.value, reason.value, priority.value as IncidentPriorityCode);
     }
-    await changeStatus(inc.value.id, status.value, triageNote.value);
-    setMsg('Triage disimpan.');
-    triageOpen.value = false;
+    setMsg('Prioritas disimpan.');
+    priorityOpen.value = false;
     await load();
   } catch (e: any) {
-    setMsg(e?.response?.data?.message ?? 'Gagal menyimpan triage.', true);
+    setMsg(e?.response?.data?.message ?? 'Gagal menyimpan prioritas.', true);
   } finally {
     submitting.value = false;
   }
@@ -454,8 +471,11 @@ function actionTypeLabel(type: string): string {
         <div class="detail-aside">
           <section class="card quick-actions" aria-labelledby="quick-actions-title">
             <h2 id="quick-actions-title">Tindakan cepat</h2>
-            <button type="button" class="secondary quick-btn" @click="triageOpen = true">
-              <SlidersHorizontal class="icon-sm" aria-hidden="true" /> Ubah triage
+            <button type="button" class="secondary quick-btn" @click="statusOpen = true">
+              <SlidersHorizontal class="icon-sm" aria-hidden="true" /> Ubah status
+            </button>
+            <button type="button" class="secondary quick-btn" @click="priorityOpen = true">
+              <SlidersHorizontal class="icon-sm" aria-hidden="true" /> Ubah prioritas
             </button>
             <button type="button" class="secondary quick-btn" @click="assignOpen = true">
               <UserPlus class="icon-sm" aria-hidden="true" /> Tugaskan satpam
@@ -565,40 +585,25 @@ function actionTypeLabel(type: string): string {
       </div>
 
       <ModalDialog
-        :open="triageOpen"
-        title="Ubah triage"
+        :open="statusOpen"
+        title="Ubah status"
         size="lg"
-        @update:open="(open: boolean) => { if (!open) triageOpen = false; }"
+        @update:open="(open: boolean) => { if (!open) statusOpen = false; }"
       >
-        <form class="modal-form incident-modal-form" @submit.prevent="saveTriage">
-          <ValidationSummary :errors="validation" />
-          <div class="form-grid-2">
-            <label class="field">
-              Prioritas
-              <select v-model="priority">
-                <option v-for="p in priorities" :key="p.id" :value="p.id">{{ p.name }}</option>
-                <option v-if="!priorities.length" :value="priority">{{ priority }}</option>
-              </select>
-            </label>
-            <label class="field">
-              Status
-              <select v-model="status">
-                <option value="submitted">Terkirim</option>
-                <option value="verified">Diterima</option>
-                <option value="in_progress">Dalam proses</option>
-                <option value="resolved">Selesai</option>
-                <option value="closed">Ditutup</option>
-                <option value="rejected">Ditolak</option>
-              </select>
-            </label>
-          </div>
+        <form class="modal-form incident-modal-form" @submit.prevent="saveStatus">
           <label class="field">
-            Alasan perubahan prioritas
-            <span aria-hidden="true" style="color:var(--danger,#ef4444);"> *</span>
-            <input v-model="reason" placeholder="Wajib diisi untuk ubah prioritas" />
+            Status
+            <select v-model="status">
+              <option value="submitted">Terkirim</option>
+              <option value="verified">Diterima</option>
+              <option value="in_progress">Dalam proses</option>
+              <option value="resolved">Selesai</option>
+              <option value="closed">Ditutup</option>
+              <option value="rejected">Ditolak</option>
+            </select>
           </label>
           <label class="field">
-            Catatan triage (opsional)
+            Catatan status (opsional)
             <textarea
               v-model="triageNote"
               rows="2"
@@ -606,13 +611,42 @@ function actionTypeLabel(type: string): string {
             />
           </label>
           <div class="actions">
-            <button type="button" class="secondary" @click="triageOpen = false">Batal</button>
+            <button type="button" class="secondary" @click="statusOpen = false">Batal</button>
+            <button type="submit" class="primary" :disabled="submitting">
+              {{ submitting ? 'Menyimpan...' : 'Simpan status' }}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
+
+      <ModalDialog
+        :open="priorityOpen"
+        title="Ubah prioritas"
+        size="lg"
+        @update:open="(open: boolean) => { if (!open) priorityOpen = false; }"
+      >
+        <form class="modal-form incident-modal-form" @submit.prevent="savePriority">
+          <ValidationSummary :errors="validation" />
+          <label class="field">
+            Prioritas
+            <select v-model="priority">
+              <option v-for="p in priorities" :key="p.id" :value="p.id">{{ p.name }}</option>
+              <option v-if="!priorities.length" :value="priority">{{ priority }}</option>
+            </select>
+          </label>
+          <label class="field">
+            Alasan perubahan prioritas
+            <span aria-hidden="true" style="color:var(--danger,#ef4444);"> *</span>
+            <input v-model="reason" placeholder="Wajib diisi untuk ubah prioritas" />
+          </label>
+          <div class="actions">
+            <button type="button" class="secondary" @click="priorityOpen = false">Batal</button>
             <button
               type="submit"
               class="primary"
               :disabled="!reason.trim() || submitting"
             >
-              {{ submitting ? 'Menyimpan...' : 'Simpan triage' }}
+              {{ submitting ? 'Menyimpan...' : 'Simpan prioritas' }}
             </button>
           </div>
         </form>

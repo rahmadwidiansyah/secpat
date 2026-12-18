@@ -29,6 +29,35 @@ describe('IncidentDetailPage contract', () => {
     expect(page).toContain('v-model="assigned"');
     expect(page).not.toContain('User ID satpam');
   });
+
+  it('status-only save does not require a priority reason', () => {
+    const start = page.indexOf('async function saveStatus');
+    const end = page.indexOf('async function savePriority');
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const saveStatus = page.slice(start, end);
+    expect(saveStatus).toContain('changeStatus');
+    expect(saveStatus).not.toContain('changePriority');
+    expect(saveStatus).not.toContain('reason.value');
+  });
+
+  it('priority-only save requires a reason and does not call status', () => {
+    const start = page.indexOf('async function savePriority');
+    const end = page.indexOf('async function doReject');
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const savePriority = page.slice(start, end);
+    expect(savePriority).toContain('changePriority');
+    expect(savePriority).not.toContain('changeStatus');
+    expect(savePriority).toContain('reason.value');
+  });
+
+  it('does not keep the combined triage action', () => {
+    expect(page).not.toContain('saveTriage');
+    expect(page).not.toContain('Ubah triage');
+    expect(page).toContain('Ubah status');
+    expect(page).toContain('Ubah prioritas');
+  });
 });
 
 describe('evidenceUrl', () => {

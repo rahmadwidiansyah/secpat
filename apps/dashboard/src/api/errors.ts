@@ -1,5 +1,11 @@
 const CONFLICT_MESSAGES: Record<string, string> = {
   GUARD_SCHEDULE_OVERLAP: 'Satpam sudah punya penugasan pada jam tersebut.',
+  GUARD_ALREADY_ASSIGNED: 'Satpam sudah ditugaskan pada jadwal ini.',
+  ASSIGNMENT_ROUTES_LOCKED: 'Rute dan target terkunci karena tugas sudah dimulai.',
+  ASSIGNMENT_HAS_ACTIVE_WORK: 'Penugasan tidak bisa dibatalkan karena masih ada tugas atau patroli berjalan.',
+  PATROL_SESSION_IN_PROGRESS: 'Masih ada patroli berjalan. Selesaikan patroli terlebih dahulu.',
+  INVALID_STATUS: 'Status insiden tidak valid.',
+  PRIORITY_REASON_REQUIRED: 'Alasan perubahan prioritas wajib diisi.',
   INVALID_GUARD: 'Pilih satpam yang aktif.',
   ROUTE_INACTIVE: 'Rute tersebut tidak aktif.',
   SCHEDULE_CANCELLED: 'Jadwal tersebut sudah dibatalkan.',
