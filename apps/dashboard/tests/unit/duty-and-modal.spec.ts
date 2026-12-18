@@ -14,14 +14,16 @@ describe('duty & patrol monitor and modal contracts', () => {
     expect(dutyPage).toContain('row.name');
     expect(dutyPage).toContain('row.username');
     expect(dutyPage).toContain('row.device_name');
-    expect(dutyPage).toContain('Terakhir terlihat');
-    expect(dutyPage).toContain('formatDateTime(row.last_seen_at)');
+    expect(dutyPage).toContain('Aktivitas terakhir');
+    expect(dutyPage).toContain('formatDateTime(row.lastActivityAt)');
     expect(dutyPage).toContain('Online, belum mulai tugas');
     expect(dutyPage).toContain('Sedang bertugas · presence tidak segar');
     expect(dutyPage).toContain('Konteks tugas belum tersedia');
     expect(dutyPage).toContain('Personel & Tugas');
     expect(dutyPage).toContain('Sedang patroli');
     expect(dutyPage).toContain('Perlu perhatian');
+    expect(dutyPage).toContain('lastActivityAt');
+    expect(dutyPage).toContain('Aktivitas terakhir');
     expect(dutyPage).toContain('PageTopbar');
   });
 
