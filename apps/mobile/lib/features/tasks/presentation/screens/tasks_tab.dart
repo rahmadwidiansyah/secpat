@@ -126,6 +126,10 @@ class _TasksTabState extends State<TasksTab> {
           active?.routeCheckpoints.where((rc) => rc.isRequired).length ?? 0;
       final done = active?.completedEvents.length ?? 0;
       final target = _currentAssignment(dutyState, schedules);
+      var activeTarget = 0;
+      for (final route in target?.routes ?? const []) {
+        if (route.routeId == activeRouteId) activeTarget = route.expectedPatrolCount;
+      }
 
       return ListView(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
@@ -160,7 +164,7 @@ class _TasksTabState extends State<TasksTab> {
                 ),
                 if (active == null)
                   TextButton(
-                    onPressed: widget.onCheckOut,
+                    onPressed: () => _confirmCheckOut(target, progress),
                     child: const Text('Check-out'),
                   ),
               ],
@@ -181,6 +185,7 @@ class _TasksTabState extends State<TasksTab> {
               session: active.patrolSession,
               done: done,
               requiredCount: required,
+              target: activeTarget,
             ),
             const SizedBox(height: 10),
             CheckpointTimeline(
@@ -284,6 +289,31 @@ class _TasksTabState extends State<TasksTab> {
     return _selected ??
         _firstReady(schedules) ??
         (schedules.isEmpty ? null : schedules.first);
+  }
+
+  Future<void> _confirmCheckOut(
+    DutyAssignment? target,
+    Map<String, RouteRoundProgress> progress,
+  ) async {
+    var belowTarget = false;
+    if (target != null) {
+      for (final route in target.routes) {
+        final entry = progress[RouteRoundProgress.key(target.assignmentId, route.routeId)];
+        if ((entry?.completedRounds ?? 0) < route.expectedPatrolCount) {
+          belowTarget = true;
+          break;
+        }
+      }
+    }
+
+    final confirmed = await _confirmAction(
+      title: 'Check-out dari tugas?',
+      message: belowTarget
+          ? 'Ada rute yang belum memenuhi target. Setelah check-out, tugas akan tercatat Tidak lengkap.'
+          : 'Akhiri sesi tugas sekarang?',
+      confirmLabel: 'Check-out',
+    );
+    if (confirmed) widget.onCheckOut();
   }
 
   Future<bool> _confirmAction({
@@ -467,6 +497,19 @@ class _RouteRow extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 4),
+        if (canStart)
+          Row(
+            children: [
+              Icon(Icons.lock_outline, size: 12, color: glass.textMuted),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  'Rute dan target dikunci karena tugas sudah dimulai.',
+                  style: TextStyle(color: glass.textMuted, fontSize: 10.5),
+                ),
+              ),
+            ],
+          ),
         Row(
           children: [
             if (isActive)
@@ -666,7 +709,11 @@ class _ScheduleCard extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              'Mulai tugas memerlukan koneksi internet dan presence aktif.',
+              !ready
+                  ? 'Di luar jendela waktu.'
+                  : !canStart
+                      ? 'Aktifkan presence terlebih dahulu.'
+                      : 'Mulai tugas memerlukan koneksi internet.',
               style: TextStyle(color: glass.textMuted, fontSize: 10.5),
             ),
           ],

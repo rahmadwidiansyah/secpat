@@ -4,20 +4,21 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/glass_card.dart';
 import '../../../patrol/domain/entities/patrol_session.dart';
 
-/// Progress for the active round. Shows checkpoint completion only: the local
-/// session row always stores run number 1 and the server-assigned number is
-/// never pulled back, so a "Putaran ke-N" label would be a lie.
+/// Progress for the active round. The run number comes from the synced patrol
+/// session; the target comes from the assignment route, so neither is invented.
 class RoundProgressPanel extends StatelessWidget {
   const RoundProgressPanel({
     super.key,
     required this.session,
     required this.done,
     required this.requiredCount,
+    required this.target,
   });
 
   final PatrolSession session;
   final int done;
   final int requiredCount;
+  final int target;
 
   @override
   Widget build(BuildContext context) {
@@ -34,6 +35,13 @@ class RoundProgressPanel extends StatelessWidget {
               fontWeight: FontWeight.w700,
               fontSize: 13,
             ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            target > 0
+                ? 'Putaran ${session.runNumber} dari $target'
+                : 'Putaran ${session.runNumber}',
+            style: TextStyle(color: glass.textSecondary, fontSize: 12),
           ),
           const SizedBox(height: 4),
           Text(
