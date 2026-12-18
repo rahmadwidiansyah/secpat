@@ -14,8 +14,8 @@ void main() {
       await db.close();
     });
 
-    test('schemaVersion is 8', () {
-      expect(db.schemaVersion, 8);
+    test('schemaVersion is 10', () {
+      expect(db.schemaVersion, 10);
     });
 
     test('assignment_routes table exists after migration', () async {
@@ -71,6 +71,9 @@ void main() {
       expect(columnNames, contains('device_timezone'));
       expect(columnNames, contains('schema_version'));
       expect(columnNames, contains('sync_batch_id'));
+      expect(columnNames, contains('error_code'));
+      expect(columnNames, contains('archived_at'));
+      expect(columnNames, contains('archive_reason'));
     });
 
     test('patrol_events table has new columns', () async {

@@ -11546,6 +11546,39 @@ class $OutboxTable extends Outbox with TableInfo<$OutboxTable, OutboxData> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _errorCodeMeta = const VerificationMeta(
+    'errorCode',
+  );
+  @override
+  late final GeneratedColumn<String> errorCode = GeneratedColumn<String>(
+    'error_code',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _archivedAtMeta = const VerificationMeta(
+    'archivedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> archivedAt = GeneratedColumn<DateTime>(
+    'archived_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _archiveReasonMeta = const VerificationMeta(
+    'archiveReason',
+  );
+  @override
+  late final GeneratedColumn<String> archiveReason = GeneratedColumn<String>(
+    'archive_reason',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -11643,6 +11676,9 @@ class $OutboxTable extends Outbox with TableInfo<$OutboxTable, OutboxData> {
     status,
     attempts,
     lastError,
+    errorCode,
+    archivedAt,
+    archiveReason,
     createdAt,
     sentAt,
     localSequence,
@@ -11715,6 +11751,27 @@ class $OutboxTable extends Outbox with TableInfo<$OutboxTable, OutboxData> {
       context.handle(
         _lastErrorMeta,
         lastError.isAcceptableOrUnknown(data['last_error']!, _lastErrorMeta),
+      );
+    }
+    if (data.containsKey('error_code')) {
+      context.handle(
+        _errorCodeMeta,
+        errorCode.isAcceptableOrUnknown(data['error_code']!, _errorCodeMeta),
+      );
+    }
+    if (data.containsKey('archived_at')) {
+      context.handle(
+        _archivedAtMeta,
+        archivedAt.isAcceptableOrUnknown(data['archived_at']!, _archivedAtMeta),
+      );
+    }
+    if (data.containsKey('archive_reason')) {
+      context.handle(
+        _archiveReasonMeta,
+        archiveReason.isAcceptableOrUnknown(
+          data['archive_reason']!,
+          _archiveReasonMeta,
+        ),
       );
     }
     if (data.containsKey('created_at')) {
@@ -11822,6 +11879,18 @@ class $OutboxTable extends Outbox with TableInfo<$OutboxTable, OutboxData> {
         DriftSqlType.string,
         data['${effectivePrefix}last_error'],
       ),
+      errorCode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}error_code'],
+      ),
+      archivedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}archived_at'],
+      ),
+      archiveReason: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}archive_reason'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -11871,6 +11940,9 @@ class OutboxData extends DataClass implements Insertable<OutboxData> {
   final String status;
   final int attempts;
   final String? lastError;
+  final String? errorCode;
+  final DateTime? archivedAt;
+  final String? archiveReason;
   final DateTime createdAt;
   final DateTime? sentAt;
   final int? localSequence;
@@ -11887,6 +11959,9 @@ class OutboxData extends DataClass implements Insertable<OutboxData> {
     required this.status,
     required this.attempts,
     this.lastError,
+    this.errorCode,
+    this.archivedAt,
+    this.archiveReason,
     required this.createdAt,
     this.sentAt,
     this.localSequence,
@@ -11907,6 +11982,15 @@ class OutboxData extends DataClass implements Insertable<OutboxData> {
     map['attempts'] = Variable<int>(attempts);
     if (!nullToAbsent || lastError != null) {
       map['last_error'] = Variable<String>(lastError);
+    }
+    if (!nullToAbsent || errorCode != null) {
+      map['error_code'] = Variable<String>(errorCode);
+    }
+    if (!nullToAbsent || archivedAt != null) {
+      map['archived_at'] = Variable<DateTime>(archivedAt);
+    }
+    if (!nullToAbsent || archiveReason != null) {
+      map['archive_reason'] = Variable<String>(archiveReason);
     }
     map['created_at'] = Variable<DateTime>(createdAt);
     if (!nullToAbsent || sentAt != null) {
@@ -11942,6 +12026,15 @@ class OutboxData extends DataClass implements Insertable<OutboxData> {
       lastError: lastError == null && nullToAbsent
           ? const Value.absent()
           : Value(lastError),
+      errorCode: errorCode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(errorCode),
+      archivedAt: archivedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(archivedAt),
+      archiveReason: archiveReason == null && nullToAbsent
+          ? const Value.absent()
+          : Value(archiveReason),
       createdAt: Value(createdAt),
       sentAt: sentAt == null && nullToAbsent
           ? const Value.absent()
@@ -11978,6 +12071,9 @@ class OutboxData extends DataClass implements Insertable<OutboxData> {
       status: serializer.fromJson<String>(json['status']),
       attempts: serializer.fromJson<int>(json['attempts']),
       lastError: serializer.fromJson<String?>(json['lastError']),
+      errorCode: serializer.fromJson<String?>(json['errorCode']),
+      archivedAt: serializer.fromJson<DateTime?>(json['archivedAt']),
+      archiveReason: serializer.fromJson<String?>(json['archiveReason']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       sentAt: serializer.fromJson<DateTime?>(json['sentAt']),
       localSequence: serializer.fromJson<int?>(json['localSequence']),
@@ -12001,6 +12097,9 @@ class OutboxData extends DataClass implements Insertable<OutboxData> {
       'status': serializer.toJson<String>(status),
       'attempts': serializer.toJson<int>(attempts),
       'lastError': serializer.toJson<String?>(lastError),
+      'errorCode': serializer.toJson<String?>(errorCode),
+      'archivedAt': serializer.toJson<DateTime?>(archivedAt),
+      'archiveReason': serializer.toJson<String?>(archiveReason),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'sentAt': serializer.toJson<DateTime?>(sentAt),
       'localSequence': serializer.toJson<int?>(localSequence),
@@ -12020,6 +12119,9 @@ class OutboxData extends DataClass implements Insertable<OutboxData> {
     String? status,
     int? attempts,
     Value<String?> lastError = const Value.absent(),
+    Value<String?> errorCode = const Value.absent(),
+    Value<DateTime?> archivedAt = const Value.absent(),
+    Value<String?> archiveReason = const Value.absent(),
     DateTime? createdAt,
     Value<DateTime?> sentAt = const Value.absent(),
     Value<int?> localSequence = const Value.absent(),
@@ -12036,6 +12138,11 @@ class OutboxData extends DataClass implements Insertable<OutboxData> {
     status: status ?? this.status,
     attempts: attempts ?? this.attempts,
     lastError: lastError.present ? lastError.value : this.lastError,
+    errorCode: errorCode.present ? errorCode.value : this.errorCode,
+    archivedAt: archivedAt.present ? archivedAt.value : this.archivedAt,
+    archiveReason: archiveReason.present
+        ? archiveReason.value
+        : this.archiveReason,
     createdAt: createdAt ?? this.createdAt,
     sentAt: sentAt.present ? sentAt.value : this.sentAt,
     localSequence: localSequence.present
@@ -12064,6 +12171,13 @@ class OutboxData extends DataClass implements Insertable<OutboxData> {
       status: data.status.present ? data.status.value : this.status,
       attempts: data.attempts.present ? data.attempts.value : this.attempts,
       lastError: data.lastError.present ? data.lastError.value : this.lastError,
+      errorCode: data.errorCode.present ? data.errorCode.value : this.errorCode,
+      archivedAt: data.archivedAt.present
+          ? data.archivedAt.value
+          : this.archivedAt,
+      archiveReason: data.archiveReason.present
+          ? data.archiveReason.value
+          : this.archiveReason,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       sentAt: data.sentAt.present ? data.sentAt.value : this.sentAt,
       localSequence: data.localSequence.present
@@ -12097,6 +12211,9 @@ class OutboxData extends DataClass implements Insertable<OutboxData> {
           ..write('status: $status, ')
           ..write('attempts: $attempts, ')
           ..write('lastError: $lastError, ')
+          ..write('errorCode: $errorCode, ')
+          ..write('archivedAt: $archivedAt, ')
+          ..write('archiveReason: $archiveReason, ')
           ..write('createdAt: $createdAt, ')
           ..write('sentAt: $sentAt, ')
           ..write('localSequence: $localSequence, ')
@@ -12118,6 +12235,9 @@ class OutboxData extends DataClass implements Insertable<OutboxData> {
     status,
     attempts,
     lastError,
+    errorCode,
+    archivedAt,
+    archiveReason,
     createdAt,
     sentAt,
     localSequence,
@@ -12138,6 +12258,9 @@ class OutboxData extends DataClass implements Insertable<OutboxData> {
           other.status == this.status &&
           other.attempts == this.attempts &&
           other.lastError == this.lastError &&
+          other.errorCode == this.errorCode &&
+          other.archivedAt == this.archivedAt &&
+          other.archiveReason == this.archiveReason &&
           other.createdAt == this.createdAt &&
           other.sentAt == this.sentAt &&
           other.localSequence == this.localSequence &&
@@ -12156,6 +12279,9 @@ class OutboxCompanion extends UpdateCompanion<OutboxData> {
   final Value<String> status;
   final Value<int> attempts;
   final Value<String?> lastError;
+  final Value<String?> errorCode;
+  final Value<DateTime?> archivedAt;
+  final Value<String?> archiveReason;
   final Value<DateTime> createdAt;
   final Value<DateTime?> sentAt;
   final Value<int?> localSequence;
@@ -12173,6 +12299,9 @@ class OutboxCompanion extends UpdateCompanion<OutboxData> {
     this.status = const Value.absent(),
     this.attempts = const Value.absent(),
     this.lastError = const Value.absent(),
+    this.errorCode = const Value.absent(),
+    this.archivedAt = const Value.absent(),
+    this.archiveReason = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.sentAt = const Value.absent(),
     this.localSequence = const Value.absent(),
@@ -12191,6 +12320,9 @@ class OutboxCompanion extends UpdateCompanion<OutboxData> {
     this.status = const Value.absent(),
     this.attempts = const Value.absent(),
     this.lastError = const Value.absent(),
+    this.errorCode = const Value.absent(),
+    this.archivedAt = const Value.absent(),
+    this.archiveReason = const Value.absent(),
     required DateTime createdAt,
     this.sentAt = const Value.absent(),
     this.localSequence = const Value.absent(),
@@ -12213,6 +12345,9 @@ class OutboxCompanion extends UpdateCompanion<OutboxData> {
     Expression<String>? status,
     Expression<int>? attempts,
     Expression<String>? lastError,
+    Expression<String>? errorCode,
+    Expression<DateTime>? archivedAt,
+    Expression<String>? archiveReason,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? sentAt,
     Expression<int>? localSequence,
@@ -12231,6 +12366,9 @@ class OutboxCompanion extends UpdateCompanion<OutboxData> {
       if (status != null) 'status': status,
       if (attempts != null) 'attempts': attempts,
       if (lastError != null) 'last_error': lastError,
+      if (errorCode != null) 'error_code': errorCode,
+      if (archivedAt != null) 'archived_at': archivedAt,
+      if (archiveReason != null) 'archive_reason': archiveReason,
       if (createdAt != null) 'created_at': createdAt,
       if (sentAt != null) 'sent_at': sentAt,
       if (localSequence != null) 'local_sequence': localSequence,
@@ -12251,6 +12389,9 @@ class OutboxCompanion extends UpdateCompanion<OutboxData> {
     Value<String>? status,
     Value<int>? attempts,
     Value<String?>? lastError,
+    Value<String?>? errorCode,
+    Value<DateTime?>? archivedAt,
+    Value<String?>? archiveReason,
     Value<DateTime>? createdAt,
     Value<DateTime?>? sentAt,
     Value<int?>? localSequence,
@@ -12269,6 +12410,9 @@ class OutboxCompanion extends UpdateCompanion<OutboxData> {
       status: status ?? this.status,
       attempts: attempts ?? this.attempts,
       lastError: lastError ?? this.lastError,
+      errorCode: errorCode ?? this.errorCode,
+      archivedAt: archivedAt ?? this.archivedAt,
+      archiveReason: archiveReason ?? this.archiveReason,
       createdAt: createdAt ?? this.createdAt,
       sentAt: sentAt ?? this.sentAt,
       localSequence: localSequence ?? this.localSequence,
@@ -12304,6 +12448,15 @@ class OutboxCompanion extends UpdateCompanion<OutboxData> {
     }
     if (lastError.present) {
       map['last_error'] = Variable<String>(lastError.value);
+    }
+    if (errorCode.present) {
+      map['error_code'] = Variable<String>(errorCode.value);
+    }
+    if (archivedAt.present) {
+      map['archived_at'] = Variable<DateTime>(archivedAt.value);
+    }
+    if (archiveReason.present) {
+      map['archive_reason'] = Variable<String>(archiveReason.value);
     }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
@@ -12345,6 +12498,9 @@ class OutboxCompanion extends UpdateCompanion<OutboxData> {
           ..write('status: $status, ')
           ..write('attempts: $attempts, ')
           ..write('lastError: $lastError, ')
+          ..write('errorCode: $errorCode, ')
+          ..write('archivedAt: $archivedAt, ')
+          ..write('archiveReason: $archiveReason, ')
           ..write('createdAt: $createdAt, ')
           ..write('sentAt: $sentAt, ')
           ..write('localSequence: $localSequence, ')
@@ -21037,6 +21193,9 @@ typedef $$OutboxTableCreateCompanionBuilder =
       Value<String> status,
       Value<int> attempts,
       Value<String?> lastError,
+      Value<String?> errorCode,
+      Value<DateTime?> archivedAt,
+      Value<String?> archiveReason,
       required DateTime createdAt,
       Value<DateTime?> sentAt,
       Value<int?> localSequence,
@@ -21056,6 +21215,9 @@ typedef $$OutboxTableUpdateCompanionBuilder =
       Value<String> status,
       Value<int> attempts,
       Value<String?> lastError,
+      Value<String?> errorCode,
+      Value<DateTime?> archivedAt,
+      Value<String?> archiveReason,
       Value<DateTime> createdAt,
       Value<DateTime?> sentAt,
       Value<int?> localSequence,
@@ -21108,6 +21270,21 @@ class $$OutboxTableFilterComposer
 
   ColumnFilters<String> get lastError => $composableBuilder(
     column: $table.lastError,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get errorCode => $composableBuilder(
+    column: $table.errorCode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get archivedAt => $composableBuilder(
+    column: $table.archivedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get archiveReason => $composableBuilder(
+    column: $table.archiveReason,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -21196,6 +21373,21 @@ class $$OutboxTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get errorCode => $composableBuilder(
+    column: $table.errorCode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get archivedAt => $composableBuilder(
+    column: $table.archivedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get archiveReason => $composableBuilder(
+    column: $table.archiveReason,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -21271,6 +21463,19 @@ class $$OutboxTableAnnotationComposer
   GeneratedColumn<String> get lastError =>
       $composableBuilder(column: $table.lastError, builder: (column) => column);
 
+  GeneratedColumn<String> get errorCode =>
+      $composableBuilder(column: $table.errorCode, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get archivedAt => $composableBuilder(
+    column: $table.archivedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get archiveReason => $composableBuilder(
+    column: $table.archiveReason,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
 
@@ -21343,6 +21548,9 @@ class $$OutboxTableTableManager
                 Value<String> status = const Value.absent(),
                 Value<int> attempts = const Value.absent(),
                 Value<String?> lastError = const Value.absent(),
+                Value<String?> errorCode = const Value.absent(),
+                Value<DateTime?> archivedAt = const Value.absent(),
+                Value<String?> archiveReason = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime?> sentAt = const Value.absent(),
                 Value<int?> localSequence = const Value.absent(),
@@ -21360,6 +21568,9 @@ class $$OutboxTableTableManager
                 status: status,
                 attempts: attempts,
                 lastError: lastError,
+                errorCode: errorCode,
+                archivedAt: archivedAt,
+                archiveReason: archiveReason,
                 createdAt: createdAt,
                 sentAt: sentAt,
                 localSequence: localSequence,
@@ -21379,6 +21590,9 @@ class $$OutboxTableTableManager
                 Value<String> status = const Value.absent(),
                 Value<int> attempts = const Value.absent(),
                 Value<String?> lastError = const Value.absent(),
+                Value<String?> errorCode = const Value.absent(),
+                Value<DateTime?> archivedAt = const Value.absent(),
+                Value<String?> archiveReason = const Value.absent(),
                 required DateTime createdAt,
                 Value<DateTime?> sentAt = const Value.absent(),
                 Value<int?> localSequence = const Value.absent(),
@@ -21396,6 +21610,9 @@ class $$OutboxTableTableManager
                 status: status,
                 attempts: attempts,
                 lastError: lastError,
+                errorCode: errorCode,
+                archivedAt: archivedAt,
+                archiveReason: archiveReason,
                 createdAt: createdAt,
                 sentAt: sentAt,
                 localSequence: localSequence,

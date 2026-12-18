@@ -8,9 +8,10 @@ import '../../../../core/widgets/page_header.dart';
 import '../bloc/sync_bloc.dart';
 
 class SyncCenterScreen extends StatefulWidget {
-  const SyncCenterScreen({super.key, this.loadRejected});
+  const SyncCenterScreen({super.key, this.loadRejected, this.loadArchived});
 
   final Future<List<OutboxData>> Function()? loadRejected;
+  final Future<List<OutboxData>> Function()? loadArchived;
 
   @override
   State<SyncCenterScreen> createState() => _SyncCenterScreenState();
@@ -18,6 +19,7 @@ class SyncCenterScreen extends StatefulWidget {
 
 class _SyncCenterScreenState extends State<SyncCenterScreen> {
   List<OutboxData> _items = const [];
+  List<OutboxData> _archived = const [];
   bool _loading = true;
   String? _error;
   DateTime? _lastUpdated;
@@ -35,11 +37,17 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
       _error = null;
     });
     try {
+      final database = widget.loadRejected == null ? context.read<AppDatabase>() : null;
       final items = await (widget.loadRejected ??
-          () => context.read<AppDatabase>().outboxDao.getRejectedOutbox())();
+          () => database!.outboxDao.getRejectedOutbox())();
+      final archived = await (widget.loadArchived ??
+          (widget.loadRejected != null
+              ? () async => <OutboxData>[]
+              : () => database!.outboxDao.getArchivedOutbox()))();
       if (!mounted) return;
       setState(() {
         _items = items;
+        _archived = archived;
         _lastUpdated = DateTime.now();
         _loading = false;
       });
@@ -50,6 +58,47 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
         _loading = false;
       });
     }
+  }
+
+  Future<void> _archive(OutboxData item) async {
+    final controller = TextEditingController(text: 'Bukti sudah ditinjau');
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Arsipkan bukti?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Item tidak dikirim ke server dan tetap tersimpan di perangkat. '
+              'File media tidak dihapus.',
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: controller,
+              decoration: const InputDecoration(labelText: 'Alasan arsip'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Arsipkan'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await context.read<AppDatabase>().outboxDao.archiveOutbox(
+          item.id,
+          controller.text.trim().isEmpty ? 'Tanpa alasan' : controller.text.trim(),
+        );
+    await _load();
   }
 
   @override
@@ -159,39 +208,89 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
                   ],
                   const SizedBox(height: 6),
                   Expanded(
-                    child: _items.isEmpty
-                        ? Center(
-                            child: Text(
-                              'Belum ada item perlu tindak lanjut',
-                              style: TextStyle(color: glass.textMuted),
+                    child: ListView(
+                      children: [
+                        if (_items.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 32),
+                            child: Center(
+                              child: Text(
+                                'Belum ada item perlu tindak lanjut',
+                                style: TextStyle(color: glass.textMuted),
+                              ),
                             ),
                           )
-                        : ListView.separated(
-                            itemCount: _items.length,
-                            separatorBuilder: (_, __) => const SizedBox(height: 8),
-                            itemBuilder: (context, index) {
-                              final item = _items[index];
-                              return GlassCard(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      item.eventType,
-                                      style: TextStyle(
-                                        color: glass.textPrimary,
-                                        fontWeight: FontWeight.w600,
-                                      ),
+                        else
+                          for (final item in _items) ...[
+                            GlassCard(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    item.eventType,
+                                    style: TextStyle(
+                                      color: glass.textPrimary,
+                                      fontWeight: FontWeight.w600,
                                     ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      'Percobaan ${item.attempts} · ${item.lastError ?? 'Alasan belum tersedia'}',
-                                      style: TextStyle(color: glass.textSecondary, fontSize: 11.5),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Percobaan ${item.attempts} · ${item.lastError ?? 'Alasan belum tersedia'}',
+                                    style: TextStyle(color: glass.textSecondary, fontSize: 11.5),
+                                  ),
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: TextButton(
+                                      onPressed: () => _archive(item),
+                                      child: const Text('Arsipkan bukti'),
                                     ),
-                                  ],
-                                ),
-                              );
-                            },
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                          ],
+                        if (_archived.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            'Arsip bukti',
+                            style: TextStyle(
+                              color: glass.textPrimary,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
+                          const SizedBox(height: 6),
+                          for (final item in _archived) ...[
+                            GlassCard(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    item.eventType,
+                                    style: TextStyle(
+                                      color: glass.textPrimary,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Diarsipkan · ${item.archiveReason ?? 'Tanpa alasan'}',
+                                    style: TextStyle(color: glass.textSecondary, fontSize: 11.5),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Hapus permanen menunggu kebijakan retensi.',
+                                    style: TextStyle(color: glass.textMuted, fontSize: 10.5),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                          ],
+                        ],
+                      ],
+                    ),
                   ),
                 ],
               );

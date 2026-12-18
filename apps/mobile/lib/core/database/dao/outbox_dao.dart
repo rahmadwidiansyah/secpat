@@ -43,12 +43,17 @@ class OutboxDao {
     );
   }
 
-  Future<void> markOutboxRejected(String id, String error) async {
+  Future<void> markOutboxRejected(
+    String id,
+    String error, {
+    String? errorCode,
+  }) async {
     final entry = await getOutboxEntry(id);
     await (_db.update(_db.outbox)..where((t) => t.id.equals(id))).write(
       OutboxCompanion(
         status: const Value('rejected'),
         lastError: Value(error),
+        errorCode: Value(errorCode),
         attempts: Value((entry?.attempts ?? 0) + 1),
       ),
     );
@@ -77,6 +82,21 @@ class OutboxDao {
   Future<List<OutboxData>> getRejectedOutbox() {
     return (_db.select(_db.outbox)
           ..where((t) => t.status.equals('rejected')))
+        .get();
+  }
+
+  Future<void> archiveOutbox(String id, String reason) async {
+    await (_db.update(_db.outbox)..where((t) => t.id.equals(id))).write(
+      OutboxCompanion(
+        archivedAt: Value(DateTime.now().toUtc()),
+        archiveReason: Value(reason),
+      ),
+    );
+  }
+
+  Future<List<OutboxData>> getArchivedOutbox() {
+    return (_db.select(_db.outbox)
+          ..where((t) => t.archivedAt.isNotNull()))
         .get();
   }
 
