@@ -21,11 +21,10 @@ describe('IncidentDetailPage contract', () => {
     expect(page).toContain('media');
   });
 
-  it('does not call missing follow-up update routes', () => {
-    expect(page).not.toContain('updateIncidentAssignment');
-    expect(page).not.toContain('doMarkAssignment');
-    expect(page).toContain('Tindak lanjut insiden');
-    expect(page).toContain('Pembaruan status tindak lanjut belum tersedia');
+  it('uses the validated follow-up update route', () => {
+    expect(page).toContain('updateIncidentAssignment');
+    expect(page).toContain('doMarkAssignment');
+    expect(page).not.toContain('Pembaruan status tindak lanjut belum tersedia');
   });
 
   it('uses distinct follow-up state labels', () => {

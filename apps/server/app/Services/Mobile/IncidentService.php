@@ -3,6 +3,8 @@
 namespace App\Services\Mobile;
 
 use App\Enums\DeviceStatus;
+use App\Enums\UserRole;
+use App\Enums\UserStatus;
 use App\Exceptions\ApiException;
 use App\Jobs\DispatchUrgentIncidentPush;
 use App\Models\Device;
@@ -405,23 +407,110 @@ class IncidentService
             throw new ApiException('ASSIGNED_TO_REQUIRED', 422);
         }
 
-        $assignment = IncidentAssignment::create([
-            'incident_id' => $incident->id,
-            'assigned_to_user_id' => $assignedTo,
-            'assigned_by_user_id' => $actor->id,
-            'status' => 'assigned',
-            'assigned_at' => now(),
-        ]);
+        $assignee = User::find($assignedTo);
+        if ($assignee === null
+            || $assignee->role !== UserRole::Guard
+            || $assignee->status !== UserStatus::Active) {
+            throw new ApiException('INVALID_ASSIGNEE', 422);
+        }
 
-        IncidentAction::create([
-            'incident_id' => $incident->id,
-            'actor_user_id' => $actor->id,
-            'action_type' => 'assigned',
-            'metadata' => ['assigned_to_user_id' => $assignedTo],
-            'created_at' => now(),
-        ]);
+        $duplicate = IncidentAssignment::query()
+            ->where('incident_id', $incident->id)
+            ->where('assigned_to_user_id', $assignedTo)
+            ->where('status', '!=', 'cancelled')
+            ->exists();
+
+        if ($duplicate) {
+            throw new ApiException('ASSIGNMENT_ALREADY_EXISTS', 422);
+        }
+
+        $assignment = DB::transaction(function () use ($actor, $incident, $assignedTo): IncidentAssignment {
+            $assignment = IncidentAssignment::create([
+                'incident_id' => $incident->id,
+                'assigned_to_user_id' => $assignedTo,
+                'assigned_by_user_id' => $actor->id,
+                'status' => 'assigned',
+                'assigned_at' => now(),
+            ]);
+
+            IncidentAction::create([
+                'incident_id' => $incident->id,
+                'actor_user_id' => $actor->id,
+                'action_type' => 'assigned',
+                'metadata' => ['assigned_to_user_id' => $assignedTo],
+                'created_at' => now(),
+            ]);
+
+            return $assignment;
+        });
 
         AuditLogger::log('incident.assigned', $incident, [], ['assigned_to_user_id' => $assignedTo], $actor);
+
+        return $assignment;
+    }
+
+    public function listAssignments(Incident $incident): Collection
+    {
+        return IncidentAssignment::query()
+            ->with('assignedTo:id,name,username')
+            ->where('incident_id', $incident->id)
+            ->orderByDesc('assigned_at')
+            ->get();
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function updateAssignment(
+        User $actor,
+        Incident $incident,
+        IncidentAssignment $assignment,
+        array $data,
+    ): IncidentAssignment {
+        if ($assignment->incident_id !== $incident->id) {
+            throw new ApiException('ASSIGNMENT_NOT_FOUND', 404);
+        }
+
+        $status = $data['status'] ?? null;
+        $allowed = [
+            'assigned' => ['accepted', 'in_progress', 'completed', 'cancelled'],
+            'accepted' => ['in_progress', 'completed', 'cancelled'],
+            'in_progress' => ['completed', 'cancelled'],
+            'completed' => [],
+            'cancelled' => [],
+        ];
+
+        if ($status === null || ! in_array($status, $allowed[$assignment->status] ?? [], true)) {
+            throw new ApiException('INVALID_ASSIGNMENT_TRANSITION', 422);
+        }
+
+        $before = $assignment->status;
+
+        $assignment = DB::transaction(function () use ($actor, $incident, $assignment, $status, $before): IncidentAssignment {
+            $assignment->forceFill([
+                'status' => $status,
+                'completed_at' => $status === 'completed' ? now() : null,
+            ])->save();
+
+            IncidentAction::create([
+                'incident_id' => $incident->id,
+                'actor_user_id' => $actor->id,
+                'action_type' => 'assignment_status_changed',
+                'metadata' => [
+                    'assignment_id' => $assignment->id,
+                    'before' => $before,
+                    'after' => $status,
+                ],
+                'created_at' => now(),
+            ]);
+
+            return $assignment;
+        });
+
+        AuditLogger::log('incident.assignment_updated', $incident, ['status' => $before], [
+            'assignment_id' => $assignment->id,
+            'status' => $status,
+        ], $actor);
 
         return $assignment;
     }
