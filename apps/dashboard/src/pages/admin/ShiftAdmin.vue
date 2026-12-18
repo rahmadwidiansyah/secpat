@@ -11,6 +11,7 @@ import {
 } from '../../lib/admin-crud';
 import type { AdminField } from '../../types/admin';
 import { formatStatusLabel, statusBadgeClass } from '../../lib/status';
+import { normalizeRouteRows, templateRows, validateRouteRows, type RouteTargetRow } from '../../lib/scheduleRoutes';
 import PageTopbar from '../../components/layout/PageTopbar.vue';
 import ModalDialog from '../../components/ui/ModalDialog.vue';
 import ConfirmDialog from '../../components/state/ConfirmDialog.vue';
@@ -28,6 +29,14 @@ const fields: AdminField[] = [
   { key: 'is_active', label: 'Aktif', type: 'checkbox', defaultValue: true },
 ];
 
+type ShiftRoute = {
+  route_id: string;
+  route_code?: string | null;
+  route_name?: string | null;
+  expected_patrol_count: number;
+  sort_order?: number;
+};
+
 type ShiftRow = {
   id: string;
   code: string;
@@ -36,9 +45,14 @@ type ShiftRow = {
   ends_at: string;
   crosses_midnight: boolean;
   is_active: boolean;
+  routes?: ShiftRoute[];
 };
 
+type RouteOption = { id: string; code: string; name: string; is_active?: boolean };
+
 const rows = ref<ShiftRow[]>([]);
+const availableRoutes = ref<RouteOption[]>([]);
+const routeRows = ref<RouteTargetRow[]>([]);
 const loading = ref(true);
 const error = ref<string | null>(null);
 const message = ref<string | null>(null);
@@ -74,9 +88,12 @@ async function load() {
   loading.value = true;
   error.value = null;
   try {
-    rows.value = await admin.list('/admin/shifts');
+    [rows.value, availableRoutes.value] = await Promise.all([
+      admin.list('/admin/shifts', { per_page: 200 }),
+      admin.list('/admin/routes', { per_page: 200 }),
+    ]);
   } catch {
-    error.value = 'Tidak bisa memuat shift.';
+    error.value = 'Tidak bisa memuat shift atau rute.';
   } finally {
     loading.value = false;
   }
@@ -91,6 +108,7 @@ function clearMessages() {
 function startCreate() {
   editor.value = 'create';
   form.value = createFormDefaults(fields);
+  routeRows.value = [];
   validation.value = [];
   clearMessages();
 }
@@ -98,6 +116,7 @@ function startCreate() {
 function startEdit(row: ShiftRow) {
   editor.value = row;
   form.value = editFormValues(fields, row);
+  routeRows.value = templateRows(row.routes ?? []);
   validation.value = [];
   clearMessages();
 }
@@ -105,7 +124,28 @@ function startEdit(row: ShiftRow) {
 function cancel() {
   editor.value = false;
   form.value = {};
+  routeRows.value = [];
   validation.value = [];
+}
+
+function addRouteRow() {
+  routeRows.value.push({ route_id: '', expected_patrol_count: 1 });
+}
+
+function removeRouteRow(index: number) {
+  routeRows.value.splice(index, 1);
+}
+
+function routeSummary(row: ShiftRow): string {
+  const routes = row.routes ?? [];
+  if (!routes.length) return 'Belum ada rute default';
+  return routes
+    .map((r) => `${r.route_code ?? '-'} · ${r.route_name ?? 'Rute'} (${Number(r.expected_patrol_count) || 0} putaran)`)
+    .join(' · ');
+}
+
+function routeOptionLabel(route: RouteOption): string {
+  return `${route.code} · ${route.name}${route.is_active === false ? ' (nonaktif)' : ''}`;
 }
 
 function clearFilters() {
@@ -123,9 +163,17 @@ async function save() {
     validation.value = missing;
     return;
   }
+  const routeError = routeRows.value.length ? validateRouteRows(routeRows.value) : null;
+  if (routeError) {
+    validation.value = [routeError];
+    return;
+  }
   submitting.value = true;
   try {
-    const body = buildFieldPayload(fields, form.value);
+    const body = {
+      ...buildFieldPayload(fields, form.value),
+      routes: normalizeRouteRows(routeRows.value),
+    };
     if (editingRow.value) {
       await admin.update('/admin/shifts', editingRow.value.id, body);
       message.value = 'Shift diperbarui.';
@@ -233,6 +281,7 @@ async function doDelete() {
                 Lewat tengah malam
               </span>
             </span>
+            <span class="shift-routes">{{ routeSummary(row) }}</span>
           </div>
         </div>
         <div class="shift-side">
@@ -280,6 +329,36 @@ async function doDelete() {
               <input v-model="form.ends_at" type="time" required />
             </label>
           </div>
+        </div>
+        <div class="form-section">
+          <div class="section-head">
+            <h3>Rute default &amp; target putaran</h3>
+            <button type="button" class="secondary route-add" @click="addRouteRow">
+              <Plus class="icon-xs" aria-hidden="true" /> Tambah rute
+            </button>
+          </div>
+          <p v-if="!routeRows.length" class="field-help">
+            Belum ada rute default. Shift boleh tanpa rute default; saat menambah petugas nanti, penugasan wajib memilih minimal satu rute.
+          </p>
+          <div v-for="(routeRow, index) in routeRows" :key="index" class="route-row">
+            <label class="form-field">
+              Rute
+              <select v-model="routeRow.route_id" required>
+                <option value="">Pilih rute</option>
+                <option v-for="route in availableRoutes" :key="route.id" :value="route.id">
+                  {{ routeOptionLabel(route) }}
+                </option>
+              </select>
+            </label>
+            <label class="form-field route-target">
+              Target putaran
+              <input v-model.number="routeRow.expected_patrol_count" type="number" min="1" max="50" required />
+            </label>
+            <button type="button" class="danger route-remove" @click="removeRouteRow(index)">Hapus</button>
+          </div>
+          <p v-if="routeRows.length" class="field-help">
+            Target putaran berlaku untuk setiap satpam yang ditugaskan pada shift ini. Nilai ini hanya template awal dan masih bisa diubah per penugasan.
+          </p>
         </div>
         <div class="form-section">
           <h3>Opsi shift</h3>
@@ -339,6 +418,32 @@ async function doDelete() {
 .shift-midnight {
   margin-left: 8px;
 }
+.shift-routes {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.route-add,
+.route-remove {
+  font-size: 12px;
+  padding: 5px 10px;
+}
+.route-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 130px auto;
+  gap: 8px;
+  align-items: end;
+}
+.route-remove {
+  margin-bottom: 1px;
+}
 .shift-side {
   display: flex;
   align-items: center;
@@ -384,12 +489,54 @@ async function doDelete() {
   min-width: 0;
   box-sizing: border-box;
 }
+.shift-modal-form .check-field {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--glass-border-color);
+  border-radius: var(--radius-sm, 10px);
+  background: var(--glass-input);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+.shift-modal-form .check-field:hover {
+  border-color: var(--glass-border-strong);
+}
+.shift-modal-form .check-field:focus-within {
+  border-color: var(--sem-blue-border);
+  box-shadow: 0 0 0 3px var(--sem-blue-bg);
+}
+.shift-modal-form .check-field input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  justify-self: center;
+  accent-color: var(--primary-bg);
+}
+.shift-modal-form .check-field > span {
+  line-height: 1.35;
+}
+.shift-modal-form .check-field .field-help {
+  grid-column: 2;
+  font-weight: 500;
+  line-height: 1.4;
+}
 @media (max-width: 760px) {
   .shift-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .form-grid-2 {
     grid-template-columns: 1fr;
+  }
+  .route-row {
+    grid-template-columns: 1fr;
+    align-items: stretch;
   }
 }
 

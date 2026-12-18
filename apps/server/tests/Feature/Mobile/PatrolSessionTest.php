@@ -586,7 +586,7 @@ class PatrolSessionTest extends MobileTestCase
             'duty_session_id' => $otherDutyId,
             'guard_user_id' => $otherGuard->id,
             'assignment_id' => $assignment->id,
-            'route_id' => $assignment->route_id,
+            'route_id' => $assignment->routes()->firstOrFail()->route_id,
             'route_version_snapshot' => 1,
             'run_number' => 1,
             'sequence_mode_snapshot' => 'fixed',

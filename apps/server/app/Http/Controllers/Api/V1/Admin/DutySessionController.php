@@ -19,8 +19,8 @@ class DutySessionController extends Controller
             ->with([
                 'guardUser:id,name,username',
                 'device:id,device_name,platform',
-                'assignment:id,schedule_id,route_id',
-                'assignment.route:id,code,name',
+                'assignment:id,schedule_id',
+                'assignment.routes.route:id,code,name',
             ])
             ->when($data['status'] ?? null, fn ($query, $status) => $query->where('status', $status))
             ->orderByDesc('check_in_server_at')

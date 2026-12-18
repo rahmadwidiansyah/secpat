@@ -11,7 +11,6 @@ export const NAV_SECTIONS: NavSection[] = [
     paths: [
       '/admin/shifts',
       '/admin/schedules',
-      '/admin/assignments',
       '/admin/routes',
       '/admin/checkpoints',
       '/admin/qr-codes',

@@ -145,13 +145,10 @@ class DutySessionTest extends MobileTestCase
             ->assertJsonPath('data.status', 'completed')
             ->assertJsonPath('data.check_out_server_at', fn ($value) => $value !== null);
 
+        // Assignment lifecycle status stays assigned: execution is derived.
         $this->assertDatabaseHas('schedule_assignments', [
             'id' => $assignment->id,
-            'status' => 'completed',
-        ]);
-        $this->assertDatabaseHas('sync_changes', [
-            'entity_type' => 'assignment',
-            'entity_id' => $assignment->id,
+            'status' => 'assigned',
         ]);
     }
 

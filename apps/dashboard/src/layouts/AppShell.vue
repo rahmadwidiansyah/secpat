@@ -224,9 +224,6 @@ async function doLogout() {
             <RouterLink class="nav-item nav-item-sub" data-short="JAD" to="/admin/schedules">
               <Calendar class="icon-sm" aria-hidden="true" /> Jadwal
             </RouterLink>
-            <RouterLink class="nav-item nav-item-sub" data-short="PNF" to="/admin/assignments">
-              <UserCheck class="icon-sm" aria-hidden="true" /> Penugasan
-            </RouterLink>
 
             <span class="nav-sublabel">Rute &amp; titik</span>
             <RouterLink class="nav-item" data-short="RUT" to="/admin/routes">
