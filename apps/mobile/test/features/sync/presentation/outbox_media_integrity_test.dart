@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:secpat_mobile/core/database/app_database.dart';
 
@@ -70,6 +71,33 @@ void main() {
     expect(File(path).existsSync(), isTrue);
 
     await (db.delete(db.outboxUploads)..where((t) => t.id.equals('u2'))).go();
+    expect(await db.mediaAssetsDao.deleteMediaFileIfUnreferenced('media-1'), isTrue);
+    expect(File(path).existsSync(), isFalse);
+  });
+
+  test('patrol event reference also keeps the media file', () async {
+    final path = await seedMedia();
+    await seedOutbox('o1');
+    await seedUpload('u1', 'o1');
+    await db.into(db.patrolEvents).insert(PatrolEventsCompanion.insert(
+          id: 'event-1',
+          patrolSessionId: 'ps-1',
+          checkpointId: 'cp-1',
+          eventType: 'checkpoint',
+          sequenceOrder: 1,
+          photoPath: Value(path),
+          occurredAtDevice: DateTime.now().toUtc(),
+          idempotencyKey: 'idem-event-1',
+        ));
+
+    expect(await db.mediaAssetsDao.mediaReferenceCount('media-1'), 2);
+    expect(await db.mediaAssetsDao.deleteMediaFileIfUnreferenced('media-1'), isFalse);
+    expect(File(path).existsSync(), isTrue);
+
+    await (db.delete(db.patrolEvents)..where((t) => t.id.equals('event-1'))).go();
+    await (db.delete(db.outboxUploads)..where((t) => t.id.equals('u1'))).go();
+
+    expect(await db.mediaAssetsDao.mediaReferenceCount('media-1'), 0);
     expect(await db.mediaAssetsDao.deleteMediaFileIfUnreferenced('media-1'), isTrue);
     expect(File(path).existsSync(), isFalse);
   });
