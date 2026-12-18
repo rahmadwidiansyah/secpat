@@ -250,7 +250,7 @@ void main() {
     await tester.pumpWidget(harness());
     await tester.pump();
 
-    expect(find.text('On'), findsOneWidget);
+    expect(find.text('Online'), findsOneWidget);
     verify(() => presenceRepository.refresh()).called(1);
   });
 

@@ -33,6 +33,7 @@ class TasksTab extends StatefulWidget {
     required this.onDuty,
     required this.onSetOnDuty,
     this.routeProgress,
+    this.online = true,
   });
 
   final ValueChanged<RouteCheckpoint> onScan;
@@ -49,6 +50,7 @@ class TasksTab extends StatefulWidget {
   /// Per-route completed rounds and running state, streamed from the database
   /// so the cards stay correct offline.
   final Stream<Map<String, RouteRoundProgress>>? routeProgress;
+  final bool online;
 
   @override
   State<TasksTab> createState() => _TasksTabState();
@@ -253,6 +255,7 @@ class _TasksTabState extends State<TasksTab> {
           selectedId: _selected?.assignmentId,
           progress: progress,
           canStart: widget.onDuty,
+          online: widget.online,
           onSelect: _select,
           onCheckIn: widget.onCheckIn,
         ),
@@ -571,6 +574,7 @@ class _ScheduleList extends StatelessWidget {
     required this.selectedId,
     required this.progress,
     required this.canStart,
+    required this.online,
     required this.onSelect,
     required this.onCheckIn,
   });
@@ -580,6 +584,7 @@ class _ScheduleList extends StatelessWidget {
   final String? selectedId;
   final Map<String, RouteRoundProgress> progress;
   final bool canStart;
+  final bool online;
   final ValueChanged<DutyAssignment> onSelect;
   final ValueChanged<DutyAssignment> onCheckIn;
 
@@ -595,6 +600,7 @@ class _ScheduleList extends StatelessWidget {
             selected: selectedId == schedule.assignmentId,
             progress: progress,
             canStart: canStart,
+            online: online,
             onSelect: () => onSelect(schedule),
             onCheckIn: () => onCheckIn(schedule),
           ),
@@ -612,6 +618,7 @@ class _ScheduleCard extends StatelessWidget {
     required this.selected,
     required this.progress,
     required this.canStart,
+    required this.online,
     required this.onSelect,
     required this.onCheckIn,
   });
@@ -621,6 +628,7 @@ class _ScheduleCard extends StatelessWidget {
   final bool selected;
   final Map<String, RouteRoundProgress> progress;
   final bool canStart;
+  final bool online;
   final VoidCallback onSelect;
   final VoidCallback onCheckIn;
 
@@ -703,7 +711,7 @@ class _ScheduleCard extends StatelessWidget {
             SizedBox(
               width: double.infinity,
               child: FilledButton(
-                onPressed: ready && canStart ? onCheckIn : null,
+                onPressed: ready && canStart && online ? onCheckIn : null,
                 child: const Text('Mulai tugas'),
               ),
             ),
@@ -713,7 +721,9 @@ class _ScheduleCard extends StatelessWidget {
                   ? 'Di luar jendela waktu.'
                   : !canStart
                       ? 'Aktifkan presence terlebih dahulu.'
-                      : 'Mulai tugas memerlukan koneksi internet.',
+                      : !online
+                          ? 'Mulai tugas memerlukan koneksi internet'
+                          : 'Pastikan koneksi tersedia saat memulai tugas.',
               style: TextStyle(color: glass.textMuted, fontSize: 10.5),
             ),
           ],

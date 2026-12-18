@@ -12,6 +12,19 @@ class _MockSyncBloc extends Mock implements SyncBloc {}
 void main() {
   testWidgets('menampilkan dua dimensi dan item ditolak yang persisten',
       (tester) async {
+    final db = AppDatabase.forTesting();
+    addTearDown(db.close);
+    await db.outboxDao.insertOutbox(
+      OutboxCompanion.insert(
+        id: 'ob-1',
+        eventType: 'incident.created',
+        payloadJson: '{}',
+        idempotencyKey: 'idem-1',
+        createdAt: DateTime.now().toUtc(),
+      ),
+    );
+    await db.outboxDao.markOutboxRejected('ob-1', 'Hanya penerima');
+
     final bloc = _MockSyncBloc();
     whenListen(
       bloc,
@@ -20,6 +33,7 @@ void main() {
           connection: SyncConnection.disconnected,
           dataState: SyncDataState.needsReview,
           pendingCount: 2,
+          rejectedCount: 1,
         ),
       ),
       initialState: const SyncState(),
@@ -29,15 +43,20 @@ void main() {
       BlocProvider<SyncBloc>.value(
         value: bloc,
         child: MaterialApp(
-          home: SyncCenterScreen(loadRejected: () async => <OutboxData>[]),
+          home: SyncCenterScreen(
+            loadRejected: () => db.outboxDao.getRejectedOutbox(),
+          ),
         ),
       ),
     );
-    await tester.pump();
+    await tester.pumpAndSettle();
 
     expect(find.text('Tidak ada koneksi'), findsOneWidget);
     expect(find.text('Perlu tindak lanjut'), findsOneWidget);
     expect(find.text('2 data menunggu'), findsOneWidget);
-    expect(find.text('Belum ada item perlu tindak lanjut'), findsOneWidget);
+    expect(find.text('incident.created'), findsOneWidget);
+    expect(find.textContaining('Percobaan 1'), findsOneWidget);
+    expect(find.textContaining('Hanya penerima'), findsOneWidget);
+    expect(find.text('Muat ulang'), findsOneWidget);
   });
 }

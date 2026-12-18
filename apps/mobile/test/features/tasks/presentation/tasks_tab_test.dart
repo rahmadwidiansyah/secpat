@@ -95,6 +95,7 @@ void main() {
     Stream<Map<String, RouteRoundProgress>>? progress,
     bool onDuty = true,
     ValueChanged<bool>? onSetOnDuty,
+    bool online = true,
   }) =>
       TasksTab(
         onScan: (_) {},
@@ -105,6 +106,7 @@ void main() {
         onDuty: onDuty,
         onSetOnDuty: onSetOnDuty ?? (_) {},
         routeProgress: progress,
+        online: online,
       );
 
   testWidgets('kartu Siap menampilkan tombol mulai dan kartu Terlewat tidak',
@@ -135,6 +137,33 @@ void main() {
     expect(find.text('Siap'), findsOneWidget);
     expect(find.text('Terlewat'), findsOneWidget);
     expect(find.text('Mulai tugas'), findsOneWidget);
+  });
+
+  testWidgets('offline menonaktifkan mulai tugas dengan alasan koneksi',
+      (tester) async {
+    final now = DateTime.now().toUtc();
+    whenListen(
+      dutyBloc,
+      const Stream<DutyState>.empty(),
+      initialState: SchedulesLoaded(
+        schedules: [
+          _assignment(
+            id: 'ready',
+            starts: now.subtract(const Duration(hours: 1)),
+            ends: now.add(const Duration(hours: 4)),
+          ),
+        ],
+      ),
+    );
+
+    await tester.pumpWidget(wrap(tab(online: false)));
+    await tester.pump();
+
+    expect(find.text('Mulai tugas memerlukan koneksi internet'), findsOneWidget);
+    final button = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Mulai tugas'),
+    );
+    expect(button.onPressed, isNull);
   });
 
   testWidgets('kartu menampilkan progres putaran per rute',

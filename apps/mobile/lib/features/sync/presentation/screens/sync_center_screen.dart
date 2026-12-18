@@ -17,13 +17,39 @@ class SyncCenterScreen extends StatefulWidget {
 }
 
 class _SyncCenterScreenState extends State<SyncCenterScreen> {
-  late Future<List<OutboxData>> _rejected;
+  List<OutboxData> _items = const [];
+  bool _loading = true;
+  String? _error;
+  DateTime? _lastUpdated;
+  bool _wasSyncing = false;
 
   @override
   void initState() {
     super.initState();
-    _rejected = (widget.loadRejected ??
-        () => context.read<AppDatabase>().outboxDao.getRejectedOutbox())();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final items = await (widget.loadRejected ??
+          () => context.read<AppDatabase>().outboxDao.getRejectedOutbox())();
+      if (!mounted) return;
+      setState(() {
+        _items = items;
+        _lastUpdated = DateTime.now();
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'Gagal memperbarui daftar. Data terakhir tetap ditampilkan.';
+        _loading = false;
+      });
+    }
   }
 
   @override
@@ -35,7 +61,12 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child: BlocBuilder<SyncBloc, SyncState>(
+          child: BlocConsumer<SyncBloc, SyncState>(
+            listener: (context, state) {
+              final syncing = state.status == SyncStatus.inProgress;
+              if (_wasSyncing && !syncing) _load();
+              _wasSyncing = syncing;
+            },
             builder: (context, state) {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -59,6 +90,11 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
                               label: '${state.pendingCount} data menunggu',
                               color: glass.textSecondary,
                             ),
+                            if (state.rejectedCount > 0)
+                              _Chip(
+                                label: '${state.rejectedCount} perlu tindak lanjut',
+                                color: glass.danger,
+                              ),
                           ],
                         ),
                         if (state.message != null) ...[
@@ -69,70 +105,93 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
                           ),
                         ],
                         const SizedBox(height: 10),
-                        FilledButton.icon(
-                          onPressed: () => context.read<SyncBloc>().add(
-                                const SyncRequested(force: true),
-                              ),
-                          icon: const Icon(Icons.sync, size: 16),
-                          label: const Text('Sinkron sekarang'),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [
+                            FilledButton.icon(
+                              onPressed: () => context.read<SyncBloc>().add(
+                                    const SyncRequested(force: true),
+                                  ),
+                              icon: const Icon(Icons.sync, size: 16),
+                              label: const Text('Sinkron sekarang'),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: _loading ? null : _load,
+                              icon: const Icon(Icons.refresh, size: 16),
+                              label: const Text('Muat ulang'),
+                            ),
+                          ],
                         ),
                       ],
                     ),
                   ),
                   const SizedBox(height: 12),
-                  Text(
-                    'Item perlu tindak lanjut',
-                    style: TextStyle(
-                      color: glass.textPrimary,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Item perlu tindak lanjut',
+                          style: TextStyle(
+                            color: glass.textPrimary,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      if (_lastUpdated != null)
+                        Text(
+                          'Diperbarui ${_lastUpdated!.toLocal().toString().substring(11, 19)}',
+                          style: TextStyle(color: glass.textMuted, fontSize: 11),
+                        ),
+                    ],
                   ),
+                  if (_loading) ...[
+                    const SizedBox(height: 6),
+                    const LinearProgressIndicator(minHeight: 2),
+                  ],
+                  if (_error != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      _error!,
+                      style: TextStyle(color: glass.danger, fontSize: 12),
+                    ),
+                  ],
                   const SizedBox(height: 6),
                   Expanded(
-                    child: FutureBuilder<List<OutboxData>>(
-                      future: _rejected,
-                      builder: (context, snapshot) {
-                        if (snapshot.connectionState != ConnectionState.done) {
-                          return const Center(child: CircularProgressIndicator());
-                        }
-                        final items = snapshot.data ?? const <OutboxData>[];
-                        if (items.isEmpty) {
-                          return Center(
+                    child: _items.isEmpty
+                        ? Center(
                             child: Text(
                               'Belum ada item perlu tindak lanjut',
                               style: TextStyle(color: glass.textMuted),
                             ),
-                          );
-                        }
-                        return ListView.separated(
-                          itemCount: items.length,
-                          separatorBuilder: (_, __) => const SizedBox(height: 8),
-                          itemBuilder: (context, index) {
-                            final item = items[index];
-                            return GlassCard(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    item.eventType,
-                                    style: TextStyle(
-                                      color: glass.textPrimary,
-                                      fontWeight: FontWeight.w600,
+                          )
+                        : ListView.separated(
+                            itemCount: _items.length,
+                            separatorBuilder: (_, __) => const SizedBox(height: 8),
+                            itemBuilder: (context, index) {
+                              final item = _items[index];
+                              return GlassCard(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      item.eventType,
+                                      style: TextStyle(
+                                        color: glass.textPrimary,
+                                        fontWeight: FontWeight.w600,
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    'Percobaan ${item.attempts} · ${item.lastError ?? 'Alasan belum tersedia'}',
-                                    style: TextStyle(color: glass.textSecondary, fontSize: 11.5),
-                                  ),
-                                ],
-                              ),
-                            );
-                          },
-                        );
-                      },
-                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'Percobaan ${item.attempts} · ${item.lastError ?? 'Alasan belum tersedia'}',
+                                      style: TextStyle(color: glass.textSecondary, fontSize: 11.5),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
                   ),
                 ],
               );

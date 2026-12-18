@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
@@ -188,7 +189,13 @@ class _SecPatAppState extends State<SecPatApp> {
       syncStateDao: database.syncStateDao,
       dutyServerConfirmed: (dutySessionId) async {
         final raw = await database.syncStateDao.getSyncState('duty_id_map');
-        return raw != null && raw.contains(dutySessionId);
+        if (raw == null) return false;
+        try {
+          final decoded = jsonDecode(raw);
+          return decoded is Map && decoded.containsKey(dutySessionId);
+        } catch (_) {
+          return false;
+        }
       },
     );
     _patrolBloc = PatrolBloc(

@@ -13,18 +13,22 @@ class IdentityHeader extends StatelessWidget {
     super.key,
     required this.name,
     required this.role,
-    required this.dutyLabel,
+    required this.presenceOnline,
     required this.checkpointLabel,
     required this.urgentCount,
     required this.onOpenDrawer,
     required this.onSyncTap,
+    this.dutyStatusLabel,
+    this.patrolStatusLabel,
     this.userId,
     this.syncIndicator = SyncIndicator.synced,
   });
 
   final String name;
   final String role;
-  final String dutyLabel;
+  final bool presenceOnline;
+  final String? dutyStatusLabel;
+  final String? patrolStatusLabel;
   final String checkpointLabel;
   final int urgentCount;
   final VoidCallback onOpenDrawer;
@@ -41,7 +45,6 @@ class IdentityHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final glass = GlassColors.of(context);
-    final isOnDuty = dutyLabel == 'On';
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 8, 4),
@@ -100,44 +103,49 @@ class IdentityHeader extends StatelessWidget {
                     fontSize: 14,
                   ),
                 ),
-                Row(
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 2,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
                       role,
                       style: TextStyle(color: glass.textMuted, fontSize: 10.5),
                     ),
-                    const SizedBox(width: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 1,
-                      ),
-                      decoration: BoxDecoration(
-                        color: isOnDuty ? glass.successBg : glass.input,
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(
-                          color: isOnDuty ? glass.successBorder : glass.border,
-                        ),
-                      ),
-                      child: Text(
-                        dutyLabel,
-                        style: TextStyle(
-                          color: isOnDuty ? glass.success : glass.textMuted,
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
+                    _HeaderBadge(
+                      label: presenceOnline ? 'Online' : 'Offline',
+                      color: presenceOnline ? glass.success : glass.textMuted,
+                      background: presenceOnline ? glass.successBg : glass.input,
+                      border: presenceOnline ? glass.successBorder : glass.border,
                     ),
-                    const SizedBox(width: 6),
-                    Icon(
-                      Icons.route_outlined,
-                      size: 11,
-                      color: glass.textMuted,
-                    ),
-                    const SizedBox(width: 2),
-                    Text(
-                      checkpointLabel,
-                      style: TextStyle(color: glass.textMuted, fontSize: 10),
+                    if (dutyStatusLabel != null)
+                      _HeaderBadge(
+                        label: dutyStatusLabel!,
+                        color: glass.accentText,
+                        background: glass.accentSoft,
+                        border: glass.accentBorder,
+                      ),
+                    if (patrolStatusLabel != null)
+                      _HeaderBadge(
+                        label: patrolStatusLabel!,
+                        color: glass.warning,
+                        background: glass.warningBg,
+                        border: glass.warningBorder,
+                      ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.route_outlined,
+                          size: 11,
+                          color: glass.textMuted,
+                        ),
+                        const SizedBox(width: 2),
+                        Text(
+                          checkpointLabel,
+                          style: TextStyle(color: glass.textMuted, fontSize: 10),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -163,6 +171,40 @@ class IdentityHeader extends StatelessWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+class _HeaderBadge extends StatelessWidget {
+  const _HeaderBadge({
+    required this.label,
+    required this.color,
+    required this.background,
+    required this.border,
+  });
+
+  final String label;
+  final Color color;
+  final Color background;
+  final Color border;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: border),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: color,
+          fontSize: 9.5,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     );
   }

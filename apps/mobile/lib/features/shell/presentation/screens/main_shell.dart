@@ -555,6 +555,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final glass = GlassColors.of(context);
     final dutyState = context.watch<DutyBloc>().state;
+    final syncState = context.watch<SyncBloc>().state;
     final activeDutyId = switch (dutyState) {
       DutyActive(:final dutySession) => dutySession.id,
       SchedulesLoaded(:final activeDutySession) => activeDutySession?.id,
@@ -598,7 +599,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
             ),
             Column(
               children: [
-                _buildHeader(),
+                _buildHeader(activeDutyId),
                 ShellTopTabs(
                   selectedIndex: _selectedIndex,
                   onSelected: (index) => setState(() {
@@ -634,6 +635,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                               onSetOnDuty: (online) =>
                                   unawaited(_setOnDuty(online)),
                               routeProgress: _completedRoundsStream(activeDutyId),
+                              online: syncState.effectiveConnection ==
+                                  SyncConnection.connected,
                             )
                           : const SizedBox.shrink(),
                     ],
@@ -647,7 +650,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     );
   }
 
-  Widget _buildHeader() {
+  Widget _buildHeader(String? activeDutyId) {
     return BlocBuilder<AuthBloc, AuthState>(
       builder: (context, authState) {
         final user = authState is Authenticated ? authState.user : null;
@@ -693,7 +696,11 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                       name: user?.name ?? 'Satpam',
                       role: user?.role ?? 'guard',
                       userId: user?.id,
-                      dutyLabel: _onDuty ? 'On' : 'Off',
+                      presenceOnline: _onDuty,
+                      dutyStatusLabel:
+                          activeDutyId != null ? 'Sedang bertugas' : null,
+                      patrolStatusLabel:
+                          active != null ? 'Sedang patroli' : null,
                       checkpointLabel:
                           active == null ? '–' : '$done/$required',
                       urgentCount: incidentState.urgentIncidents.length,
