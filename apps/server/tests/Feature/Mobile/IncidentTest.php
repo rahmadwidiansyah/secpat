@@ -363,6 +363,16 @@ class IncidentTest extends MobileTestCase
         $urgent = $this->withToken($token)->getJson('/api/v1/incidents/urgent')->assertOk()->json('data');
         $this->assertNotEmpty($urgent);
         $this->assertSame($id, $urgent[0]['id']);
+        $this->assertSame(1, $urgent[0]['recipients_total']);
+        $this->assertSame(0, $urgent[0]['recipients_acknowledged']);
+        $this->assertTrue($urgent[0]['can_acknowledge']);
+
+        $list = $this->withToken($token)->getJson('/api/v1/incidents')->assertOk()->json('data');
+        $listed = collect($list)->firstWhere('id', $id);
+        $this->assertNotNull($listed);
+        $this->assertSame(1, $listed['recipients_total']);
+        $this->assertSame(0, $listed['recipients_acknowledged']);
+        $this->assertTrue($listed['can_acknowledge']);
     }
 
     public function test_incident_media_ids_create_attachments(): void

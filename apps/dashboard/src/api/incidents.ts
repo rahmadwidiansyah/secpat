@@ -32,6 +32,10 @@ export interface Incident {
   actions?: Array<{ id:string; action_type:string; note?:string|null; actor?:{name?:string}|null; created_at:string; media?: IncidentActionMedia[] }>;
   assignments?: Array<{ id:string; assigned_to_user_id:string; status:string; assigned_at:string }>;
   allowed_status_transitions?: IncidentStatus[];
+  recipients_total?: number;
+  recipients_acknowledged?: number;
+  can_acknowledge?: boolean;
+  my_acknowledged_at?: string | null;
 }
 export interface IncidentDocument { id:string; version:number; document_number:string; status:string; generated_at?:string }
 

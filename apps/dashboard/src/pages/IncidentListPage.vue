@@ -203,6 +203,12 @@ function resetFilters() {
               >
                 {{ i.priority?.name }}
               </span>
+              <span
+                v-if="(i.recipients_total ?? 0) > 0"
+                class="badge badge-blue"
+              >
+                Konfirmasi {{ i.recipients_acknowledged ?? 0 }}/{{ i.recipients_total }}
+              </span>
               <span class="badge" :class="statusBadgeClass(i.status)">{{ formatStatusLabel(i.status) }}</span>
             </span>
           </RouterLink>

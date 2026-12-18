@@ -191,6 +191,13 @@ class IncidentRemoteDataSourceImpl implements IncidentRemoteDataSource {
       closedAt: json['closed_at'] != null
           ? DateTime.parse(json['closed_at'] as String)
           : null,
+      canAcknowledge: json['can_acknowledge'] == true,
+      recipientsTotal: (json['recipients_total'] as num?)?.toInt() ?? 0,
+      recipientsAcknowledged:
+          (json['recipients_acknowledged'] as num?)?.toInt() ?? 0,
+      myAcknowledgedAt: json['my_acknowledged_at'] != null
+          ? DateTime.parse(json['my_acknowledged_at'] as String)
+          : null,
       idempotencyKey: json['idempotency_key'] as String? ?? '',
     );
   }
