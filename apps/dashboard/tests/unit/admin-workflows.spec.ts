@@ -104,6 +104,29 @@ describe('schedule and assignment API helpers', () => {
     del.mockRestore();
   });
 
+  it('fans out the same routes as independent requests per guard', async () => {
+    const post = vi.spyOn(api, 'post')
+      .mockResolvedValueOnce({ data: { data: { id: 'a1' } } } as never)
+      .mockResolvedValueOnce({ data: { data: { id: 'a2' } } } as never);
+    const routes = [{ route_id: 'r1', expected_patrol_count: 2 }];
+
+    const result = await bulkCreateAssignments('s1', ['g1', 'g2'], routes);
+
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(post.mock.calls[0][1]).toMatchObject({
+      schedule_id: 's1',
+      guard_user_id: 'g1',
+      routes,
+    });
+    expect(post.mock.calls[1][1]).toMatchObject({
+      schedule_id: 's1',
+      guard_user_id: 'g2',
+      routes,
+    });
+    expect(result.map((item) => item.assignment_id)).toEqual(['a1', 'a2']);
+    post.mockRestore();
+  });
+
   it('reconciles a lost assignment response before retrying', async () => {
     const post = vi.spyOn(api, 'post')
       .mockResolvedValueOnce({ data: { data: { id: 'a1' } } } as never)
