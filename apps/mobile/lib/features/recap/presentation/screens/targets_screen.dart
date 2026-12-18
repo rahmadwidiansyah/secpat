@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/feature_empty_state.dart';
 import '../../../../core/widgets/glass_card.dart';
 import '../../../../core/widgets/page_header.dart';
 
@@ -63,13 +64,10 @@ class TargetsScreen extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
                 children: [
                   if (!_hasAssignment)
-                    Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Text(
-                        'Belum ada target hari ini.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: glass.textMuted),
-                      ),
+                    const FeatureEmptyState(
+                      icon: Icons.flag_outlined,
+                      title: 'Belum ada target',
+                      message: 'Target hari ini muncul setelah jadwal dan penugasan tersinkron ke perangkat.',
                     )
                   else ...[
                     GlassCard(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/feature_empty_state.dart';
 import '../../../../core/widgets/glass_card.dart';
 import '../../../../core/widgets/page_header.dart';
 import '../../domain/performance_recap.dart';
@@ -15,6 +16,34 @@ class RecapScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final glass = GlassColors.of(context);
     final maxCount = recap.dailyCounts.fold<int>(0, (a, b) => a > b ? a : b);
+    final hasActivity = recap.roundsCompleted > 0 ||
+        recap.checkpointsScanned > 0 ||
+        recap.dailyCounts.any((count) => count > 0);
+
+    if (!hasActivity) {
+      return Scaffold(
+        backgroundColor: glass.canvas,
+        body: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const PageHeader(
+                title: 'Rekap Kinerja',
+                subtitle: 'Tujuh hari terakhir',
+              ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(12, 0, 12, 24),
+                child: FeatureEmptyState(
+                  icon: Icons.insights_outlined,
+                  title: 'Belum ada aktivitas',
+                  message: 'Putaran dan checkpoint yang tercatat dalam tujuh hari terakhir akan muncul di sini.',
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
       backgroundColor: glass.canvas,

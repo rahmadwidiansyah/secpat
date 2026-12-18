@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:secpat_mobile/core/theme/app_theme.dart';
+import 'package:secpat_mobile/core/widgets/app_date_picker.dart';
+import 'package:secpat_mobile/core/widgets/feature_empty_state.dart';
 import 'package:secpat_mobile/core/widgets/glass_card.dart';
 import 'package:secpat_mobile/core/widgets/page_header.dart';
 
@@ -35,11 +37,9 @@ class _TaskHistoryScreenState extends State<TaskHistoryScreen> {
   }
 
   Future<void> _pickDate() async {
-    final picked = await showDatePicker(
-      context: context,
+    final picked = await showAppDatePicker(
+      context,
       initialDate: _selectedDate,
-      firstDate: DateTime.now().subtract(const Duration(days: 365)),
-      lastDate: DateTime.now().add(const Duration(days: 365)),
     );
     if (picked != null) {
       setState(() => _selectedDate = DateUtils.dateOnly(picked));
@@ -89,7 +89,11 @@ class _TaskHistoryScreenState extends State<TaskHistoryScreen> {
                   ),
                   const SizedBox(height: 8),
                   if (schedules.isEmpty)
-                    _EmptyNote('Belum ada jadwal pada tanggal ini.')
+                    const FeatureEmptyState(
+                      icon: Icons.event_busy_outlined,
+                      title: 'Tidak ada jadwal',
+                      message: 'Belum ada jadwal pada tanggal ini. Coba pilih tanggal lain.',
+                    )
                   else
                     for (final schedule in schedules) ...[
                       _ScheduleTile(entry: schedule, now: now),
@@ -98,7 +102,11 @@ class _TaskHistoryScreenState extends State<TaskHistoryScreen> {
                   const SizedBox(height: 10),
                   _SectionTitle('Riwayat Putaran'),
                   if (rounds.isEmpty)
-                    _EmptyNote('Belum ada putaran yang dikerjakan pada tanggal ini.')
+                    const FeatureEmptyState(
+                      icon: Icons.history_toggle_off,
+                      title: 'Belum ada riwayat putaran',
+                      message: 'Putaran yang selesai pada tanggal ini akan muncul di sini.',
+                    )
                   else
                     for (final round in rounds) ...[
                       _RoundTile(
@@ -248,22 +256,6 @@ class _DayChip extends StatelessWidget {
   }
 }
 
-class _EmptyNote extends StatelessWidget {
-  const _EmptyNote(this.message);
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    final glass = GlassColors.of(context);
-    return GlassCard(
-      child: Text(
-        message,
-        style: TextStyle(color: glass.textMuted, fontSize: 12),
-      ),
-    );
-  }
-}
 
 class _ScheduleTile extends StatelessWidget {
   const _ScheduleTile({required this.entry, required this.now});

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/feature_empty_state.dart';
 import '../../../../core/widgets/glass_card.dart';
 import '../../../../core/widgets/page_header.dart';
 import '../../../map/domain/site_layout.dart';
@@ -73,13 +74,20 @@ class SiteHubScreen extends StatelessWidget {
                           ),
                           if (building.zones.isEmpty)
                             Padding(
-                              padding: const EdgeInsets.only(top: 4),
-                              child: Text(
-                                'Belum ada zona tersinkron.',
-                                style: TextStyle(
-                                  color: glass.textMuted,
-                                  fontSize: 11,
-                                ),
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Row(
+                                children: [
+                                  Icon(Icons.meeting_room_outlined,
+                                      size: 14, color: glass.textMuted),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    'Belum ada zona tersinkron.',
+                                    style: TextStyle(
+                                      color: glass.textSecondary,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ],
                               ),
                             )
                           else
@@ -116,13 +124,10 @@ class SiteHubScreen extends StatelessWidget {
                     const SizedBox(height: 8),
                   ],
                   if (buildings.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Text(
-                        'Belum ada gedung tersinkron.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: glass.textMuted),
-                      ),
+                    const FeatureEmptyState(
+                      icon: Icons.location_city_outlined,
+                      title: 'Zona & Posko belum tersedia',
+                      message: 'Data gedung dan zona akan muncul setelah sinkronisasi master berhasil.',
                     ),
                 ],
               ),

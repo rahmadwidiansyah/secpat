@@ -161,7 +161,7 @@ void main() {
       ),
     ));
 
-    expect(find.text('Belum ada jadwal pada tanggal ini.'), findsOneWidget);
-    expect(find.text('Belum ada putaran yang dikerjakan pada tanggal ini.'), findsOneWidget);
+    expect(find.text('Tidak ada jadwal'), findsOneWidget);
+    expect(find.text('Belum ada riwayat putaran'), findsOneWidget);
   });
 }
