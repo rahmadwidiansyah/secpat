@@ -131,7 +131,7 @@ class OperationsReportService
             ->whereHas('schedule', fn (Builder $query) => $query->whereBetween('duty_date', [$from->toDateString(), $to->toDateString()]))
             ->when($filters['route_id'] ?? null, fn (Builder $query, string $id) => $query->whereHas('routes', fn (Builder $route) => $route->where('route_id', $id)))
             ->when($filters['guard_user_id'] ?? null, fn (Builder $query, string $id) => $query->where('guard_user_id', $id))
-            ->with(['schedule:id,duty_date', 'guardUser:id,name', 'routes.route:id,code,name', 'dutySession', 'patrolSessions']);
+            ->with(['schedule:id,duty_date,late_grace_minutes', 'guardUser:id,name', 'routes.route:id,code,name', 'dutySession', 'patrolSessions']);
     }
 
     /**
@@ -273,32 +273,44 @@ class OperationsReportService
      */
     private function assignmentExecution(Collection $assignments): array
     {
-        $rows = $assignments->flatMap(function (ScheduleAssignment $assignment): array {
+        $rows = $assignments->map(function (ScheduleAssignment $assignment): array {
             $decorated = $this->progress->decorateAssignment($assignment);
-            $guard = $decorated['guard_user']['name'] ?? $assignment->guard_user_id;
+            $routes = collect($decorated['routes'] ?? []);
+            $sessions = $routes->flatMap(fn (array $route) => collect($route['patrol_sessions'] ?? []));
+            $forced = $sessions
+                ->map(fn (array $session) => $session['force_complete_reason'] ?? null)
+                ->filter()
+                ->values()
+                ->all();
 
-            return collect($decorated['routes'] ?? [])->map(function (array $route) use ($decorated, $guard): array {
-                $sessions = collect($route['patrol_sessions'] ?? []);
-                $forced = $sessions
-                    ->map(fn (array $session) => $session['force_complete_reason'] ?? null)
-                    ->filter()
-                    ->values()
-                    ->all();
-
-                return [
-                    'guard_user_id' => $decorated['guard_user_id'],
-                    'guard' => $guard,
-                    'route_id' => $route['route_id'],
-                    'route' => trim(($route['route_code'] ?? '-').' '.($route['route_name'] ?? '')),
-                    'execution_status' => $decorated['execution_status'],
-                    'target_rounds' => $route['target'] ?? 0,
-                    'completed_rounds' => $route['completed_runs'] ?? 0,
-                    'patrol_sessions' => $sessions->count(),
-                    'patrol_sessions_detail' => $sessions->pluck('id')->implode(' '),
-                    'force_complete_reason' => implode(' | ', $forced),
-                ];
-            })->all();
+            return [
+                'assignment_id' => $assignment->id,
+                'guard_user_id' => $decorated['guard_user_id'],
+                'guard' => $decorated['guard_user']['name'] ?? $assignment->guard_user_id,
+                'route_ids' => $routes->pluck('route_id')->implode(' '),
+                'route' => $routes
+                    ->map(fn (array $route) => trim(($route['route_code'] ?? '-').' '.($route['route_name'] ?? '')))
+                    ->implode(', '),
+                'execution_status' => $decorated['execution_status'],
+                'target_rounds' => $routes->sum('target'),
+                'completed_rounds' => $routes->sum('completed_runs'),
+                'patrol_sessions' => $sessions->count(),
+                'patrol_sessions_detail' => $sessions->pluck('id')->implode(' '),
+                'force_complete_reason' => implode(' | ', $forced),
+            ];
         })->values();
+
+        $routeRows = $assignments->flatMap(function (ScheduleAssignment $assignment): array {
+            $decorated = $this->progress->decorateAssignment($assignment);
+
+            return collect($decorated['routes'] ?? [])->map(fn (array $route) => [
+                'route_id' => $route['route_id'],
+                'route' => trim(($route['route_code'] ?? '-').' '.($route['route_name'] ?? '')),
+                'execution_status' => $decorated['execution_status'],
+                'target_rounds' => $route['target'] ?? 0,
+                'completed_rounds' => $route['completed_runs'] ?? 0,
+            ])->all();
+        });
 
         return [
             'rows' => $rows->all(),
@@ -310,7 +322,7 @@ class OperationsReportService
                 'target_rounds' => $group->sum('target_rounds'),
                 'completed_rounds' => $group->sum('completed_rounds'),
             ])->values()->all(),
-            'by_route' => $rows->groupBy('route_id')->map(fn (Collection $group) => [
+            'by_route' => $routeRows->groupBy('route_id')->map(fn (Collection $group) => [
                 'route_id' => $group->first()['route_id'],
                 'route' => $group->first()['route'],
                 'assignments' => $group->count(),

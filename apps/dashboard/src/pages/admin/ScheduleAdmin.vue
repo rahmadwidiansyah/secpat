@@ -169,11 +169,30 @@ const executionFilterOptions = [
 ];
 
 watch(executionFilter, (value) => {
+  const current = typeof route.query.status === 'string' ? route.query.status : 'all';
+  if (current === value) return;
   const query = { ...route.query };
   if (value === 'all') delete query.status;
   else query.status = value;
   void router.replace({ query });
 });
+
+watch(
+  () => route.query.status,
+  (value) => {
+    const next = typeof value === 'string' ? value : 'all';
+    if (next !== executionFilter.value) executionFilter.value = next;
+  },
+);
+
+watch(
+  () => route.query.date,
+  (value) => {
+    if (typeof value === 'string' && value !== selectedDate.value) {
+      selectedDate.value = value;
+    }
+  },
+);
 
 // --- kalender bulan ---
 const cursor = ref({ year: new Date().getFullYear(), month: new Date().getMonth() });
@@ -193,6 +212,12 @@ const daySchedules = computed(() => {
 });
 const calendarTitle = computed(() => monthTitle(cursor.value.year, cursor.value.month));
 const selectedHeading = computed(() => formatDayHeading(selectedDate.value));
+const matchingAssignmentCount = computed(() => {
+  if (executionFilter.value === 'all') return null;
+  return daySchedules.value
+    .flatMap((schedule) => schedule.assignments ?? [])
+    .filter((assignment) => assignment.execution_status === executionFilter.value).length;
+});
 
 function cellSchedules(cell: CalendarCell): Schedule[] {
   return schedulesByDate.value.get(cell.date) ?? [];
@@ -210,11 +235,13 @@ function goToday() {
   const now = new Date();
   cursor.value = { year: now.getFullYear(), month: now.getMonth() };
   selectedDate.value = todayLocalDate();
+  void router.replace({ query: { ...route.query, date: selectedDate.value } });
   void load();
 }
 
 function selectDay(cell: CalendarCell) {
   selectedDate.value = cell.date;
+  void router.replace({ query: { ...route.query, date: cell.date } });
   if (!cell.inMonth) {
     const [y, m] = cell.date.split('-').map(Number);
     cursor.value = { year: y, month: m - 1 };
@@ -604,6 +631,7 @@ async function saveAssignment() {
       }
 
       if (failed.length) {
+        assignmentForm.value.guard_user_ids = failed.map((item) => item.guard_user_id);
         const failedDetail = failed
           .map((failure) => {
             const name = guards.value.find((guard) => guard.id === failure.guard_user_id)?.name ?? 'Satpam';
@@ -716,6 +744,9 @@ async function doCancelAssignment() {
             {{ option.label }}
           </button>
         </div>
+        <p v-if="matchingAssignmentCount !== null" class="meta">
+          {{ matchingAssignmentCount }} penugasan cocok dengan filter ini.
+        </p>
         <p v-if="!daySchedules.length" class="meta">
           Tidak ada jadwal pada tanggal ini.
           <template v-if="executionFilter !== 'all'">

@@ -13,6 +13,7 @@ import PageTopbar from '../../components/layout/PageTopbar.vue';
 import EmptyState from '../../components/state/EmptyState.vue';
 import ErrorState from '../../components/state/ErrorState.vue';
 import LoadingState from '../../components/state/LoadingState.vue';
+import { executionStatusBadgeClass, executionStatusLabel } from '../../lib/assignmentStatus';
 
 type Option = { id: string; code?: string; name: string; username?: string };
 
@@ -210,10 +211,10 @@ async function exportCsv() {
               </tr>
             </thead>
             <tbody>
-              <tr v-for="row in report.assignment_execution.rows" :key="`${row.guard_user_id}-${row.route_id}`">
+              <tr v-for="row in report.assignment_execution.rows" :key="row.assignment_id">
                 <td><strong>{{ row.guard }}</strong></td>
                 <td class="mono">{{ row.route }}</td>
-                <td><span class="badge badge-blue">{{ row.execution_status }}</span></td>
+                <td><span class="badge" :class="executionStatusBadgeClass(row.execution_status)">{{ executionStatusLabel(row.execution_status) }}</span></td>
                 <td class="mono">{{ row.target_rounds }}</td>
                 <td class="mono">{{ row.completed_rounds }}</td>
                 <td class="mono">{{ row.patrol_sessions }}</td>

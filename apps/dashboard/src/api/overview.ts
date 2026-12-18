@@ -33,6 +33,7 @@ export interface OverviewAssignmentSummary {
 export interface Overview {
   generated_at: string;
   on_duty: OverviewOnDuty[];
+  online_count: number;
   duty_active_count: number;
   assignment_summary: OverviewAssignmentSummary;
   patrol_today: {
@@ -44,7 +45,7 @@ export interface Overview {
   device_alerts: { pending: number; revoked: number; stale: number };
 }
 
-export async function getOverview(): Promise<Overview> {
-  const { data } = await api.get('/admin/overview');
+export async function getOverview(date?: string): Promise<Overview> {
+  const { data } = await api.get('/admin/overview', { params: date ? { date } : undefined });
   return data.data;
 }

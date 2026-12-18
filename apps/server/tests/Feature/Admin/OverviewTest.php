@@ -76,6 +76,7 @@ class OverviewTest extends MobileTestCase
             ->getJson('/api/v1/admin/overview')
             ->assertOk()
             ->assertJsonCount(2, 'data.on_duty')
+            ->assertJsonPath('data.online_count', 2)
             ->assertJsonPath('data.patrol_today.total', 1)
             ->assertJsonPath('data.patrol_today.in_progress', 1)
             ->assertJsonPath('data.patrol_today.review_required', 1)

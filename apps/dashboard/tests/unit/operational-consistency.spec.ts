@@ -19,9 +19,12 @@ describe('cross-page operational consistency', () => {
   it('keeps the assignment summary contract on every page', () => {
     expect(overview).toContain('assignment_summary');
     expect(overview).toContain('by_execution_status');
+    expect(overview).toContain('online_count');
     expect(schedule).toContain('executionFilter');
     expect(schedule).toContain('assignmentStatus');
+    expect(schedule).toContain('matchingAssignmentCount');
     expect(reports).toContain('assignment_execution');
     expect(reports).toContain('execution_status');
+    expect(reports).toContain('row.assignment_id');
   });
 });

@@ -70,42 +70,50 @@ export async function bulkCreateAssignments(
   guard_user_ids: string[],
   routes: AssignmentRouteInput[],
 ): Promise<AssignmentBatchOutcome[]> {
-  return Promise.all(
-    guard_user_ids.map(async (guard_user_id): Promise<AssignmentBatchOutcome> => {
+  const attempts = await Promise.all(
+    guard_user_ids.map(async (guard_user_id) => {
       try {
         const assignment = await createAssignment({ schedule_id, guard_user_id, routes });
         return {
           guard_user_id,
-          outcome: 'created',
+          outcome: 'created' as const,
           assignment_id: assignment?.id,
         };
       } catch (err: any) {
-        const message: string =
-          err?.response?.data?.message ?? err?.message ?? 'Gagal.';
-        const status = err?.response?.status;
-        const code = err?.response?.data?.code;
-        const uncertain = status == null || status >= 500 || code === 'GUARD_ALREADY_ASSIGNED';
-
-        if (uncertain) {
-          try {
-            const rows = await list('/admin/assignments', { schedule_id });
-            const existing = rows.find((row: any) => row.guard_user_id === guard_user_id);
-            if (existing) {
-              return {
-                guard_user_id,
-                outcome: 'exists',
-                assignment_id: existing.id,
-              };
-            }
-          } catch {
-            // Rekonsiliasi gagal: laporkan kegagalan asli, jangan retry buta.
-          }
-        }
-
-        return { guard_user_id, outcome: 'failed', message };
+        return {
+          guard_user_id,
+          outcome: 'uncertain' as const,
+          message: err?.response?.data?.message ?? err?.message ?? 'Gagal.',
+        };
       }
     }),
   );
+
+  const uncertain = attempts.filter((item) => item.outcome === 'uncertain');
+  if (!uncertain.length) {
+    return attempts.map((item) => ({
+      guard_user_id: item.guard_user_id,
+      outcome: 'created' as const,
+      assignment_id: item.assignment_id,
+    }));
+  }
+
+  try {
+    const rows = await list('/admin/assignments', { schedule_id, per_page: 200 });
+    return attempts.map((item) => {
+      if (item.outcome !== 'uncertain') return item;
+      const existing = rows.find((row: any) => row.guard_user_id === item.guard_user_id);
+      return existing
+        ? { guard_user_id: item.guard_user_id, outcome: 'exists' as const, assignment_id: existing.id }
+        : { guard_user_id: item.guard_user_id, outcome: 'failed' as const, message: item.message };
+    });
+  } catch {
+    return attempts.map((item) =>
+      item.outcome === 'uncertain'
+        ? { guard_user_id: item.guard_user_id, outcome: 'failed' as const, message: item.message }
+        : item,
+    );
+  }
 }
 
 /** Ambil daftar penugasan untuk satu jadwal, dipakai oleh expand row ScheduleAdmin. */

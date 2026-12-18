@@ -22,9 +22,18 @@ import EmptyState from '../components/state/EmptyState.vue';
 import ErrorState from '../components/state/ErrorState.vue';
 import LoadingState from '../components/state/LoadingState.vue';
 
+const localDate = computed(() => {
+  const date = new Date();
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, '0'),
+    String(date.getDate()).padStart(2, '0'),
+  ].join('-');
+});
+
 const { data, isLoading, isError, isFetching, refetch } = useQuery({
-  queryKey: ['overview'],
-  queryFn: getOverview,
+  queryKey: ['overview', localDate],
+  queryFn: () => getOverview(localDate.value),
   refetchInterval: 30000,
   refetchIntervalInBackground: false,
   staleTime: 10000,
@@ -44,12 +53,8 @@ const executionCards = computed(() => {
   ];
 });
 
-const filterDate = computed(
-  () => data.value?.generated_at?.slice(0, 10) ?? new Date().toISOString().slice(0, 10),
-);
-
 function scheduleFilter(status: string) {
-  return { path: '/admin/schedules', query: { date: filterDate.value, status } };
+  return { path: '/admin/schedules', query: { date: localDate.value, status } };
 }
 </script>
 
@@ -70,7 +75,7 @@ function scheduleFilter(status: string) {
     <template v-else-if="data">
       <section class="kpi-grid" aria-label="Ringkasan angka">
         <article class="stat-card card">
-          <span class="stat-value">{{ data.on_duty.length }}</span>
+          <span class="stat-value">{{ data.online_count }}</span>
           <span class="stat-label">Petugas online</span>
           <span class="stat-sub">aplikasi sedang online</span>
         </article>

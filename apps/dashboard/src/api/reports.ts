@@ -7,7 +7,7 @@ export interface ReportMetrics {
   sequence_violations: number; incidents: number; resolved_incidents: number; avg_resolution_minutes: number;
 }
 export interface AssignmentExecutionRow {
-  guard_user_id: string; guard: string; route_id: string; route: string;
+  assignment_id: string; guard_user_id: string; guard: string; route_ids: string; route: string;
   execution_status: string; target_rounds: number; completed_rounds: number;
   patrol_sessions: number; patrol_sessions_detail: string; force_complete_reason: string;
 }
