@@ -19,7 +19,6 @@ List<Incident> applyIncidentFilter(
   List<Incident> items,
   IncidentFilter filter, {
   Set<String> urgentPriorityIds = const {},
-  bool includeVerifiedInProgress = false,
 }) {
   switch (filter) {
     case IncidentFilter.all:
@@ -32,7 +31,7 @@ List<Incident> applyIncidentFilter(
       return items.where((i) {
         final status = IncidentStatus.fromWire(i.status);
         return status == IncidentStatus.inProgress ||
-            (includeVerifiedInProgress && status == IncidentStatus.verified);
+            status == IncidentStatus.verified;
       }).toList(growable: false);
     case IncidentFilter.resolved:
       return items.where((i) {
@@ -134,6 +133,14 @@ class _IncidentFeedScreenState extends State<IncidentFeedScreen> {
                 ],
               ),
             ),
+            if (_filter == IncidentFilter.inProgress)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+                child: Text(
+                  'Diproses berarti sudah diverifikasi atau sedang ditindaklanjuti.',
+                  style: TextStyle(color: glass.textMuted, fontSize: 11),
+                ),
+              ),
             if (_fromCache)
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
