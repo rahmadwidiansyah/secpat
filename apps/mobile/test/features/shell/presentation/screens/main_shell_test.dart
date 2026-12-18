@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
+import 'package:secpat_mobile/core/database/app_database.dart' hide SyncState, User;
 import 'package:secpat_mobile/features/auth/domain/entities/user.dart';
 import 'package:secpat_mobile/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:secpat_mobile/features/auth/presentation/bloc/auth_state.dart';
@@ -116,7 +117,7 @@ void main() {
         )).thenAnswer((_) async => []);
   });
 
-  Widget harness() {
+  Widget harness({AppDatabase? database}) {
     return MultiBlocProvider(
       providers: [
         BlocProvider<AuthBloc>.value(value: authBloc),
@@ -131,7 +132,7 @@ void main() {
           RepositoryProvider<PresenceRepository>.value(value: presenceRepository),
           RepositoryProvider<SosRepository>.value(value: sosRepository),
         ],
-        child: const MaterialApp(home: MainShell()),
+        child: MaterialApp(home: MainShell(database: database)),
       ),
     );
   }
@@ -173,20 +174,22 @@ void main() {
     expect(find.text('Panggil Posko (SOS)'), findsOneWidget);
   });
 
-  testWidgets('Jadwal & Tugas membuka tab Tugas, bukan layar legacy',
+  testWidgets('Jadwal & Tugas membuka daftar per tanggal',
       (tester) async {
-    await tester.pumpWidget(harness());
+    final database = AppDatabase.forTesting();
+    addTearDown(database.close);
+    await tester.pumpWidget(harness(database: database));
     await tester.pump();
 
     await tester.tap(find.byTooltip('Buka menu'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.text('Jadwal & Tugas'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
 
-    expect(find.byType(TasksTab), findsOneWidget);
-    expect(find.byType(TaskHistoryScreen), findsNothing);
+    expect(find.byType(TaskHistoryScreen), findsOneWidget);
+    expect(find.text('Hari ini'), findsWidgets);
+    expect(find.byType(TasksTab), findsNothing);
   });
 
   testWidgets('drawer membuka layar profil lama sebagai rute', (tester) async {

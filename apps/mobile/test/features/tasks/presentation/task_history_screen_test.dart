@@ -74,6 +74,38 @@ void main() {
     expect(find.text('3 checkpoint · 2 foto'), findsOneWidget);
   });
 
+  testWidgets('filter tanggal menampilkan tugas hari ini, besok, dan kemarin',
+      (tester) async {
+    await tester.pumpWidget(wrap(
+      TaskHistoryScreen(
+        schedules: [
+          schedule(
+            id: 'kemarin',
+            startOffset: const Duration(days: -1),
+            endOffset: const Duration(days: -1, hours: 4),
+          ),
+          schedule(id: 'hari-ini'),
+          schedule(
+            id: 'besok',
+            startOffset: const Duration(days: 1),
+            endOffset: const Duration(days: 1, hours: 4),
+          ),
+        ],
+        rounds: const [],
+        loadRoundCheckpoints: (_) async => const [],
+      ),
+    ));
+
+    expect(find.text('Rute hari-ini'), findsOneWidget);
+    expect(find.text('Rute kemarin'), findsNothing);
+
+    await tester.tap(find.text('Besok'));
+    await tester.pump();
+
+    expect(find.text('Rute besok'), findsOneWidget);
+    expect(find.text('Rute hari-ini'), findsNothing);
+  });
+
   testWidgets('mengetuk putaran membuka detail checkpoint dan foto',
       (tester) async {
     await tester.pumpWidget(wrap(
@@ -129,7 +161,7 @@ void main() {
       ),
     ));
 
-    expect(find.text('Belum ada jadwal untuk akun ini.'), findsOneWidget);
-    expect(find.text('Belum ada putaran yang dikerjakan.'), findsOneWidget);
+    expect(find.text('Belum ada jadwal pada tanggal ini.'), findsOneWidget);
+    expect(find.text('Belum ada putaran yang dikerjakan pada tanggal ini.'), findsOneWidget);
   });
 }

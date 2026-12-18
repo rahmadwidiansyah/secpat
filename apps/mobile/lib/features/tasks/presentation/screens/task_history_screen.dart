@@ -9,7 +9,7 @@ import 'round_history_detail_screen.dart';
 
 /// Full "Jadwal & Tugas" page: every assignment, plus the rounds already
 /// worked and their checkpoint/photo detail. The home tab stays today-only.
-class TaskHistoryScreen extends StatelessWidget {
+class TaskHistoryScreen extends StatefulWidget {
   const TaskHistoryScreen({
     super.key,
     required this.schedules,
@@ -23,9 +23,47 @@ class TaskHistoryScreen extends StatelessWidget {
       loadRoundCheckpoints;
 
   @override
+  State<TaskHistoryScreen> createState() => _TaskHistoryScreenState();
+}
+
+class _TaskHistoryScreenState extends State<TaskHistoryScreen> {
+  DateTime _selectedDate = DateUtils.dateOnly(DateTime.now());
+
+  bool _onSelectedDate(DateTime? value) {
+    if (value == null) return false;
+    return DateUtils.isSameDay(value.toLocal(), _selectedDate);
+  }
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _selectedDate,
+      firstDate: DateTime.now().subtract(const Duration(days: 365)),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+    );
+    if (picked != null) {
+      setState(() => _selectedDate = DateUtils.dateOnly(picked));
+    }
+  }
+
+  void _selectDay(int offset) {
+    setState(() {
+      _selectedDate = DateUtils.dateOnly(
+        DateTime.now().add(Duration(days: offset)),
+      );
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final glass = GlassColors.of(context);
     final now = DateTime.now().toUtc();
+    final schedules = widget.schedules
+        .where((entry) => _onSelectedDate(entry.windowStartAt))
+        .toList(growable: false);
+    final rounds = widget.rounds
+        .where((entry) => _onSelectedDate(entry.startedAt ?? entry.completedAt))
+        .toList(growable: false);
 
     return Scaffold(
       backgroundColor: glass.canvas,
@@ -35,15 +73,23 @@ class TaskHistoryScreen extends StatelessWidget {
           children: [
             const PageHeader(
               title: 'Jadwal & Tugas',
-              subtitle: 'Semua jadwal dan riwayat putaran',
+              subtitle: 'Jadwal dan riwayat per tanggal',
             ),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
                 children: [
                   _SectionTitle('Jadwal'),
+                  _DateFilter(
+                    selectedDate: _selectedDate,
+                    onPickDate: _pickDate,
+                    onSelectYesterday: () => _selectDay(-1),
+                    onSelectToday: () => _selectDay(0),
+                    onSelectTomorrow: () => _selectDay(1),
+                  ),
+                  const SizedBox(height: 8),
                   if (schedules.isEmpty)
-                    _EmptyNote('Belum ada jadwal untuk akun ini.')
+                    _EmptyNote('Belum ada jadwal pada tanggal ini.')
                   else
                     for (final schedule in schedules) ...[
                       _ScheduleTile(entry: schedule, now: now),
@@ -52,7 +98,7 @@ class TaskHistoryScreen extends StatelessWidget {
                   const SizedBox(height: 10),
                   _SectionTitle('Riwayat Putaran'),
                   if (rounds.isEmpty)
-                    _EmptyNote('Belum ada putaran yang dikerjakan.')
+                    _EmptyNote('Belum ada putaran yang dikerjakan pada tanggal ini.')
                   else
                     for (final round in rounds) ...[
                       _RoundTile(
@@ -61,7 +107,7 @@ class TaskHistoryScreen extends StatelessWidget {
                           MaterialPageRoute<void>(
                             builder: (_) => RoundHistoryDetailScreen(
                               round: round,
-                              loadCheckpoints: loadRoundCheckpoints,
+                              loadCheckpoints: widget.loadRoundCheckpoints,
                             ),
                           ),
                         ),
@@ -94,6 +140,108 @@ class _SectionTitle extends StatelessWidget {
           color: glass.textPrimary,
           fontWeight: FontWeight.w800,
           fontSize: 14,
+        ),
+      ),
+    );
+  }
+}
+
+class _DateFilter extends StatelessWidget {
+  const _DateFilter({
+    required this.selectedDate,
+    required this.onPickDate,
+    required this.onSelectYesterday,
+    required this.onSelectToday,
+    required this.onSelectTomorrow,
+  });
+
+  final DateTime selectedDate;
+  final VoidCallback onPickDate;
+  final VoidCallback onSelectYesterday;
+  final VoidCallback onSelectToday;
+  final VoidCallback onSelectTomorrow;
+
+  @override
+  Widget build(BuildContext context) {
+    final glass = GlassColors.of(context);
+    final isToday = DateUtils.isSameDay(selectedDate, DateTime.now());
+
+    return GlassCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InkWell(
+            onTap: onPickDate,
+            borderRadius: BorderRadius.circular(8),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                children: [
+                  Icon(Icons.calendar_month_outlined, size: 18, color: glass.accentText),
+                  const SizedBox(width: 8),
+                  Text(
+                    DateFormat('dd MMM yyyy').format(selectedDate),
+                    style: TextStyle(
+                      color: glass.textPrimary,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(Icons.expand_more, size: 18, color: glass.textSecondary),
+                  const Spacer(),
+                  Text(
+                    isToday ? 'Hari ini' : 'Pilih tanggal',
+                    style: TextStyle(color: glass.textSecondary, fontSize: 11),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            children: [
+              _DayChip(label: 'Kemarin', onTap: onSelectYesterday),
+              _DayChip(label: 'Hari ini', onTap: onSelectToday, active: isToday),
+              _DayChip(label: 'Besok', onTap: onSelectTomorrow),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DayChip extends StatelessWidget {
+  const _DayChip({required this.label, required this.onTap, this.active = false});
+
+  final String label;
+  final VoidCallback onTap;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final glass = GlassColors.of(context);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(999),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: active ? glass.accentSoft : glass.input,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: active ? glass.accentBorder : glass.border,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: active ? glass.accentText : glass.textSecondary,
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
     );
