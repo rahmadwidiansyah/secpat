@@ -31,6 +31,7 @@ import {
   type IncidentStatus,
 } from '../api/incidents';
 import { list as listAdmin, uploadMedia } from '../api/admin';
+import { errorMessage } from '../api/errors';
 import { formatDateTime } from '../lib/datetime';
 import { formatStatusLabel, incidentAssignmentStatusLabel, statusBadgeClass } from '../lib/status';
 import PageTopbar from '../components/layout/PageTopbar.vue';
@@ -64,7 +65,7 @@ const acknowledgedCount = computed(() =>
   inc.value?.recipients?.filter(r => r.acknowledged_at).length ?? 0,
 );
 const availableGuards = computed(() =>
-  guards.value.filter(g => !inc.value?.assignments?.some(a => a.assigned_to_user_id === g.id)),
+  guards.value.filter(g => !inc.value?.assignments?.some(a => a.assigned_to_user_id === g.id && a.status !== 'cancelled')),
 );
 
 function guardName(id: string): string {
@@ -86,6 +87,11 @@ const msgError = ref(false);
 
 // assignment
 const assigned = ref('');
+const pendingAssignment = ref<{ id: string; status: 'completed' | 'cancelled' } | null>(null);
+
+function askMarkAssignment(id: string, status: 'completed' | 'cancelled') {
+  pendingAssignment.value = { id, status };
+}
 
 // action
 const actionType = ref('note');
@@ -210,7 +216,7 @@ async function saveStatus() {
     statusOpen.value = false;
     await load();
   } catch (e: any) {
-    setMsg(e?.response?.data?.message ?? 'Gagal menyimpan status.', true);
+    setMsg(errorMessage(e, 'Gagal menyimpan status.'), true);
   } finally {
     submitting.value = false;
   }
@@ -236,7 +242,7 @@ async function savePriority() {
     priorityOpen.value = false;
     await load();
   } catch (e: any) {
-    setMsg(e?.response?.data?.message ?? 'Gagal menyimpan prioritas.', true);
+    setMsg(errorMessage(e, 'Gagal menyimpan prioritas.'), true);
   } finally {
     submitting.value = false;
   }
@@ -250,7 +256,7 @@ async function doReject() {
     setMsg('Insiden ditolak. Tercatat audit.');
     await load();
   } catch (e: any) {
-    setMsg(e?.response?.data?.message ?? 'Gagal menolak insiden.', true);
+    setMsg(errorMessage(e, 'Gagal menolak insiden.'), true);
   } finally {
     submitting.value = false;
   }
@@ -266,21 +272,23 @@ async function doAssign() {
     assignOpen.value = false;
     await load();
   } catch (e: any) {
-    setMsg(e?.response?.data?.message ?? 'Gagal menambah penugasan.', true);
+    setMsg(errorMessage(e, 'Gagal menambah penugasan.'), true);
   } finally {
     submitting.value = false;
   }
 }
 
-async function doMarkAssignment(assignmentId: string, newStatus: string) {
-  if (!inc.value) return;
+async function doMarkAssignment() {
+  const pending = pendingAssignment.value;
+  if (!inc.value || !pending) return;
   submitting.value = true;
   try {
-    await updateIncidentAssignment(inc.value.id, assignmentId, newStatus);
+    await updateIncidentAssignment(inc.value.id, pending.id, pending.status);
     setMsg('Status tindak lanjut diperbarui.');
+    pendingAssignment.value = null;
     await load();
   } catch (e: any) {
-    setMsg(e?.response?.data?.message ?? 'Gagal memperbarui status tindak lanjut.', true);
+    setMsg(errorMessage(e, 'Gagal memperbarui status tindak lanjut.'), true);
   } finally {
     submitting.value = false;
   }
@@ -301,7 +309,7 @@ async function doAddAction() {
     actionOpen.value = false;
     await load();
   } catch (e: any) {
-    setMsg(e?.response?.data?.message ?? 'Gagal mencatat tindakan.', true);
+    setMsg(errorMessage(e, 'Gagal mencatat tindakan.'), true);
   } finally {
     submitting.value = false;
   }
@@ -315,7 +323,7 @@ async function doPdf() {
     docs.value = await listDocuments(inc.value.id);
     setMsg('Dokumen PDF dibuat.');
   } catch (e: any) {
-    setMsg(e?.response?.data?.message ?? 'Gagal membuat PDF.', true);
+    setMsg(errorMessage(e, 'Gagal membuat PDF.'), true);
   } finally {
     submitting.value = false;
   }
@@ -545,7 +553,7 @@ function actionTypeLabel(type: string): string {
                     type="button"
                     class="secondary"
                     :disabled="submitting"
-                    @click="doMarkAssignment(item.id, 'completed')"
+                    @click="askMarkAssignment(item.id, 'completed')"
                   >
                     Tandai selesai
                   </button>
@@ -554,7 +562,7 @@ function actionTypeLabel(type: string): string {
                     type="button"
                     class="danger"
                     :disabled="submitting"
-                    @click="doMarkAssignment(item.id, 'cancelled')"
+                    @click="askMarkAssignment(item.id, 'cancelled')"
                   >
                     Batalkan
                   </button>
@@ -599,7 +607,6 @@ function actionTypeLabel(type: string): string {
               <option value="in_progress">Dalam proses</option>
               <option value="resolved">Selesai</option>
               <option value="closed">Ditutup</option>
-              <option value="rejected">Ditolak</option>
             </select>
           </label>
           <p class="meta">Perubahan status akan divalidasi server.</p>
@@ -752,6 +759,17 @@ function actionTypeLabel(type: string): string {
         message="Membuat versi PDF baru. Versi lama tidak ditimpa."
         confirm-label="Buat PDF"
         @confirm="doPdf"
+      />
+      <ConfirmDialog
+        :open="pendingAssignment !== null"
+        title="Ubah status tindak lanjut"
+        :message="pendingAssignment?.status === 'cancelled'
+          ? 'Batalkan tindak lanjut ini? Status batal bersifat final.'
+          : 'Tandai tindak lanjut ini selesai?'"
+        :danger="pendingAssignment?.status === 'cancelled'"
+        :confirm-label="pendingAssignment?.status === 'cancelled' ? 'Batalkan' : 'Tandai selesai'"
+        @update:open="(open: boolean) => { if (!open) pendingAssignment = null; }"
+        @confirm="doMarkAssignment"
       />
       <ConfirmDialog
         v-model:open="confirmReject"

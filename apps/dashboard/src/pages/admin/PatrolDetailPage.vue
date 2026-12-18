@@ -566,7 +566,7 @@ function stepEvidence(delta: number) {
               <div><dt>Mode urutan</dt><dd>{{ formatStatusLabel(session.sequence_mode_snapshot) }}</dd></div>
               <div v-for="([key, value]) in summaryEntries" :key="key">
                 <dt>{{ formatStatusLabel(String(key)) }}</dt>
-                <dd>{{ value }}</dd>
+                <dd>{{ typeof value === 'boolean' ? (value ? 'Ya' : 'Tidak') : value }}</dd>
               </div>
               <div v-if="forceCompleted">
                 <dt>Dihentikan supervisor</dt>

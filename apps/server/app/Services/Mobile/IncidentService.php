@@ -21,6 +21,7 @@ use App\Models\IncidentRecipient;
 use App\Models\MediaAsset;
 use App\Models\User;
 use App\Support\AuditLogger;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -210,7 +211,7 @@ class IncidentService
     /**
      * @param  array<string, mixed>  $filters
      */
-    public function list(User $user, array $filters = [])
+    public function list(array $filters = [])
     {
         $query = Incident::query()
             ->with(['category', 'priority', 'reporter:id,name'])
@@ -247,8 +248,6 @@ class IncidentService
 
     public function show(User $user, Incident $incident): Incident
     {
-        $this->authorizeView($user, $incident);
-
         $incident->load([
             'category', 'priority',
             'reporter:id,name,username',
@@ -369,11 +368,10 @@ class IncidentService
         $attributes = ['status' => $status];
         if ($status === 'resolved') {
             $attributes['resolved_at'] = now();
-        }
-        if ($status === 'closed') {
+            $attributes['closed_at'] = null;
+        } elseif ($status === 'closed') {
             $attributes['closed_at'] = now();
-        }
-        if (in_array($status, ['submitted', 'verified', 'in_progress'], true)) {
+        } else {
             $attributes['resolved_at'] = null;
             $attributes['closed_at'] = null;
         }
@@ -414,35 +412,47 @@ class IncidentService
             throw new ApiException('INVALID_ASSIGNEE', 422);
         }
 
-        $duplicate = IncidentAssignment::query()
-            ->where('incident_id', $incident->id)
-            ->where('assigned_to_user_id', $assignedTo)
-            ->where('status', '!=', 'cancelled')
-            ->exists();
+        try {
+            $assignment = DB::transaction(function () use ($actor, $incident, $assignedTo): IncidentAssignment {
+                // Serialize concurrent assignments for the same guard. The
+                // partial unique index is the final guard.
+                User::query()->whereKey($assignedTo)->lockForUpdate()->first();
 
-        if ($duplicate) {
-            throw new ApiException('ASSIGNMENT_ALREADY_EXISTS', 422);
+                $duplicate = IncidentAssignment::query()
+                    ->where('incident_id', $incident->id)
+                    ->where('assigned_to_user_id', $assignedTo)
+                    ->where('status', '!=', 'cancelled')
+                    ->exists();
+
+                if ($duplicate) {
+                    throw new ApiException('ASSIGNMENT_ALREADY_EXISTS', 422);
+                }
+
+                $assignment = IncidentAssignment::create([
+                    'incident_id' => $incident->id,
+                    'assigned_to_user_id' => $assignedTo,
+                    'assigned_by_user_id' => $actor->id,
+                    'status' => 'assigned',
+                    'assigned_at' => now(),
+                ]);
+
+                IncidentAction::create([
+                    'incident_id' => $incident->id,
+                    'actor_user_id' => $actor->id,
+                    'action_type' => 'assigned',
+                    'metadata' => ['assigned_to_user_id' => $assignedTo],
+                    'created_at' => now(),
+                ]);
+
+                return $assignment;
+            });
+        } catch (QueryException $e) {
+            if ($e->getCode() === '23505') {
+                throw new ApiException('ASSIGNMENT_ALREADY_EXISTS', 422);
+            }
+
+            throw $e;
         }
-
-        $assignment = DB::transaction(function () use ($actor, $incident, $assignedTo): IncidentAssignment {
-            $assignment = IncidentAssignment::create([
-                'incident_id' => $incident->id,
-                'assigned_to_user_id' => $assignedTo,
-                'assigned_by_user_id' => $actor->id,
-                'status' => 'assigned',
-                'assigned_at' => now(),
-            ]);
-
-            IncidentAction::create([
-                'incident_id' => $incident->id,
-                'actor_user_id' => $actor->id,
-                'action_type' => 'assigned',
-                'metadata' => ['assigned_to_user_id' => $assignedTo],
-                'created_at' => now(),
-            ]);
-
-            return $assignment;
-        });
 
         AuditLogger::log('incident.assigned', $incident, [], ['assigned_to_user_id' => $assignedTo], $actor);
 
@@ -622,13 +632,6 @@ class IncidentService
             'recipient_user_ids' => $recipientIds,
             'received_at_server' => $incident->received_at_server?->toIso8601ZuluString(),
         ]);
-    }
-
-    private function authorizeView(User $user, Incident $incident): void
-    {
-        // Every authenticated user (supervisor or guard) may read every
-        // incident report; acknowledgements remain restricted to recipients.
-        unset($incident);
     }
 
     private function resolvePriority(?string $value): ?IncidentPriority

@@ -149,6 +149,36 @@ class IncidentDetailTest extends ApiTestCase
             ->assertJsonPath('data.closed_at', null);
     }
 
+    public function test_closing_then_resolving_or_rejecting_clears_closed_timestamp(): void
+    {
+        [$reporter, $token] = $this->guardWithToken();
+        $id = $this->withToken($token)
+            ->postJson('/api/v1/incidents', ['title' => 'x', 'description' => 'y'])
+            ->assertCreated()->json('data.id');
+
+        [, $supervisorToken] = $this->supervisorWithToken();
+
+        $this->withToken($supervisorToken)
+            ->patchJson("/api/v1/admin/incidents/{$id}/status", ['status' => 'closed'])
+            ->assertOk();
+
+        $this->withToken($supervisorToken)
+            ->patchJson("/api/v1/admin/incidents/{$id}/status", ['status' => 'resolved'])
+            ->assertOk()
+            ->assertJsonPath('data.closed_at', null)
+            ->assertJsonPath('data.resolved_at', fn ($value) => $value !== null);
+
+        $this->withToken($supervisorToken)
+            ->patchJson("/api/v1/admin/incidents/{$id}/status", ['status' => 'closed'])
+            ->assertOk();
+
+        $this->withToken($supervisorToken)
+            ->patchJson("/api/v1/admin/incidents/{$id}/status", ['status' => 'rejected'])
+            ->assertOk()
+            ->assertJsonPath('data.closed_at', null)
+            ->assertJsonPath('data.resolved_at', null);
+    }
+
     public function test_proposed_transition_matrix_stays_documented_until_q01(): void
     {
         $this->assertSame([
