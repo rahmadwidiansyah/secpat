@@ -32,6 +32,7 @@ class SlideActionDock extends StatefulWidget {
 class _SlideActionDockState extends State<SlideActionDock> {
   double _dragX = 0;
   double _trackWidth = 0;
+  bool _dragging = false;
 
   double get _maxDrag =>
       (_trackWidth - SlideActionDock._thumbSize - SlideActionDock._padding * 2)
@@ -83,12 +84,15 @@ class _SlideActionDockState extends State<SlideActionDock> {
                 ),
               ),
               AnimatedPositioned(
-                duration: duration,
+                duration: _dragging ? Duration.zero : duration,
                 left: _dragX,
                 top: 0,
                 bottom: 0,
                 child: GestureDetector(
                   onTap: widget.enabled ? _confirm : null,
+                  onHorizontalDragStart: widget.enabled
+                      ? (_) => setState(() => _dragging = true)
+                      : null,
                   onHorizontalDragUpdate: widget.enabled
                       ? (details) => setState(() {
                             _dragX =
@@ -97,6 +101,7 @@ class _SlideActionDockState extends State<SlideActionDock> {
                       : null,
                   onHorizontalDragEnd: widget.enabled
                       ? (_) {
+                          setState(() => _dragging = false);
                           if (_armed) {
                             _confirm();
                           } else {
@@ -104,29 +109,37 @@ class _SlideActionDockState extends State<SlideActionDock> {
                           }
                         }
                       : null,
-                  child: Semantics(
-                    button: true,
-                    enabled: widget.enabled,
-                    label: widget.semanticsLabel,
-                    child: Container(
-                      key: SlideActionDock.thumbKey,
-                      width: SlideActionDock._thumbSize,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: widget.enabled
-                            ? (_armed ? glass.success : presenceStyle.icon)
-                            : glass.elevated.withValues(alpha: 0.5),
-                        borderRadius: BorderRadius.circular(11),
-                        border: Border.all(
-                          color: _armed ? glass.successBorder : presenceStyle.border,
+                  onHorizontalDragCancel: widget.enabled
+                      ? () => setState(() {
+                            _dragging = false;
+                            _dragX = 0;
+                          })
+                      : null,
+                  child: RepaintBoundary(
+                    child: Semantics(
+                      button: true,
+                      enabled: widget.enabled,
+                      label: widget.semanticsLabel,
+                      child: Container(
+                        key: SlideActionDock.thumbKey,
+                        width: SlideActionDock._thumbSize,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: widget.enabled
+                              ? (_armed ? glass.success : presenceStyle.icon)
+                              : glass.elevated.withValues(alpha: 0.5),
+                          borderRadius: BorderRadius.circular(11),
+                          border: Border.all(
+                            color: _armed ? glass.successBorder : presenceStyle.border,
+                          ),
                         ),
-                      ),
-                      child: Icon(
-                        widget.icon,
-                        size: 20,
-                        color: widget.enabled
-                            ? glass.canvas
-                            : glass.textMuted,
+                        child: Icon(
+                          widget.icon,
+                          size: 20,
+                          color: widget.enabled
+                              ? glass.canvas
+                              : glass.textMuted,
+                        ),
                       ),
                     ),
                   ),

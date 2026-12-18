@@ -78,6 +78,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   String? _roundsUserId;
   String? _roundsDutyId;
   bool _onDuty = false;
+  bool _presenceBusy = false;
 
   @visibleForTesting
   SiteMapController get mapController => _mapController;
@@ -160,13 +161,26 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       );
       if (confirmed != true || !mounted) return;
     }
+    if (_presenceBusy) return;
     final repository = context.read<PresenceRepository>();
-    final result = await repository.setOnDuty(online);
-    if (!mounted) return;
-    setState(() => _onDuty = result.online);
-    if (result.error != null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(result.error!)));
+    final previous = _onDuty;
+    setState(() {
+      _presenceBusy = true;
+      _onDuty = online;
+    });
+    try {
+      final result = await repository.setOnDuty(online);
+      if (!mounted) return;
+      setState(() => _onDuty = result.online);
+      if (result.error != null) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(result.error!)));
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _onDuty = previous);
+    } finally {
+      if (mounted) setState(() => _presenceBusy = false);
     }
   }
 
@@ -575,7 +589,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
             onOpenLegacy: _openLegacy,
             onOpenPage: _openPage,
             onDuty: _onDuty,
-            onToggleOnDuty: () => unawaited(_setOnDuty(!_onDuty)),
+            onToggleOnDuty:
+                _presenceBusy ? null : () => unawaited(_setOnDuty(!_onDuty)),
           );
         },
       ),

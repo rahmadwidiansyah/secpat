@@ -50,6 +50,29 @@ void main() {
     expect(tester.getTopLeft(thumb), before);
   });
 
+  testWidgets('tidak menganimasikan posisi thumb saat drag aktif',
+      (tester) async {
+    await tester.pumpWidget(_wrap(SlideActionDock(
+      label: 'Geser untuk mulai',
+      icon: Icons.play_arrow,
+      semanticsLabel: 'Mulai tugas',
+      onConfirmed: () {},
+    )));
+
+    final thumb = find.byKey(SlideActionDock.thumbKey);
+    final gesture = await tester.startGesture(tester.getCenter(thumb));
+    await gesture.moveBy(const Offset(30, 0));
+    await tester.pump();
+
+    final positioned = tester.widget<AnimatedPositioned>(
+      find.byType(AnimatedPositioned),
+    );
+    expect(positioned.duration, Duration.zero);
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('tap pada thumb juga memicu aksi (aksesibilitas)',
       (tester) async {
     var calls = 0;

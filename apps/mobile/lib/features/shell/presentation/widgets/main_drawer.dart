@@ -141,15 +141,18 @@ class MainDrawer extends StatelessWidget {
                       ],
                     ),
                   ),
-                  Switch(
-                    value: onDuty,
-                    onChanged: onToggleOnDuty == null
-                        ? null
-                        : (_) => onToggleOnDuty!(),
-                    thumbColor: WidgetStatePropertyAll(presenceStyle.icon),
-                    trackColor: WidgetStatePropertyAll(presenceStyle.track),
-                    trackOutlineColor:
-                        WidgetStatePropertyAll(presenceStyle.border),
+                  RepaintBoundary(
+                    child: Switch(
+                      value: onDuty,
+                      onChanged: onToggleOnDuty == null
+                          ? null
+                          : (_) => onToggleOnDuty!(),
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      thumbColor: WidgetStatePropertyAll(presenceStyle.icon),
+                      trackColor: WidgetStatePropertyAll(presenceStyle.track),
+                      trackOutlineColor:
+                          WidgetStatePropertyAll(presenceStyle.border),
+                    ),
                   ),
                 ],
               ),
