@@ -28,6 +28,21 @@ class IncidentService
 {
     public const STATUSES = ['submitted', 'verified', 'in_progress', 'resolved', 'closed', 'rejected'];
 
+    /**
+     * Proposed transition matrix from the UX blueprint. It is intentionally
+     * not enforced until Q-01 is approved by the product owner.
+     *
+     * @var array<string, list<string>>
+     */
+    public const TRANSITIONS = [
+        'submitted' => ['verified', 'rejected'],
+        'verified' => ['in_progress', 'rejected'],
+        'in_progress' => ['resolved'],
+        'resolved' => ['closed', 'in_progress'],
+        'closed' => ['in_progress'],
+        'rejected' => ['submitted'],
+    ];
+
     public function __construct(private readonly SyncChangeRecorder $changes) {}
 
     /**
@@ -199,16 +214,6 @@ class IncidentService
             ->with(['category', 'priority', 'reporter:id,name'])
             ->orderByDesc('received_at_server');
 
-        if ($user->isGuard()) {
-            // A guard sees what they reported plus urgent broadcasts sent to
-            // them; supervisors see everything.
-            $query->where(function ($query) use ($user) {
-                $query->where('reporter_user_id', $user->id)
-                    ->orWhereHas('recipients', fn ($recipients) => $recipients
-                        ->where('user_id', $user->id));
-            });
-        }
-
         $query
             ->when($filters['from'] ?? null, fn ($query, $from) => $query->whereDate('received_at_server', '>=', $from))
             ->when($filters['to'] ?? null, fn ($query, $to) => $query->whereDate('received_at_server', '<=', $to))
@@ -264,6 +269,18 @@ class IncidentService
                 $media->setRelation('media', $media->mediaAsset?->forApiPayload())->unsetRelation('mediaAsset');
             });
         });
+
+        $priority = $incident->priority;
+        $isUrgent = $priority !== null && (bool) $priority->broadcast_to_on_duty;
+        $recipient = $incident->recipients->firstWhere('user_id', $user->id);
+        $incident->setAttribute(
+            'can_acknowledge',
+            $isUrgent
+                && $incident->status === 'submitted'
+                && $recipient !== null
+                && $recipient->acknowledged_at === null
+                && $incident->reporter_user_id !== $user->id,
+        );
 
         return $incident;
     }
@@ -353,6 +370,10 @@ class IncidentService
         }
         if ($status === 'closed') {
             $attributes['closed_at'] = now();
+        }
+        if (in_array($status, ['submitted', 'verified', 'in_progress'], true)) {
+            $attributes['resolved_at'] = null;
+            $attributes['closed_at'] = null;
         }
 
         $incident->forceFill($attributes)->save();
@@ -516,19 +537,9 @@ class IncidentService
 
     private function authorizeView(User $user, Incident $incident): void
     {
-        if ($user->isSupervisor()) {
-            return;
-        }
-
-        if ($incident->reporter_user_id === $user->id) {
-            return;
-        }
-
-        if (IncidentRecipient::where('incident_id', $incident->id)->where('user_id', $user->id)->exists()) {
-            return;
-        }
-
-        throw new ApiException('FORBIDDEN', 403);
+        // Every authenticated user (supervisor or guard) may read every
+        // incident report; acknowledgements remain restricted to recipients.
+        unset($incident);
     }
 
     private function resolvePriority(?string $value): ?IncidentPriority

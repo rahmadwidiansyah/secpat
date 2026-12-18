@@ -602,6 +602,7 @@ function actionTypeLabel(type: string): string {
               <option value="rejected">Ditolak</option>
             </select>
           </label>
+          <p class="meta">Perubahan status akan divalidasi server.</p>
           <label class="field">
             Catatan status (opsional)
             <textarea
