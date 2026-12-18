@@ -368,7 +368,8 @@ void main() {
 
     final myIncidents =
         await harness.incidentRepository.getMyIncidents('guard-1');
-    expect(myIncidents.single.status, 'acknowledged');
+    expect(myIncidents.single.status, 'submitted');
+    expect(myIncidents.single.acknowledgementState, 'syncing');
 
     final outbox = await harness.db.select(harness.db.outbox).get();
     expect(
