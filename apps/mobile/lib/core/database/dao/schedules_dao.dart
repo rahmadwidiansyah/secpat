@@ -72,7 +72,12 @@ class SchedulesDao {
       ..orderBy([OrderingTerm.asc(_db.assignments.windowStartAt)]);
 
     final rows = await query.get();
-    return rows.map(_mapRow).toList();
+    final routes = await _routesFor(
+      rows.map((row) => row.readTable(_db.assignments).id),
+    );
+    return rows
+        .map((row) => _mapRow(row, routes[row.readTable(_db.assignments).id]))
+        .toList();
   }
 
   /// Returns every assignment for [guardUserId], whatever the duty date, for
@@ -98,12 +103,18 @@ class SchedulesDao {
       ..orderBy([OrderingTerm.desc(_db.assignments.windowStartAt)]);
 
     final rows = await query.get();
-    return rows.map(_mapRow).toList();
+    final routes = await _routesFor(
+      rows.map((row) => row.readTable(_db.assignments).id),
+    );
+    return rows
+        .map((row) => _mapRow(row, routes[row.readTable(_db.assignments).id]))
+        .toList();
   }
 
-  /// Returns one assignment with its schedule, route and shift, regardless of
+  /// Returns one assignment with its schedule, routes and shift, regardless of
   /// the duty date. Used to validate a check-in against its window.
-  Future<ScheduleAssignmentRow?> getAssignmentRow(String assignmentId) async {    final query = _db.select(_db.assignments).join([
+  Future<ScheduleAssignmentRow?> getAssignmentRow(String assignmentId) async {
+    final query = _db.select(_db.assignments).join([
       innerJoin(
         _db.schedules,
         _db.schedules.id.equalsExp(_db.assignments.scheduleId),
@@ -121,17 +132,62 @@ class SchedulesDao {
 
     final row = await query.getSingleOrNull();
     if (row == null) return null;
-    return _mapRow(row);
+    final routes = await _routesFor([assignmentId]);
+    return _mapRow(row, routes[assignmentId]);
   }
 
-  ScheduleAssignmentRow _mapRow(TypedResult row) {
+  /// Ordered route rows for [assignmentIds], joined with the route master so
+  /// sequence mode and version are available.
+  Future<Map<String, List<ScheduleRouteRow>>> _routesFor(
+    Iterable<String> assignmentIds,
+  ) async {
+    final ids = assignmentIds.toSet().toList();
+    if (ids.isEmpty) return const {};
+
+    final query = _db.select(_db.assignmentRoutes).join([
+      leftOuterJoin(
+        _db.routes,
+        _db.routes.id.equalsExp(_db.assignmentRoutes.routeId),
+      ),
+    ])
+      ..where(_db.assignmentRoutes.assignmentId.isIn(ids))
+      ..orderBy([
+        OrderingTerm.asc(_db.assignmentRoutes.sortOrder),
+        OrderingTerm.asc(_db.assignmentRoutes.routeId),
+      ]);
+
+    final grouped = <String, List<ScheduleRouteRow>>{};
+    for (final row in await query.get()) {
+      final assignmentRoute = row.readTable(_db.assignmentRoutes);
+      grouped.putIfAbsent(assignmentRoute.assignmentId, () => []).add(
+            ScheduleRouteRow(
+              assignmentRoute: assignmentRoute,
+              route: row.readTableOrNull(_db.routes),
+            ),
+          );
+    }
+    return grouped;
+  }
+
+  ScheduleAssignmentRow _mapRow(
+    TypedResult row,
+    List<ScheduleRouteRow>? routes,
+  ) {
     return ScheduleAssignmentRow(
       schedule: row.readTable(_db.schedules),
       assignment: row.readTable(_db.assignments),
       route: row.readTableOrNull(_db.routes),
       shift: row.readTableOrNull(_db.shifts),
+      routes: routes ?? const [],
     );
   }
+}
+
+class ScheduleRouteRow {
+  final AssignmentRoute assignmentRoute;
+  final Route? route;
+
+  ScheduleRouteRow({required this.assignmentRoute, this.route});
 }
 
 class ScheduleAssignmentRow {
@@ -139,12 +195,14 @@ class ScheduleAssignmentRow {
   final Assignment assignment;
   final Route? route;
   final Shift? shift;
+  final List<ScheduleRouteRow> routes;
 
   ScheduleAssignmentRow({
     required this.schedule,
     required this.assignment,
     this.route,
     this.shift,
+    this.routes = const [],
   });
 }
 

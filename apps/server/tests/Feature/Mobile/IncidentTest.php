@@ -171,20 +171,78 @@ class IncidentTest extends MobileTestCase
         $this->assertSame('submitted', Incident::find($incidentId)->status);
     }
 
-    public function test_guard_only_sees_own_incidents_and_supervisor_sees_all(): void
+    public function test_every_guard_and_supervisor_sees_all_incidents(): void
     {
         [$guardA, , $tokenA] = $this->guardWithDevice();
         [$guardB, , $tokenB] = $this->guardWithDevice();
 
-        $this->withToken($tokenB)->postJson('/api/v1/incidents', ['title' => 'B', 'description' => 'x'])->assertCreated();
-        $this->withToken($tokenA)->postJson('/api/v1/incidents', ['title' => 'A', 'description' => 'x'])->assertCreated();
+        $this->withToken($tokenB)->postJson('/api/v1/incidents', ['title' => 'B', 'description' => 'x', 'priority' => 'medium'])->assertCreated();
+        $this->withToken($tokenA)->postJson('/api/v1/incidents', ['title' => 'A', 'description' => 'x', 'priority' => 'low'])->assertCreated();
 
         $aTitles = $this->withToken($tokenA)->getJson('/api/v1/incidents')->assertOk()->json('data.*.title');
-        $this->assertSame(['A'], $aTitles);
+        $this->assertEqualsCanonicalizing(['A', 'B'], $aTitles);
+
+        $bTitles = $this->withToken($tokenB)->getJson('/api/v1/incidents')->assertOk()->json('data.*.title');
+        $this->assertEqualsCanonicalizing(['A', 'B'], $bTitles);
 
         [$sup, $supToken] = $this->supervisorWithToken();
         $all = $this->withToken($supToken)->getJson('/api/v1/incidents')->assertOk()->json('data.*.title');
         $this->assertEqualsCanonicalizing(['A', 'B'], $all);
+    }
+
+    public function test_guard_can_view_foreign_incident_detail_with_chronology_and_media(): void
+    {
+        [$reporter, , $reporterToken] = $this->guardWithDevice();
+        $incidentId = $this->withToken($reporterToken)
+            ->postJson('/api/v1/incidents', ['title' => 'Atap bocor', 'description' => 'Air menetes.', 'priority' => 'medium'])
+            ->assertCreated()->json('data.id');
+
+        [$otherGuard, , $otherToken] = $this->guardWithDevice();
+
+        $this->withToken($otherToken)
+            ->getJson("/api/v1/incidents/{$incidentId}")
+            ->assertOk()
+            ->assertJsonPath('data.title', 'Atap bocor')
+            ->assertJsonPath('data.can_acknowledge', false)
+            ->assertJsonStructure(['data' => ['actions', 'attachments', 'recipients']]);
+    }
+
+    public function test_can_acknowledge_is_true_only_for_unacknowledged_recipient_of_urgent_incident(): void
+    {
+        [$guard, , $token] = $this->guardWithDevice();
+        $incidentId = $this->withToken($token)
+            ->postJson('/api/v1/incidents', ['title' => 'Darurat', 'description' => 'x', 'priority' => 'urgent'])
+            ->assertCreated()->json('data.id');
+
+        $recipient = $this->guardUser();
+        IncidentRecipient::create([
+            'incident_id' => $incidentId,
+            'user_id' => $recipient->id,
+            'notification_status' => 'sent',
+            'queued_at' => now(),
+            'sent_at' => now(),
+        ]);
+
+        $recipientToken = $recipient->createToken('test')->plainTextToken;
+        $this->withToken($recipientToken)
+            ->getJson("/api/v1/incidents/{$incidentId}")
+            ->assertOk()
+            ->assertJsonPath('data.can_acknowledge', true);
+
+        $this->withToken($recipientToken)
+            ->postJson("/api/v1/incidents/{$incidentId}/acknowledge", ['note' => 'Siap'])
+            ->assertOk();
+
+        $this->withToken($recipientToken)
+            ->getJson("/api/v1/incidents/{$incidentId}")
+            ->assertOk()
+            ->assertJsonPath('data.can_acknowledge', false);
+
+        $other = $this->guardUser();
+        $otherToken = $other->createToken('test')->plainTextToken;
+        $this->withToken($otherToken)
+            ->postJson("/api/v1/incidents/{$incidentId}/acknowledge")
+            ->assertForbidden();
     }
 
     public function test_supervisor_can_change_priority_with_reason_and_it_is_logged(): void

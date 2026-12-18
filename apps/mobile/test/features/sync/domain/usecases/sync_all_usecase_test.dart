@@ -186,6 +186,7 @@ void main() {
         syncStateDao: database.syncStateDao,
         remoteDataSource: remote,
         deviceIdProvider: () async => 'server-device-1',
+        dutySessionsDao: database.dutySessionsDao,
       ),
     );
   });
@@ -231,6 +232,79 @@ void main() {
     expect(result.rejected, 1);
     expect(result.retryable, 0);
     expect(await database.outboxDao.getPendingCount(), 0);
+  });
+
+  Future<void> insertPendingDuty(String id) {
+    return database.into(database.dutySessions).insert(
+          DutySessionsCompanion.insert(
+            id: id,
+            assignmentId: 'assignment-1',
+            guardUserId: 'guard-1',
+            deviceId: 'device-1',
+            status: 'pendingServer',
+            checkInDeviceAt: Value(DateTime.now().toUtc()),
+          ),
+        );
+  }
+
+  test('duty start sukses memetakan sesi dan mengaktifkan duty', () async {
+    await insertPendingDuty('local-duty');
+    await insertOutbox('event-duty-start', 'duty.started', {
+      'duty_session_id': 'local-duty',
+      'assignment_id': 'assignment-1',
+    });
+
+    await syncAll();
+
+    final row = await database.dutySessionsDao.getDutySession('local-duty');
+    expect(row!.status, 'active');
+    expect(row.checkInServerAt, matcher.isNotNull);
+    expect(
+      await database.syncStateDao.getSyncState('duty_id_map'),
+      contains('server-duty'),
+    );
+  });
+
+  test('respons hilang lalu retry tidak membuat duty aktif ganda', () async {
+    await insertPendingDuty('local-duty');
+    await insertOutbox('event-duty-start', 'duty.started', {
+      'duty_session_id': 'local-duty',
+      'assignment_id': 'assignment-1',
+    });
+    remote.dutyStartError = Exception('response lost');
+
+    final first = await syncAll();
+    expect(first.retryable, 1);
+    expect(
+      (await database.dutySessionsDao.getDutySession('local-duty'))!.status,
+      'pendingServer',
+    );
+
+    remote.dutyStartError = null;
+    await database.syncStateDao.deleteSyncState('retry_schedule');
+    await syncAll();
+
+    final active = await database.dutySessionsDao.getActiveDutySession('guard-1');
+    expect(active, matcher.isNotNull);
+    expect(active!.status, 'active');
+    final all = await database.select(database.dutySessions).get();
+    expect(all.where((row) => row.status == 'active'), hasLength(1));
+  });
+
+  test('duty start terminal menyimpan penolakan dan alasan', () async {
+    await insertPendingDuty('local-duty');
+    await insertOutbox('event-duty-start', 'duty.started', {
+      'duty_session_id': 'local-duty',
+      'assignment_id': 'assignment-1',
+    });
+    remote.dutyStartError = httpError(409);
+
+    await syncAll();
+
+    final row = await database.dutySessionsDao.getDutySession('local-duty');
+    expect(row!.status, 'rejected');
+    final outbox = await database.outboxDao.getRejectedOutbox();
+    expect(outbox.single.lastError, contains('409'));
   });
 
   test('start yang ditolak membuat checkout tanpa mapping ikut ditolak',

@@ -1,7 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/glass_card.dart';
+import '../../../../core/widgets/photo_preview.dart';
 import '../../../patrol/domain/entities/route_checkpoint.dart';
 
 /// Ordered checkpoint list for the active round with done/required markers and
@@ -13,10 +16,14 @@ class CheckpointTimeline extends StatelessWidget {
     required this.doneCheckpointIds,
     required this.onScan,
     required this.enabled,
+    this.photoByCheckpoint = const {},
   });
 
   final List<RouteCheckpoint> checkpoints;
   final Set<String> doneCheckpointIds;
+
+  /// Captured photo (or selfie) per checkpoint, shown as a tappable thumbnail.
+  final Map<String, String> photoByCheckpoint;
   final ValueChanged<RouteCheckpoint> onScan;
   final bool enabled;
 
@@ -43,6 +50,7 @@ class CheckpointTimeline extends StatelessWidget {
             _CheckpointRow(
               checkpoint: rc,
               done: doneCheckpointIds.contains(rc.checkpointId),
+              photoPath: photoByCheckpoint[rc.checkpointId],
               onScan: () => onScan(rc),
               enabled: enabled,
             ),
@@ -58,10 +66,12 @@ class _CheckpointRow extends StatelessWidget {
     required this.done,
     required this.onScan,
     required this.enabled,
+    this.photoPath,
   });
 
   final RouteCheckpoint checkpoint;
   final bool done;
+  final String? photoPath;
   final VoidCallback onScan;
   final bool enabled;
 
@@ -103,6 +113,31 @@ class _CheckpointRow extends StatelessWidget {
               child: Text(
                 'Wajib',
                 style: TextStyle(color: glass.textMuted, fontSize: 9),
+              ),
+            ),
+          if (photoPath != null)
+            Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: GestureDetector(
+                onTap: () => showPhotoFilePreview(
+                  context,
+                  path: photoPath!,
+                  title: 'Foto $name',
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: Image.file(
+                    File(photoPath!),
+                    width: 40,
+                    height: 40,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => Icon(
+                      Icons.broken_image_outlined,
+                      size: 18,
+                      color: glass.textMuted,
+                    ),
+                  ),
+                ),
               ),
             ),
           IconButton(

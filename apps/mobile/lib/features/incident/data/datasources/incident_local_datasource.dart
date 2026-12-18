@@ -13,6 +13,13 @@ abstract class IncidentLocalDataSource {
   Future<List<Incident>> getOpenIncidents();
   Future<List<IncidentPriority>> getPriorities();
   Future<void> insertPriority(IncidentPriority priority);
+  Future<void> updateAcknowledgement(
+    String incidentId, {
+    required String state,
+    bool? canAcknowledge,
+    DateTime? acknowledgedAtDevice,
+    String? error,
+  });
 }
 
 class IncidentLocalDataSourceImpl implements IncidentLocalDataSource {
@@ -68,6 +75,27 @@ class IncidentLocalDataSourceImpl implements IncidentLocalDataSource {
     await _prioritiesDao.insertPriority(_mapPriorityToCompanion(priority));
   }
 
+  @override
+  Future<void> updateAcknowledgement(
+    String incidentId, {
+    required String state,
+    bool? canAcknowledge,
+    DateTime? acknowledgedAtDevice,
+    String? error,
+  }) async {
+    await _incidentsDao.updateIncident(
+      db.IncidentsCompanion(
+        id: Value(incidentId),
+        acknowledgementState: Value(state),
+        canAcknowledge: canAcknowledge == null
+            ? const Value.absent()
+            : Value(canAcknowledge),
+        acknowledgedAtDevice: Value(acknowledgedAtDevice),
+        acknowledgementError: Value(error),
+      ),
+    );
+  }
+
   db.IncidentsCompanion _mapIncidentToCompanion(Incident incident) {
     return db.IncidentsCompanion(
       id: Value(incident.id),
@@ -92,6 +120,10 @@ class IncidentLocalDataSourceImpl implements IncidentLocalDataSource {
       gpsAccuracyM: Value(incident.gpsAccuracyM),
       resolvedAt: Value(incident.resolvedAt),
       closedAt: Value(incident.closedAt),
+      acknowledgementState: Value(incident.acknowledgementState),
+      canAcknowledge: Value(incident.canAcknowledge),
+      acknowledgedAtDevice: Value(incident.acknowledgedAtDevice),
+      acknowledgementError: Value(incident.acknowledgementError),
     );
   }
 
@@ -143,6 +175,10 @@ class IncidentLocalDataSourceImpl implements IncidentLocalDataSource {
       gpsAccuracyM: dbIncident.gpsAccuracyM,
       resolvedAt: dbIncident.resolvedAt,
       closedAt: dbIncident.closedAt,
+      acknowledgementState: dbIncident.acknowledgementState,
+      canAcknowledge: dbIncident.canAcknowledge,
+      acknowledgedAtDevice: dbIncident.acknowledgedAtDevice,
+      acknowledgementError: dbIncident.acknowledgementError,
       idempotencyKey: '', // Will be filled from outbox when needed
     );
   }

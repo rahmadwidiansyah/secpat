@@ -53,7 +53,7 @@ class DutySessionService
             }
 
             if ($existingDuty->status === 'active') {
-                return $existingDuty->load(['assignment.schedule.shift', 'assignment.route', 'device']);
+                return $existingDuty->load(['assignment.schedule.shift', 'assignment.routes.route', 'device']);
             }
 
             throw new ApiException('ASSIGNMENT_ALREADY_COMPLETED', 422);
@@ -108,7 +108,7 @@ class DutySessionService
 
                 if ($raced !== null) {
                     if ($raced->status === 'active') {
-                        return $raced->load(['assignment.schedule.shift', 'assignment.route', 'device']);
+                        return $raced->load(['assignment.schedule.shift', 'assignment.routes.route', 'device']);
                     }
 
                     throw new ApiException('ASSIGNMENT_ALREADY_COMPLETED', 422);
@@ -125,7 +125,7 @@ class DutySessionService
             'device_id' => $device->id,
         ], $guard);
 
-        return $duty->load(['assignment.schedule.shift', 'assignment.route', 'device']);
+        return $duty->load(['assignment.schedule.shift', 'assignment.routes.route', 'device']);
     }
 
     /**
@@ -154,24 +154,13 @@ class DutySessionService
             'check_out_server_at' => now(),
         ])->save();
 
-        // The assignment is used up once the duty ends, so the app stops
-        // offering another check-in for it.
-        $assignment = $duty->assignment;
-        if ($assignment !== null && $assignment->status !== AssignmentStatus::Completed) {
-            $assignment->forceFill(['status' => AssignmentStatus::Completed])->save();
-            $this->changes->record('assignment', $assignment->id, [
-                'id' => $assignment->id,
-                'status' => AssignmentStatus::Completed->value,
-            ]);
-        }
-
         $this->changes->record('duty_session', $duty->id, $this->payload($duty));
 
         AuditLogger::log('duty.ended', $duty, ['status' => 'active'], [
             'status' => 'completed',
         ], $guard);
 
-        return $duty->load(['assignment.schedule.shift', 'assignment.route', 'device']);
+        return $duty->load(['assignment.schedule.shift', 'assignment.routes.route', 'device']);
     }
 
     /**

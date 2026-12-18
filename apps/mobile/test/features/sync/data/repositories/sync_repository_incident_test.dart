@@ -386,6 +386,34 @@ void main() {
       expect(entry?.status, 'synced');
     });
 
+    test('ack sukses hanya mengubah acknowledgement state', () async {
+      await seedIncident('inc-1', receivedAtServer: DateTime.now().toUtc());
+      await seedOutbox('ob-ack', 'incident.acknowledged', {
+        'incident_id': 'inc-1',
+      });
+
+      await repository.syncAll();
+
+      final row = await db.incidentsDao.getIncident('inc-1');
+      expect(row!.status, 'submitted');
+      expect(row.acknowledgementState, 'acknowledged');
+    });
+
+    test('ack 403 menandai rejected tanpa mengubah status insiden', () async {
+      await seedIncident('inc-1', receivedAtServer: DateTime.now().toUtc());
+      await seedOutbox('ob-ack', 'incident.acknowledged', {
+        'incident_id': 'inc-1',
+      });
+      remote.ack403 = true;
+
+      await repository.syncAll();
+
+      final row = await db.incidentsDao.getIncident('inc-1');
+      expect(row!.status, 'submitted');
+      expect(row.acknowledgementState, 'rejected');
+      expect(row.acknowledgementError, contains('HTTP_403'));
+    });
+
     test('incident.acknowledged lokal belum create: WAITING_INCIDENT_CREATE',
         () async {
       await seedIncident('inc-1');

@@ -26,7 +26,7 @@ class BootstrapController extends Controller
 
         $assignments = $user->role === UserRole::Guard
             ? ScheduleAssignment::query()
-                ->with(['schedule.shift:id,code,name,starts_at,ends_at', 'route.checkpoints.checkpoint'])
+                ->with(['schedule.shift:id,code,name,starts_at,ends_at', 'routes.route:id,code,name,sequence_mode,version'])
                 ->where('guard_user_id', $user->id)
                 ->where('status', '!=', 'cancelled')
                 ->where('window_end_at', '>=', now()->subDay())
@@ -75,6 +75,15 @@ class BootstrapController extends Controller
                 'valid_from' => $key->valid_from?->toIso8601ZuluString(),
                 'valid_until' => $key->valid_until?->toIso8601ZuluString(),
             ]);
+
+        $service = app(\App\Services\Admin\AssignmentProgressService::class);
+        $assignments = $assignments->map(function (ScheduleAssignment $assignment) use ($service) {
+            $data = $assignment->toArray();
+            unset($data['routes']);
+            $data['routes'] = $service->mobileRoutes($assignment);
+
+            return $data;
+        })->values();
 
         return response()->json([
             'server_time' => now()->toIso8601ZuluString(),

@@ -23,6 +23,8 @@ import 'package:secpat_mobile/features/patrol/presentation/bloc/patrol_state.dar
 import 'package:secpat_mobile/features/presence/data/presence_repository.dart';
 import 'package:secpat_mobile/features/shell/presentation/screens/main_shell.dart';
 import 'package:secpat_mobile/features/shell/presentation/screens/profile_screen.dart';
+import 'package:secpat_mobile/features/tasks/presentation/screens/task_history_screen.dart';
+import 'package:secpat_mobile/features/tasks/presentation/screens/tasks_tab.dart';
 import 'package:secpat_mobile/features/sync/presentation/bloc/sync_bloc.dart';
 
 class _MockAuthBloc extends Mock implements AuthBloc {}
@@ -100,6 +102,7 @@ void main() {
     sosRepository = _MockSosRepository();
     presenceRepository = _MockPresenceRepository();
     when(() => presenceRepository.isOnDuty()).thenAnswer((_) async => false);
+    when(() => presenceRepository.refresh()).thenAnswer((_) async => false);
     when(() => presenceRepository.setOnDuty(any())).thenAnswer(
       (invocation) async => PresenceResult(
         online: invocation.positionalArguments.first as bool,
@@ -170,6 +173,22 @@ void main() {
     expect(find.text('Panggil Posko (SOS)'), findsOneWidget);
   });
 
+  testWidgets('Jadwal & Tugas membuka tab Tugas, bukan layar legacy',
+      (tester) async {
+    await tester.pumpWidget(harness());
+    await tester.pump();
+
+    await tester.tap(find.byTooltip('Buka menu'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('Jadwal & Tugas'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.byType(TasksTab), findsOneWidget);
+    expect(find.byType(TaskHistoryScreen), findsNothing);
+  });
+
   testWidgets('drawer membuka layar profil lama sebagai rute', (tester) async {
     await tester.pumpWidget(harness());
     await tester.pump();
@@ -223,6 +242,16 @@ void main() {
     verify(() => patrolBloc
             .add(const ActivePatrolSessionSubscriptionRequested('guard-1')))
         .called(1);
+  });
+
+  testWidgets('badge header mengikuti presence online', (tester) async {
+    when(() => presenceRepository.refresh()).thenAnswer((_) async => true);
+
+    await tester.pumpWidget(harness());
+    await tester.pump();
+
+    expect(find.text('Online'), findsOneWidget);
+    verify(() => presenceRepository.refresh()).called(1);
   });
 
   testWidgets('sesi patroli yang dipulihkan tampil sebagai putaran aktif',

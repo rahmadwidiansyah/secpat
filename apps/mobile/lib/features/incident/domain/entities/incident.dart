@@ -3,7 +3,7 @@ class Incident {
   final String? reportNumber;
   final String title;
   final String description;
-  final String status; // submitted, acknowledged, in_progress, resolved, closed
+  final String status; // canonical server status; see IncidentStatus
   final String? priorityId;
   final String? categoryId;
   final String reporterUserId;
@@ -21,6 +21,10 @@ class Incident {
   final double? gpsAccuracyM;
   final DateTime? resolvedAt;
   final DateTime? closedAt;
+  final String acknowledgementState;
+  final bool canAcknowledge;
+  final DateTime? acknowledgedAtDevice;
+  final String? acknowledgementError;
   final String idempotencyKey;
 
   Incident({
@@ -46,6 +50,10 @@ class Incident {
     this.gpsAccuracyM,
     this.resolvedAt,
     this.closedAt,
+    this.acknowledgementState = 'none',
+    this.canAcknowledge = false,
+    this.acknowledgedAtDevice,
+    this.acknowledgementError,
     required this.idempotencyKey,
   });
 
@@ -72,6 +80,10 @@ class Incident {
     double? gpsAccuracyM,
     DateTime? resolvedAt,
     DateTime? closedAt,
+    String? acknowledgementState,
+    bool? canAcknowledge,
+    DateTime? acknowledgedAtDevice,
+    String? acknowledgementError,
     String? idempotencyKey,
   }) {
     return Incident(
@@ -97,6 +109,12 @@ class Incident {
       gpsAccuracyM: gpsAccuracyM ?? this.gpsAccuracyM,
       resolvedAt: resolvedAt ?? this.resolvedAt,
       closedAt: closedAt ?? this.closedAt,
+      acknowledgementState: acknowledgementState ?? this.acknowledgementState,
+      canAcknowledge: canAcknowledge ?? this.canAcknowledge,
+      acknowledgedAtDevice:
+          acknowledgedAtDevice ?? this.acknowledgedAtDevice,
+      acknowledgementError:
+          acknowledgementError ?? this.acknowledgementError,
       idempotencyKey: idempotencyKey ?? this.idempotencyKey,
     );
   }

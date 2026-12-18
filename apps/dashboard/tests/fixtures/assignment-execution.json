@@ -1,0 +1,11 @@
+{
+  "assignments": [
+    { "execution_status": "not_started" },
+    { "execution_status": "on_duty" },
+    { "execution_status": "patrolling" },
+    { "execution_status": "completed" },
+    { "execution_status": "incomplete" },
+    { "execution_status": "missed" },
+    { "execution_status": "cancelled" }
+  ]
+}

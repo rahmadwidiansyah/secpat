@@ -593,6 +593,42 @@ class SyncPullProcessor {
             status: _string(payload['status']) ?? existing?.status ?? 'active',
           ),
         );
+
+    // The server sends `routes[]` for the assignment's full route list. When
+    // the key is absent (older payload) local routes stay untouched; a brand
+    // new assignment simply has none.
+    final rawRoutes = payload['routes'];
+    if (rawRoutes is List) {
+      await (_db.delete(_db.assignmentRoutes)
+            ..where((t) => t.assignmentId.equals(assignmentId)))
+          .go();
+      var fallbackOrder = 0;
+      for (final raw in rawRoutes) {
+        if (raw is! Map) continue;
+        final route = Map<String, dynamic>.from(raw);
+        final routeId =
+            _string(route['route_id']) ?? _string(route['routeId']) ?? '';
+        if (routeId.isEmpty) continue;
+        await _db.into(_db.assignmentRoutes).insertOnConflictUpdate(
+              AssignmentRoutesCompanion.insert(
+                assignmentId: assignmentId,
+                routeId: routeId,
+                routeName: _string(route['route_name']) ??
+                    _string(route['routeName']) ??
+                    routeId,
+                expectedPatrolCount: Value(
+                  _int(route['expected_patrol_count']) ??
+                      _int(route['target']) ??
+                      1,
+                ),
+                sortOrder: Value(
+                  _int(route['sort_order']) ?? fallbackOrder,
+                ),
+              ),
+            );
+        fallbackOrder++;
+      }
+    }
   }
 
   Future<void> _delete(String type, String id) async {
@@ -626,6 +662,9 @@ class SyncPullProcessor {
       case 'schedule':
         await (_db.delete(_db.schedules)..where((t) => t.id.equals(id))).go();
       case 'assignment':
+        await (_db.delete(_db.assignmentRoutes)
+              ..where((t) => t.assignmentId.equals(id)))
+            .go();
         await (_db.delete(_db.assignments)..where((t) => t.id.equals(id)))
             .go();
       case 'qr_signing_key':

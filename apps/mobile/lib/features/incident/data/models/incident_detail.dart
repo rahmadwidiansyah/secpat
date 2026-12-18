@@ -67,6 +67,9 @@ class IncidentActionView {
     this.media = const [],
   });
 
+  static DateTime? _parseDate(dynamic value) =>
+      value is String ? DateTime.tryParse(value) : null;
+
   factory IncidentActionView.fromJson(Map<String, dynamic> json) {
     final actor = json['actor'];
     final media = json['media'];
@@ -75,9 +78,7 @@ class IncidentActionView {
       type: json['action_type']?.toString() ?? 'note',
       note: json['note']?.toString(),
       actorName: actor is Map ? actor['name']?.toString() : null,
-      occurredAt: json['occurred_at'] is String
-          ? DateTime.tryParse(json['occurred_at'] as String)
-          : null,
+      occurredAt: _parseDate(json['occurred_at'] ?? json['created_at']),
       mediaCount: media is List ? media.length : 0,
       media: IncidentMediaView.listFrom(media),
     );
@@ -92,6 +93,8 @@ class IncidentDetail {
   final List<IncidentMediaView> attachments;
   final int attachmentCount;
   final bool isUrgent;
+  final bool canAcknowledge;
+  final bool fromCache;
 
   const IncidentDetail({
     required this.incident,
@@ -99,6 +102,8 @@ class IncidentDetail {
     this.attachments = const [],
     this.attachmentCount = 0,
     this.isUrgent = false,
+    this.canAcknowledge = false,
+    this.fromCache = false,
   });
 
   factory IncidentDetail.fromJson(Map<String, dynamic> json) {
@@ -142,6 +147,7 @@ class IncidentDetail {
       attachmentCount: attachments is List ? attachments.length : 0,
       attachments: IncidentMediaView.listFrom(attachments),
       isUrgent: priority is Map && priority['code']?.toString() == 'urgent',
+      canAcknowledge: json['can_acknowledge'] == true,
     );
   }
 

@@ -20,6 +20,7 @@ import 'package:secpat_mobile/features/patrol/presentation/bloc/patrol_event.dar
 import 'package:secpat_mobile/features/patrol/presentation/bloc/patrol_state.dart';
 import 'package:secpat_mobile/features/patrol/presentation/widgets/checkpoint_camera_screen.dart';
 import 'package:secpat_mobile/core/theme/app_theme.dart';
+import 'package:secpat_mobile/core/widgets/photo_preview.dart';
 
 class QrScannerScreen extends StatefulWidget {
   final PatrolSession session;
@@ -788,13 +789,20 @@ class _QrScannerScreenState extends State<QrScannerScreen>
                                 scrollDirection: Axis.horizontal,
                                 itemCount: photos.length,
                                 separatorBuilder: (_, __) => const SizedBox(width: 8),
-                                itemBuilder: (context, index) => ClipRRect(
-                                  borderRadius: BorderRadius.circular(8),
-                                  child: Image.file(
-                                    File(photos[index].path),
-                                    width: 64,
-                                    height: 64,
-                                    fit: BoxFit.cover,
+                                itemBuilder: (context, index) => GestureDetector(
+                                  onTap: () => showPhotoFilePreview(
+                                    context,
+                                    path: photos[index].path,
+                                    title: 'Foto checkpoint',
+                                  ),
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: Image.file(
+                                      File(photos[index].path),
+                                      width: 64,
+                                      height: 64,
+                                      fit: BoxFit.cover,
+                                    ),
                                   ),
                                 ),
                               ),

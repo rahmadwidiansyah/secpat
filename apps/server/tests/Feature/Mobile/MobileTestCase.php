@@ -134,10 +134,13 @@ abstract class MobileTestCase extends ApiTestCase
         $assignment = ScheduleAssignment::create([
             'schedule_id' => $schedule->id,
             'guard_user_id' => $guard->id,
-            'route_id' => $route->id,
             'window_start_at' => $startsAt,
             'window_end_at' => $endsAt,
+        ]);
+        $assignment->routes()->create([
+            'route_id' => $route->id,
             'expected_patrol_count' => $options['expected_patrol_count'] ?? 1,
+            'sort_order' => 0,
         ]);
 
         return [

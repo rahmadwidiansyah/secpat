@@ -158,10 +158,39 @@ class _ScheduleTile extends StatelessWidget {
             '${entry.shiftName} · ${DateFormat('dd MMM yyyy').format(entry.windowStartAt.toLocal())}',
             style: TextStyle(color: glass.textSecondary, fontSize: 11.5),
           ),
-          Text(
-            '${entry.completedRounds} dari ${entry.expectedRounds} putaran selesai',
-            style: TextStyle(color: glass.textMuted, fontSize: 10.5),
-          ),
+          if (entry.routes.isEmpty)
+            Text(
+              '${entry.completedRounds} dari ${entry.expectedRounds} putaran selesai',
+              style: TextStyle(color: glass.textMuted, fontSize: 10.5),
+            )
+          else
+            for (final route in entry.routes)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        route.routeName,
+                        style: TextStyle(
+                          color: glass.textSecondary,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      '${route.completedRounds}/${route.expectedRounds} putaran'
+                      '${route.targetReached ? ' · target tercapai' : ''}',
+                      style: TextStyle(
+                        color: route.targetReached
+                            ? glass.success
+                            : glass.textMuted,
+                        fontSize: 10.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
         ],
       ),
     );

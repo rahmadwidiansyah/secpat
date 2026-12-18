@@ -1,5 +1,8 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:secpat_mobile/features/incident/data/models/incident_detail.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:secpat_mobile/core/network/api_client.dart';
 import 'package:secpat_mobile/features/incident/data/datasources/incident_remote_datasource.dart';
@@ -59,6 +62,122 @@ void main() {
         await IncidentRemoteDataSourceImpl(client).getMyIncidents('user-1');
 
     expect(incidents, isEmpty);
+  });
+
+  test('getIncidentDetail unwraps the {data: {...}} envelope', () async {
+    final client = _MockApiClient();
+    when(() => client.get<dynamic>('/api/v1/incidents/i1'))
+        .thenAnswer((_) async => _response('/api/v1/incidents/i1', {
+              'data': {
+                'id': 'i1',
+                'title': 'Kebakaran panel listrik',
+                'status': 'submitted',
+                'attachments': [
+                  {
+                    'id': 'att1',
+                    'media': {
+                      'id': 'm1',
+                      'mime_type': 'image/jpeg',
+                      'download_path': '/api/v1/evidences/m1/download',
+                    },
+                  },
+                ],
+              },
+            }));
+
+    final detail =
+        await IncidentRemoteDataSourceImpl(client).getIncidentDetail('i1');
+
+    expect(detail.incident.id, 'i1');
+    expect(detail.incident.title, 'Kebakaran panel listrik');
+    expect(
+      detail.attachments.single.downloadPath,
+      '/api/v1/evidences/m1/download',
+    );
+  });
+
+  test('getIncidentDetail memetakan created_at kronologi dan can_acknowledge',
+      () async {
+    final client = _MockApiClient();
+    when(() => client.get<dynamic>('/api/v1/incidents/i1'))
+        .thenAnswer((_) async => _response('/api/v1/incidents/i1', {
+              'data': {
+                'id': 'i1',
+                'title': 'Atap bocor',
+                'status': 'submitted',
+                'priority': {'id': 'p1', 'code': 'urgent'},
+                'can_acknowledge': true,
+                'actions': [
+                  {
+                    'id': 'a1',
+                    'action_type': 'status_changed',
+                    'note': 'Sedang ditangani',
+                    'created_at': '2026-12-17T06:31:46+00:00',
+                    'actor': {'name': 'Supervisor'},
+                  },
+                ],
+              },
+            }));
+
+    final detail =
+        await IncidentRemoteDataSourceImpl(client).getIncidentDetail('i1');
+
+    expect(detail.canAcknowledge, isTrue);
+    expect(detail.isUrgent, isTrue);
+    expect(detail.actions.single.occurredAt, DateTime.utc(2026, 12, 17, 6, 31, 46));
+    expect(detail.actions.single.note, 'Sedang ditangani');
+  });
+
+  test('IncidentActionView membaca occurred_at lebih dulu lalu created_at',
+      () {
+    final withOccurred = IncidentActionView.fromJson({
+      'id': 'a1',
+      'occurred_at': '2026-12-01T01:00:00Z',
+      'created_at': '2026-12-02T01:00:00Z',
+    });
+    final withCreated = IncidentActionView.fromJson({
+      'id': 'a2',
+      'created_at': '2026-12-02T01:00:00Z',
+    });
+
+    expect(withOccurred.occurredAt, DateTime.utc(2026, 12, 1, 1));
+    expect(withCreated.occurredAt, DateTime.utc(2026, 12, 2, 1));
+  });
+
+  test('getIncidentDetail meneruskan error server sebagai request exception',
+      () async {
+    final client = _MockApiClient();
+    when(() => client.get<dynamic>('/api/v1/incidents/i1')).thenThrow(
+      DioException(
+        requestOptions: RequestOptions(path: '/api/v1/incidents/i1'),
+        type: DioExceptionType.badResponse,
+        response: Response(
+          requestOptions: RequestOptions(path: '/api/v1/incidents/i1'),
+          statusCode: 403,
+        ),
+      ),
+    );
+
+    await expectLater(
+      IncidentRemoteDataSourceImpl(client).getIncidentDetail('i1'),
+      throwsA(isA<IncidentDetailRequestException>()),
+    );
+  });
+
+  test('getIncidentDetail membiarkan gangguan jaringan apa adanya', () async {
+    final client = _MockApiClient();
+    when(() => client.get<dynamic>('/api/v1/incidents/i1')).thenThrow(
+      DioException(
+        requestOptions: RequestOptions(path: '/api/v1/incidents/i1'),
+        type: DioExceptionType.connectionError,
+        error: const SocketException('offline'),
+      ),
+    );
+
+    await expectLater(
+      IncidentRemoteDataSourceImpl(client).getIncidentDetail('i1'),
+      throwsA(isA<DioException>()),
+    );
   });
 
   test('getMyIncidents sends the date range as query parameters', () async {

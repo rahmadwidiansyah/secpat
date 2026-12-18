@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart';
+import '../../../features/incident/domain/incident_status.dart';
 import '../app_database.dart';
 
 class IncidentsDao {
@@ -42,14 +43,14 @@ class IncidentsDao {
   Future<List<Incident>> getOpenIncidentsForPriority(String priorityId) async {
     return (_db.select(_db.incidents)
           ..where((t) =>
-              t.priorityId.equals(priorityId) & t.status.isIn(const ['submitted', 'in_progress']))
+              t.priorityId.equals(priorityId) & t.status.isIn(IncidentStatus.openWireValues))
           ..orderBy([(t) => OrderingTerm.desc(t.receivedAtServer)]))
         .get();
   }
 
   Future<List<Incident>> getOpenIncidents() async {
     return (_db.select(_db.incidents)
-          ..where((t) => t.status.isIn(const ['submitted', 'in_progress']))
+          ..where((t) => t.status.isIn(IncidentStatus.openWireValues))
           ..orderBy([(t) => OrderingTerm.desc(t.receivedAtServer)]))
         .get();
   }

@@ -13,6 +13,7 @@ class SyncBloc extends Bloc<SyncEvent, SyncState> {
   final SyncPushUseCase _syncPushUseCase;
   final SyncPullUseCase _syncPullUseCase;
   final Future<int> Function() _getPendingCount;
+  final Future<int> Function()? _getRejectedCount;
   final Future<void> Function()? _syncMasterData;
   final Future<void> Function()? _resetRetryBackoff;
   bool _syncRequestedAgain = false;
@@ -21,11 +22,13 @@ class SyncBloc extends Bloc<SyncEvent, SyncState> {
     required SyncPushUseCase syncPushUseCase,
     required SyncPullUseCase syncPullUseCase,
     required Future<int> Function() getPendingCount,
+    Future<int> Function()? getRejectedCount,
     Future<void> Function()? syncMasterData,
     Future<void> Function()? resetRetryBackoff,
   })  : _syncPushUseCase = syncPushUseCase,
         _syncPullUseCase = syncPullUseCase,
         _getPendingCount = getPendingCount,
+        _getRejectedCount = getRejectedCount,
         _syncMasterData = syncMasterData,
         _resetRetryBackoff = resetRetryBackoff,
         super(const SyncState()) {
@@ -34,6 +37,13 @@ class SyncBloc extends Bloc<SyncEvent, SyncState> {
     on<SyncPendingCountChanged>(_onSyncPendingCountChanged);
     on<SyncStateChanged>(_onSyncStateChanged);
     on<SyncConnectivityChanged>(_onSyncConnectivityChanged);
+    _seedCounts();
+  }
+
+  Future<void> _seedCounts() async {
+    final pending = await _getPendingCount();
+    final rejected = await _getRejectedCount?.call() ?? 0;
+    add(SyncPendingCountChanged(pending, rejectedCount: rejected));
   }
 
   Future<void> _onMasterSyncRequested(
@@ -61,7 +71,10 @@ class SyncBloc extends Bloc<SyncEvent, SyncState> {
     SyncPendingCountChanged event,
     Emitter<SyncState> emit,
   ) {
-    emit(state.copyWith(pendingCount: event.pendingCount));
+    emit(state.copyWith(
+      pendingCount: event.pendingCount,
+      rejectedCount: event.rejectedCount,
+    ));
   }
 
   void _onSyncStateChanged(SyncStateChanged event, Emitter<SyncState> emit) {
@@ -152,6 +165,7 @@ class SyncBloc extends Bloc<SyncEvent, SyncState> {
       pushResult,
       _lastPullResult ?? const SyncResult(),
     );
+    final rejectedCount = await _getRejectedCount?.call() ?? merged.rejected;
 
     emit(state.copyWith(
       status: _effectiveStatus(merged.rejected > 0
@@ -160,6 +174,7 @@ class SyncBloc extends Bloc<SyncEvent, SyncState> {
               ? SyncStatus.error
               : SyncStatus.success),
       pendingCount: pendingCount,
+      rejectedCount: rejectedCount,
       result: merged,
       pullFailed: merged.pullFailed,
       pullError: merged.pullError,
@@ -185,10 +200,15 @@ class SyncBloc extends Bloc<SyncEvent, SyncState> {
     if (!event.connected) {
       emit(state.copyWith(
         status: SyncStatus.offline,
+        connection: SyncConnection.disconnected,
         message: 'Tidak ada koneksi internet.',
       ));
     } else if (state.status == SyncStatus.offline) {
-      emit(state.copyWith(status: SyncStatus.idle, message: null));
+      emit(state.copyWith(
+        status: SyncStatus.idle,
+        connection: SyncConnection.connected,
+        message: null,
+      ));
     }
   }
 

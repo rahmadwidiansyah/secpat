@@ -17,7 +17,6 @@ import QrCodeAdmin from '../pages/admin/QrCodeAdmin.vue';
 import RouteAdmin from '../pages/admin/RouteAdmin.vue';
 import ShiftAdmin from '../pages/admin/ShiftAdmin.vue';
 import ScheduleAdmin from '../pages/admin/ScheduleAdmin.vue';
-import AssignmentAdmin from '../pages/admin/AssignmentAdmin.vue';
 import FaceVerificationReviewPage from '../pages/admin/FaceVerificationReviewPage.vue';
 import AuditLogPage from '../pages/admin/AuditLogPage.vue';
 import DutyMonitorPage from '../pages/admin/DutyMonitorPage.vue';
@@ -53,7 +52,7 @@ const routes = [
       { path: 'admin/routes', component: RouteAdmin },
       { path: 'admin/shifts', component: ShiftAdmin },
       { path: 'admin/schedules', component: ScheduleAdmin },
-      { path: 'admin/assignments', component: AssignmentAdmin },
+      { path: 'admin/assignments', redirect: '/admin/schedules' },
       { path: 'admin/face-verifications', component: FaceVerificationReviewPage },
       { path: 'admin/reports', component: ReportsPage },
       { path: 'admin/audit-logs', component: AuditLogPage },

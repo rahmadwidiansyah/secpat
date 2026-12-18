@@ -60,8 +60,17 @@ class SiteMapController extends ChangeNotifier {
       clampCamera(camera, size: _viewport, minZoom: _minZoom);
   bool _gestureHintVisible = true;
   List<SatelliteTile> _satelliteTiles = const [];
+  List<SatelliteTile> _contextTiles = const [];
+  List<SatelliteTile> _visibleTiles = const [];
   bool _satelliteLoading = false;
   bool _satelliteUnavailable = false;
+  bool _contextLoading = false;
+
+  /// Zoom terendah agar latar konteks kota bisa dijangkau.
+  static const double _contextMinZoom = 0.006;
+
+  /// Ambang zoom untuk mulai memuat latar konteks.
+  static const double _contextLoadZoom = 0.15;
 
   MapSnapshot? get snapshot => _snapshot;
   MapCamera get camera => _camera;
@@ -76,7 +85,7 @@ class SiteMapController extends ChangeNotifier {
   String? get error => _error;
   bool get hasData => _snapshot != null;
   MapLayer get layer => _layer;
-  List<SatelliteTile> get satelliteTiles => _satelliteTiles;
+  List<SatelliteTile> get satelliteTiles => _visibleTiles;
   bool get satelliteLoading => _satelliteLoading;
   bool get satelliteUnavailable => _satelliteUnavailable;
   bool get gestureHintVisible => _gestureHintVisible;
@@ -126,7 +135,7 @@ class SiteMapController extends ChangeNotifier {
       viewport.width / (spanX * 1.15),
       viewport.height / (spanY * 1.15),
     );
-    _minZoom = zoom;
+    _minZoom = math.min(zoom, _contextMinZoom);
     _camera = _clampCamera(_camera.copyWith(zoom: zoom, panX: 0, panY: 0));
   }
 
@@ -149,6 +158,7 @@ class SiteMapController extends ChangeNotifier {
       if (_layer != MapLayer.schematic && _satelliteTiles.isEmpty) {
         unawaited(loadSatelliteTiles());
       }
+      _maybeLoadContext();
       if (_selected != null) {
         final match = _snapshot!.placements.where((p) => p.id == _selected!.id);
         _selected = match.isEmpty ? null : match.first;
@@ -185,6 +195,7 @@ class SiteMapController extends ChangeNotifier {
     _userAdjusted = true;
     _gestureHintVisible = false;
     _camera = _clampCamera(_camera.copyWith(zoom: zoom));
+    _maybeLoadContext();
     notifyListeners();
   }
 
@@ -223,6 +234,7 @@ class SiteMapController extends ChangeNotifier {
     if (layer != MapLayer.schematic && _satelliteTiles.isEmpty) {
       unawaited(loadSatelliteTiles());
     }
+    _maybeLoadContext();
   }
 
   void toggleLayer() => setLayer(switch (_layer) {
@@ -244,11 +256,37 @@ class SiteMapController extends ChangeNotifier {
     try {
       final tiles = await loader.load(snapshot.layout);
       _satelliteTiles = tiles;
+      _visibleTiles = [..._contextTiles, ..._satelliteTiles];
       _satelliteUnavailable = tiles.isEmpty;
     } catch (_) {
       _satelliteUnavailable = true;
     } finally {
       _satelliteLoading = false;
+      notifyListeners();
+    }
+  }
+
+  void _maybeLoadContext() {
+    if (_layer == MapLayer.schematic) return;
+    if (_camera.zoom > _contextLoadZoom) return;
+    unawaited(loadContextTiles());
+  }
+
+  /// Latar konteks kota (zoom rendah) dimuat saat kamera di-zoom out jauh.
+  Future<void> loadContextTiles() async {
+    final loader = _tileLoader;
+    final snapshot = _snapshot;
+    if (loader == null || snapshot == null || _contextLoading) return;
+    if (_contextTiles.isNotEmpty) return;
+
+    _contextLoading = true;
+    try {
+      _contextTiles = await loader.loadContext(snapshot.layout);
+      _visibleTiles = [..._contextTiles, ..._satelliteTiles];
+    } catch (_) {
+      _contextTiles = const [];
+    } finally {
+      _contextLoading = false;
       notifyListeners();
     }
   }

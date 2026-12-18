@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Incident;
+use App\Models\IncidentAssignment;
 use App\Services\Mobile\IncidentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -49,6 +50,22 @@ class IncidentAdminController extends Controller
         $data = $request->validate(['assigned_to_user_id' => ['required', 'uuid', 'exists:users,id']]);
 
         return response()->json(['data' => $this->incidents->assign($request->user(), $incident, $data)], 201);
+    }
+
+    public function assignments(Incident $incident): JsonResponse
+    {
+        return response()->json(['data' => $this->incidents->listAssignments($incident)]);
+    }
+
+    public function updateAssignment(Request $request, Incident $incident, IncidentAssignment $assignment): JsonResponse
+    {
+        $data = $request->validate([
+            'status' => ['required', 'string', 'in:accepted,in_progress,completed,cancelled'],
+        ]);
+
+        return response()->json([
+            'data' => $this->incidents->updateAssignment($request->user(), $incident, $assignment, $data),
+        ]);
     }
 
     public function addAction(Request $request, Incident $incident): JsonResponse

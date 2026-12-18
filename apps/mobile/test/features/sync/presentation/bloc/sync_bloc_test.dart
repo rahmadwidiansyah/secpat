@@ -19,6 +19,8 @@ class _FakeSyncRepository implements SyncRepository {
 
   @override
   Future<int> getPendingCount() async => pending;
+  @override
+  Future<int> getRejectedCount() async => 0;
 
   @override
   Future<void> clearRetrySchedule() async {}
@@ -51,9 +53,9 @@ void main() {
     addTearDown(bloc.close);
 
     bloc.add(SyncRequested());
-    final states = await bloc.stream.take(3).toList();
+    final states = await bloc.stream.take(4).toList();
 
-    expect(states[0].status, SyncStatus.inProgress);
+    expect(states[1].status, SyncStatus.inProgress);
     expect(states.last.status, SyncStatus.success);
     expect(states.last.pendingCount, 1);
     expect(states.last.result.synced, 2);
@@ -129,11 +131,11 @@ void main() {
     addTearDown(bloc.close);
 
     bloc.add(SyncRequested());
-    final states = await bloc.stream.take(2).toList();
+    final states = await bloc.stream.take(3).toList();
 
-    expect(states[1].status, SyncStatus.error);
-    expect(states[1].message, contains('offline'));
-    expect(states[1].pendingCount, 3);
+    expect(states[2].status, SyncStatus.error);
+    expect(states[2].message, contains('offline'));
+    expect(states[2].pendingCount, 3);
   });
 
 
@@ -279,6 +281,8 @@ class _SlowSyncRepository implements SyncRepository {
 
   @override
   Future<int> getPendingCount() async => 0;
+  @override
+  Future<int> getRejectedCount() async => 0;
 
   @override
   Future<void> clearRetrySchedule() async {}

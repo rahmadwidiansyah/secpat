@@ -35,7 +35,7 @@ class _ScheduleListScreenState extends State<ScheduleListScreen> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Konfirmasi Check-in'),
-        content: Text('Mulai tugas untuk ${schedule.routeName}?'),
+        content: Text('Mulai tugas untuk ${schedule.routeLabel}?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -153,7 +153,7 @@ class _ScheduleCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    schedule.routeName,
+                    schedule.routeLabel,
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.bold,
                         ),
@@ -180,7 +180,7 @@ class _ScheduleCard extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              'Target ${schedule.expectedPatrolCount} putaran',
+              'Target ${schedule.totalExpectedPatrolCount} putaran',
               style: Theme.of(context).textTheme.bodyMedium,
             ),
             const SizedBox(height: 12),

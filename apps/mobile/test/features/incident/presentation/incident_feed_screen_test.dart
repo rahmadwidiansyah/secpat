@@ -31,8 +31,9 @@ void main() {
   test('filter memisahkan darurat, proses, dan selesai', () {
     final items = [
       _incident('a', status: 'submitted', priorityId: 'u'),
-      _incident('b', status: 'acknowledged', priorityId: 'n'),
+      _incident('b', status: 'in_progress', priorityId: 'n'),
       _incident('c', status: 'resolved', priorityId: 'n'),
+      _incident('d', status: 'acknowledged', priorityId: 'n'),
     ];
 
     expect(
@@ -50,7 +51,7 @@ void main() {
     );
     expect(
       applyIncidentFilter(items, IncidentFilter.all).map((e) => e.id),
-      ['a', 'b', 'c'],
+      ['a', 'b', 'c', 'd'],
     );
   });
 
@@ -66,7 +67,7 @@ void main() {
     await tester.pump();
 
     expect(find.text('Lampu koridor mati'), findsOneWidget);
-    expect(find.text('Menampilkan data di perangkat.'), findsOneWidget);
+    expect(find.text('Data tersimpan di perangkat · dapat belum terbaru'), findsOneWidget);
   });
 
   testWidgets('pill filter menyaring daftar di layar', (tester) async {

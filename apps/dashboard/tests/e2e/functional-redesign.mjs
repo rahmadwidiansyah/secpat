@@ -103,7 +103,7 @@ page.on('pageerror', error => consoleErrors.push(`pageerror: ${error.message}`))
 try {
   await step('supervisor logs in', async () => {
     await login(page);
-    await expectHeading(page, 'Overview');
+    await expectHeading(page, 'Beranda');
     await screenshot(page, '01-overview');
   });
 
@@ -180,34 +180,28 @@ try {
 
     const scheduleRow = await rowWith(page, '2030-01-01');
     assert.match(await scheduleRow.innerText(), /Draf/);
-    await scheduleRow.getByRole('link', { name: 'Atur penugasan' }).click();
-    await expectHeading(page, 'Penugasan');
+    await scheduleRow.getByTitle('Lihat penugasan').click();
+    await page.getByRole('button', { name: 'Tambah petugas', exact: true }).click();
 
-    const formCard = page.locator('section.card');
-    await formCard.waitFor({ timeout: 15000 });
-    await page.waitForFunction(() => {
-      const card = document.querySelector('section.card');
-      const selects = card ? card.querySelectorAll('select') : [];
-      return selects.length > 0 && selects[0].value !== '';
-    }, null, { timeout: 15000 });
-
-    await pickFirstRealOption(fieldControl(formCard, 'Satpam'));
-    await pickFirstRealOption(fieldControl(formCard, 'Rute'));
-    await page.getByRole('button', { name: 'Simpan', exact: true }).click();
-    await page.getByText('Penugasan ditambahkan.').waitFor({ timeout: 20000 });
-
-    const assignmentRow = await rowWith(page, '2030-01-01');
-    const satpam = (await assignmentRow.locator('td').nth(1).innerText()).trim();
-    assert.ok(satpam.length > 0, 'assignment row has an empty guard cell');
-    assert.doesNotMatch(satpam, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+    const assignmentModal = page.locator('.modal-box').last();
+    await assignmentModal.waitFor({ timeout: 15000 });
+    await assignmentModal.locator('.guard-check-item input[type="checkbox"]').first().check();
+    const routeSelect = assignmentModal.locator('.route-row select').first();
+    if (await routeSelect.count()) {
+      const value = await routeSelect.inputValue();
+      if (!value) await pickFirstRealOption(routeSelect);
+    }
+    await assignmentModal.getByRole('button', { name: 'Simpan', exact: true }).click();
+    await page.getByText(/petugas ditambahkan/).waitFor({ timeout: 20000 });
     await screenshot(page, '05-assignment');
 
     await page.goto(`${BASE_URL}/admin/schedules`);
     await expectHeading(page, 'Jadwal');
     const toPublish = await rowWith(page, '2030-01-01');
-    await toPublish.getByRole('button', { name: 'Publish', exact: true }).click();
-    await page.getByText('Jadwal dipublish.').waitFor({ timeout: 15000 });
-    assert.match(await (await rowWith(page, '2030-01-01')).innerText(), /Published/);
+    await toPublish.getByRole('button', { name: 'Terbitkan', exact: true }).click();
+    await page.locator('.dialog').getByRole('button', { name: 'Terbitkan', exact: true }).click();
+    await page.getByText('Jadwal diterbitkan.').waitFor({ timeout: 15000 });
+    assert.match(await (await rowWith(page, '2030-01-01')).innerText(), /Terbit/);
 
     const toCancel = await rowWith(page, '2030-01-01');
     await toCancel.getByRole('button', { name: 'Batalkan', exact: true }).click();
@@ -235,27 +229,47 @@ try {
     await screenshot(page, '07-reports');
   });
 
-  await step('incident assignment uses an active-guard dropdown', async () => {
+  await step('incident detail separates status and priority actions', async () => {
     await page.goto(`${BASE_URL}/incidents`);
-    await expectHeading(page, 'Incident operations');
+    await expectHeading(page, 'Insiden');
     const firstIncident = page.locator('.incident-row').first();
     await firstIncident.waitFor({ timeout: 15000 });
     await firstIncident.click();
-    await page.getByRole('heading', { name: 'Penugasan', exact: true }).waitFor({ timeout: 15000 });
-    const select = fieldControl(page, 'Satpam');
-    await select.waitFor();
-    const options = await select.locator('option').allTextContents();
-    assert.ok(options.includes('Pilih satpam'), 'missing placeholder option');
-    assert.ok(options.length >= 2, `expected at least one active guard, saw ${options.length - 1}`);
+    await expectHeading(page, 'Detail insiden');
+
+    await page.getByRole('button', { name: 'Ubah status', exact: true }).click();
+    await page.getByText('Perubahan status akan divalidasi server.').waitFor({ timeout: 15000 });
+    assert.equal(await page.getByText('Alasan perubahan prioritas').count(), 0);
+    await page.locator('.dialog').getByRole('button', { name: 'Batal', exact: true }).click();
+
+    await page.getByRole('button', { name: 'Ubah prioritas', exact: true }).click();
+    await page.getByText('Alasan perubahan prioritas').waitFor({ timeout: 15000 });
+    await page.locator('.dialog').getByRole('button', { name: 'Batal', exact: true }).click();
+
+    await page.getByRole('heading', { name: 'Tindak lanjut insiden', exact: true }).waitFor({ timeout: 15000 });
     await screenshot(page, '08-incident');
+  });
+
+  await step('force-complete only appears for a running patrol', async () => {
+    await page.goto(`${BASE_URL}/admin/patrol`);
+    const firstDetail = page.getByRole('link', { name: /Detail/i }).first();
+    if (await firstDetail.count()) {
+      await firstDetail.click();
+      await expectHeading(page, 'Detail patroli');
+      const badge = page.locator('.head-actions .badge').first();
+      const statusText = (await badge.innerText()).trim();
+      const forceButton = page.getByRole('button', { name: 'Tandai selesai', exact: true });
+      if (!/Dalam proses|in_progress/i.test(statusText)) {
+        assert.equal(await forceButton.count(), 0, `force-complete visible for ${statusText}`);
+      }
+    }
   });
 
   await step('key pages do not overflow at 1440px or 390px', async () => {
     const targets = [
-      { path: '/overview', heading: 'Overview' },
+      { path: '/overview', heading: 'Beranda' },
       { path: '/admin/buildings', heading: 'Gedung' },
-      { path: '/admin/assignments', heading: 'Penugasan' },
-      { path: '/admin/schedules', heading: 'Jadwal' },
+          { path: '/admin/schedules', heading: 'Jadwal' },
       { path: '/admin/reports', heading: 'Laporan operasional' },
     ];
     for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {

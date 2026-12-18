@@ -53,7 +53,7 @@ class IncidentController extends Controller
         ]);
 
         return response()->json([
-            'data' => $this->incidents->list($request->user(), $data),
+            'data' => $this->incidents->list($data),
         ]);
     }
 

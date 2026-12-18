@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
-    'duty_session_id', 'guard_user_id', 'assignment_id', 'route_id',
+    'duty_session_id', 'guard_user_id', 'assignment_id', 'assignment_route_id', 'route_id',
     'route_version_snapshot', 'run_number', 'sequence_mode_snapshot',
     'route_snapshot', 'started_at_device', 'started_at_server',
     'completed_at_device', 'completed_at_server', 'status', 'completion_summary',
@@ -48,6 +48,11 @@ class PatrolSession extends Model
     public function route(): BelongsTo
     {
         return $this->belongsTo(PatrolRoute::class, 'route_id');
+    }
+
+    public function assignmentRoute(): BelongsTo
+    {
+        return $this->belongsTo(AssignmentRoute::class, 'assignment_route_id');
     }
 
     public function sessionCheckpoints(): HasMany

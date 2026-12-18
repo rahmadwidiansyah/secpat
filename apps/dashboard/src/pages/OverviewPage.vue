@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
 import { RouterLink } from 'vue-router';
 import {
@@ -21,18 +22,45 @@ import EmptyState from '../components/state/EmptyState.vue';
 import ErrorState from '../components/state/ErrorState.vue';
 import LoadingState from '../components/state/LoadingState.vue';
 
+const localDate = computed(() => {
+  const date = new Date();
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, '0'),
+    String(date.getDate()).padStart(2, '0'),
+  ].join('-');
+});
+
 const { data, isLoading, isError, isFetching, refetch } = useQuery({
-  queryKey: ['overview'],
-  queryFn: getOverview,
+  queryKey: ['overview', localDate],
+  queryFn: () => getOverview(localDate.value),
   refetchInterval: 30000,
   refetchIntervalInBackground: false,
   staleTime: 10000,
 });
+
+const executionCards = computed(() => {
+  const counts = data.value?.assignment_summary?.by_execution_status;
+  if (!counts) return [];
+  return [
+    { status: 'not_started', label: 'Belum mulai', count: counts.not_started },
+    { status: 'on_duty', label: 'Sedang bertugas', count: counts.on_duty },
+    { status: 'patrolling', label: 'Sedang patroli', count: counts.patrolling },
+    { status: 'completed', label: 'Selesai', count: counts.completed },
+    { status: 'incomplete', label: 'Tidak lengkap', count: counts.incomplete },
+    { status: 'missed', label: 'Terlewat', count: counts.missed },
+    { status: 'cancelled', label: 'Dibatalkan', count: counts.cancelled },
+  ];
+});
+
+function scheduleFilter(status: string) {
+  return { path: '/admin/schedules', query: { date: localDate.value, status } };
+}
 </script>
 
 <template>
   <main>
-    <PageTopbar title="Overview" subtitle="Ringkasan operasi keamanan hari ini">
+    <PageTopbar title="Beranda" subtitle="Ringkasan operasi keamanan hari ini">
       <template #actions>
         <span v-if="data" class="meta mono">Diperbarui {{ formatDateTime(data.generated_at) }}</span>
         <button type="button" class="secondary" :disabled="isFetching" @click="refetch()">
@@ -47,9 +75,14 @@ const { data, isLoading, isError, isFetching, refetch } = useQuery({
     <template v-else-if="data">
       <section class="kpi-grid" aria-label="Ringkasan angka">
         <article class="stat-card card">
-          <span class="stat-value">{{ data.on_duty.length }}</span>
-          <span class="stat-label">Satpam bertugas</span>
-          <span class="stat-sub">sedang check-in</span>
+          <span class="stat-value">{{ data.online_count }}</span>
+          <span class="stat-label">Petugas online</span>
+          <span class="stat-sub">aplikasi sedang online</span>
+        </article>
+        <article class="stat-card card">
+          <span class="stat-value">{{ data.duty_active_count }}</span>
+          <span class="stat-label">Petugas bertugas</span>
+          <span class="stat-sub">sesi tugas aktif</span>
         </article>
         <article class="stat-card card">
           <span class="stat-value">{{ data.patrol_today.total }}</span>
@@ -66,6 +99,32 @@ const { data, isLoading, isError, isFetching, refetch } = useQuery({
           <span class="stat-label">Perlu review wajah</span>
           <span class="stat-sub">{{ data.device_alerts.pending }} perangkat pending</span>
         </article>
+      </section>
+
+      <section class="card assignment-strip" aria-label="Ringkasan eksekusi penugasan">
+        <div class="strip-head">
+          <div>
+            <h2>Eksekusi penugasan hari ini</h2>
+            <p class="meta">Tujuh status turunan server, bukan status manual.</p>
+          </div>
+          <RouterLink to="/admin/schedules" class="secondary">Buka Jadwal</RouterLink>
+        </div>
+        <div v-if="executionCards.length" class="strip-grid">
+          <RouterLink
+            v-for="item in executionCards"
+            :key="item.status"
+            :to="scheduleFilter(item.status)"
+            class="strip-item"
+            :class="{ zero: item.count === 0 }"
+          >
+            <strong>{{ item.count }}</strong>
+            <span>{{ item.label }}</span>
+          </RouterLink>
+        </div>
+        <p v-else class="meta">
+          Ringkasan penugasan belum tersedia.
+          <RouterLink to="/admin/schedules">Buka Jadwal</RouterLink>
+        </p>
       </section>
 
       <div class="overview-layout">
@@ -148,16 +207,20 @@ const { data, isLoading, isError, isFetching, refetch } = useQuery({
 
         <div class="overview-aside">
           <article class="card">
-            <h2>Satpam bertugas</h2>
-            <EmptyState v-if="!data.on_duty.length" title="Kosong" message="Tidak ada satpam yang sedang duty." />
+            <h2>Satpam online</h2>
+            <EmptyState v-if="!data.on_duty.length" title="Kosong" message="Tidak ada satpam yang online saat ini." />
             <ul v-else class="duty-list">
               <li v-for="duty in data.on_duty" :key="duty.id" class="duty-item">
                 <span class="guard-avatar" aria-hidden="true">{{ (duty.guard_name ?? '?').slice(0, 1) }}</span>
                 <span class="duty-meta">
                   <strong>{{ duty.guard_name ?? duty.guard_user_id }}</strong>
-                  <small class="meta mono">Masuk {{ formatDateTime(duty.check_in_server_at) }}</small>
+                  <small class="meta">
+                    <template v-if="duty.username">{{ duty.username }} · </template>
+                    <template v-if="duty.device_name">{{ duty.device_name }} · </template>
+                    Terakhir terlihat {{ formatDateTime(duty.last_seen_at) }}
+                  </small>
                 </span>
-                <span class="badge" :class="statusBadgeClass(duty.status)">{{ formatStatusLabel(duty.status) }}</span>
+                <span class="badge badge-green">Online</span>
               </li>
             </ul>
           </article>
@@ -165,6 +228,22 @@ const { data, isLoading, isError, isFetching, refetch } = useQuery({
           <article class="card">
             <h2>Perlu perhatian</h2>
             <ul class="attention-rows">
+              <li v-if="data.assignment_summary?.by_execution_status.missed > 0">
+                <RouterLink :to="scheduleFilter('missed')" class="attention-row">
+                  <AlertTriangle class="icon-sm" aria-hidden="true" />
+                  <span class="grow">Penugasan terlewat</span>
+                  <strong>{{ data.assignment_summary.by_execution_status.missed }}</strong>
+                  <ChevronRight class="icon-xs chev" aria-hidden="true" />
+                </RouterLink>
+              </li>
+              <li v-if="data.assignment_summary?.by_execution_status.incomplete > 0">
+                <RouterLink :to="scheduleFilter('incomplete')" class="attention-row">
+                  <AlertTriangle class="icon-sm" aria-hidden="true" />
+                  <span class="grow">Penugasan tidak lengkap</span>
+                  <strong>{{ data.assignment_summary.by_execution_status.incomplete }}</strong>
+                  <ChevronRight class="icon-xs chev" aria-hidden="true" />
+                </RouterLink>
+              </li>
               <li>
                 <RouterLink to="/admin/face-verifications" class="attention-row">
                   <ScanFace class="icon-sm" aria-hidden="true" />
@@ -202,7 +281,7 @@ const { data, isLoading, isError, isFetching, refetch } = useQuery({
             <h2>Akses cepat</h2>
             <div class="quick-grid">
               <RouterLink to="/map" class="quick-link">
-                <MapIcon class="icon-sm" aria-hidden="true" /> Peta
+                <MapIcon class="icon-sm" aria-hidden="true" /> Peta lokasi & gedung
               </RouterLink>
               <RouterLink to="/incidents" class="quick-link">
                 <AlertTriangle class="icon-sm" aria-hidden="true" /> Insiden
@@ -211,7 +290,7 @@ const { data, isLoading, isError, isFetching, refetch } = useQuery({
                 <Route class="icon-sm" aria-hidden="true" /> Patroli
               </RouterLink>
               <RouterLink to="/admin/duty" class="quick-link">
-                <UserCheck class="icon-sm" aria-hidden="true" /> Satpam Duty
+                <UserCheck class="icon-sm" aria-hidden="true" /> Personel & Tugas
               </RouterLink>
               <RouterLink to="/admin/schedules" class="quick-link">
                 <CalendarDays class="icon-sm" aria-hidden="true" /> Jadwal
@@ -384,6 +463,62 @@ a.attention-row:hover {
 }
 @media (max-width: 760px) {
   .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.assignment-strip {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.strip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.strip-head h2 {
+  margin: 0 0 2px;
+}
+.strip-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+.strip-item {
+  display: grid;
+  gap: 2px;
+  padding: 8px;
+  border: 1px solid var(--glass-border-color);
+  border-radius: 10px;
+  background: var(--glass-input);
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+.strip-item:hover {
+  color: var(--text-primary);
+  background: var(--glass-hover);
+  text-decoration: none;
+}
+.strip-item.zero {
+  opacity: 0.55;
+}
+.strip-item strong {
+  font-size: 16px;
+  color: var(--text-primary);
+}
+.strip-item span {
+  font-size: 10.5px;
+  line-height: 1.2;
+}
+@media (max-width: 900px) {
+  .strip-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-width: 520px) {
+  .strip-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
@@ -164,6 +165,10 @@ class _SecPatAppState extends State<SecPatApp> {
       database.outboxDao,
       sequenceGenerator,
       patrolLocalDataSource,
+      isOnline: () async {
+        final results = await Connectivity().checkConnectivity();
+        return !results.contains(ConnectivityResult.none);
+      },
     );
     _dutyBloc = DutyBloc(
       checkInUseCase: CheckInUseCase(dutyRepository),
@@ -182,6 +187,16 @@ class _SecPatAppState extends State<SecPatApp> {
       mediaAssetsDao: database.mediaAssetsDao,
       outboxUploadsDao: database.outboxUploadsDao,
       syncStateDao: database.syncStateDao,
+      dutyServerConfirmed: (dutySessionId) async {
+        final raw = await database.syncStateDao.getSyncState('duty_id_map');
+        if (raw == null) return false;
+        try {
+          final decoded = jsonDecode(raw);
+          return decoded is Map && decoded.containsKey(dutySessionId);
+        } catch (_) {
+          return false;
+        }
+      },
     );
     _patrolBloc = PatrolBloc(
       startPatrolUseCase: StartPatrolUseCase(patrolRepository),
@@ -265,13 +280,18 @@ class _SecPatAppState extends State<SecPatApp> {
       ),
       mediaUploadCoordinator: mediaUploadCoordinator,
       urgentIncidentPuller: () => pullUrgentIncidentsUseCase(),
+      incidentPuller: () async {
+        await incidentRepository.getIncidentHistory();
+      },
       incidentsDao: database.incidentsDao,
+      dutySessionsDao: database.dutySessionsDao,
       presenceHeartbeat: presenceRepository.heartbeat,
     );
     _syncBloc = SyncBloc(
       syncPushUseCase: SyncPushUseCase(syncRepository),
       syncPullUseCase: SyncPullUseCase(syncRepository),
       getPendingCount: syncRepository.getPendingCount,
+      getRejectedCount: syncRepository.getRejectedCount,
       syncMasterData: _syncMasterDataUseCase.call,
       resetRetryBackoff: syncRepository.clearRetrySchedule,
     );

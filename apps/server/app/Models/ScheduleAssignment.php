@@ -7,17 +7,17 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
-    'schedule_id', 'guard_user_id', 'route_id', 'window_start_at', 'window_end_at',
-    'expected_patrol_count', 'status',
+    'schedule_id', 'guard_user_id', 'window_start_at', 'window_end_at', 'status',
 ])]
 class ScheduleAssignment extends Model
 {
     use HasUuids;
 
     protected $attributes = [
-        'expected_patrol_count' => 1,
         'status' => 'assigned',
     ];
 
@@ -40,8 +40,18 @@ class ScheduleAssignment extends Model
         return $this->belongsTo(User::class, 'guard_user_id');
     }
 
-    public function route(): BelongsTo
+    public function routes(): HasMany
     {
-        return $this->belongsTo(PatrolRoute::class, 'route_id');
+        return $this->hasMany(AssignmentRoute::class, 'assignment_id')->orderBy('sort_order');
+    }
+
+    public function dutySession(): HasOne
+    {
+        return $this->hasOne(DutySession::class, 'assignment_id');
+    }
+
+    public function patrolSessions(): HasMany
+    {
+        return $this->hasMany(PatrolSession::class, 'assignment_id');
     }
 }

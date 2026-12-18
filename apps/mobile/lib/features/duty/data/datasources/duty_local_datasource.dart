@@ -67,15 +67,30 @@ class DutyLocalDataSourceImpl implements DutyLocalDataSource {
   }
 
   DutyAssignment _mapToAssignment(ScheduleAssignmentRow row) {
+    final routes = [
+      for (final routeRow in row.routes)
+        AssignmentRoute(
+          routeId: routeRow.assignmentRoute.routeId,
+          routeName: routeRow.assignmentRoute.routeName,
+          expectedPatrolCount:
+              routeRow.assignmentRoute.expectedPatrolCount,
+          sequenceMode: routeRow.route?.sequenceMode ?? 'fixed',
+          routeVersion: routeRow.route?.version ?? 1,
+        ),
+    ];
+    final primary = routes.isEmpty ? null : routes.first;
+
     return DutyAssignment(
       assignmentId: row.assignment.id,
       scheduleId: row.schedule.id,
       guardUserId: row.assignment.guardUserId,
-      routeId: row.assignment.routeId,
-      routeName: row.route?.name ?? row.assignment.routeId,
+      routeId: primary?.routeId ?? row.assignment.routeId,
+      routeName: primary?.routeName ??
+          row.route?.name ??
+          row.assignment.routeId,
       shiftName: row.shift?.name ?? row.schedule.shiftId,
-      sequenceMode: row.route?.sequenceMode ?? 'fixed',
-      routeVersion: row.route?.version ?? 1,
+      sequenceMode: primary?.sequenceMode ?? row.route?.sequenceMode ?? 'fixed',
+      routeVersion: primary?.routeVersion ?? row.route?.version ?? 1,
       dutyDate: row.schedule.dutyDate,
       startsAt: row.schedule.startsAt,
       endsAt: row.schedule.endsAt,
@@ -86,6 +101,7 @@ class DutyLocalDataSourceImpl implements DutyLocalDataSource {
       scheduleStatus: row.schedule.status,
       earlyStartMinutes: row.schedule.earlyStartMinutes,
       lateGraceMinutes: row.schedule.lateGraceMinutes,
+      routes: routes,
     );
   }
 

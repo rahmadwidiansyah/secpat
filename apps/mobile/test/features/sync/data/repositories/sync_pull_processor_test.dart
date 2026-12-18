@@ -350,4 +350,70 @@ void main() {
         .getSingle();
     expect(route.selfieChallenges, '["cp-1"]');
   });
+
+  test('assignment routes diganti dari payload dan dipertahankan bila tidak ada',
+      () async {
+    final processor = SyncPullProcessor(database);
+
+    Map<String, dynamic> assignment(Object? routes) => {
+          'entity_type': 'assignment',
+          'entity_id': 'assignment-1',
+          'operation': 'upsert',
+          'payload': {
+            'id': 'assignment-1',
+            'schedule_id': 'schedule-1',
+            'guard_user_id': 'guard-1',
+            'route_id': 'route-1',
+            'window_start_at': '2026-12-07T08:00:00.000Z',
+            'window_end_at': '2026-12-07T16:00:00.000Z',
+            'expected_patrol_count': 2,
+            'status': 'assigned',
+            if (routes != null) 'routes': routes,
+          },
+        };
+
+    await processor.apply([
+      assignment([
+        {
+          'route_id': 'route-1',
+          'route_name': 'Rute Satu',
+          'expected_patrol_count': 2,
+          'sort_order': 0,
+        },
+        {
+          'route_id': 'route-2',
+          'route_name': 'Rute Dua',
+          'expected_patrol_count': 1,
+          'sort_order': 1,
+        },
+      ]),
+    ]);
+
+    var rows = await (database.select(database.assignmentRoutes)
+          ..orderBy([(t) => OrderingTerm.asc(t.sortOrder)]))
+        .get();
+    expect(rows.map((row) => row.routeId), ['route-1', 'route-2']);
+    expect(rows.first.expectedPatrolCount, 2);
+
+    // Payload lama tanpa `routes` tidak menghapus rute lokal.
+    await processor.apply([assignment(null)]);
+    rows = await database.select(database.assignmentRoutes).get();
+    expect(rows, hasLength(2));
+
+    // Payload dengan daftar baru mengganti seluruh baris.
+    await processor.apply([
+      assignment([
+        {
+          'route_id': 'route-2',
+          'route_name': 'Rute Dua Baru',
+          'expected_patrol_count': 4,
+        },
+      ]),
+    ]);
+    rows = await database.select(database.assignmentRoutes).get();
+    expect(rows, hasLength(1));
+    expect(rows.single.routeId, 'route-2');
+    expect(rows.single.routeName, 'Rute Dua Baru');
+    expect(rows.single.expectedPatrolCount, 4);
+  });
 }

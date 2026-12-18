@@ -275,7 +275,7 @@ class _DutyHomeScreenState extends State<DutyHomeScreen> {
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                   const SizedBox(height: 8),
-                  Text('${assignment.routeName} · ${assignment.shiftName}'),
+                  Text('${assignment.routeLabel} · ${assignment.shiftName}'),
                   const SizedBox(height: 4),
                   Text(
                     '${time(assignment.windowStartAt)} – ${time(assignment.windowEndAt)}',
@@ -296,7 +296,7 @@ class _DutyHomeScreenState extends State<DutyHomeScreen> {
               child: ListTile(
                 leading: const Icon(Icons.event_note_outlined),
                 title: Text('${schedules.length} jadwal hari ini'),
-                subtitle: Text(schedules.map((s) => s.routeName).join(', ')),
+                subtitle: Text(schedules.map((s) => s.routeLabel).join(', ')),
                 trailing: const Icon(Icons.chevron_right),
               ),
             ),
@@ -307,30 +307,44 @@ class _DutyHomeScreenState extends State<DutyHomeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              FilledButton.icon(
-                onPressed: assignment == null
-                    ? null
-                    : () => Navigator.of(context).push(
-                        SlidePageRoute<void>(
-                          builder: (_) => PatrolScreen(
-                            dutySessionId: session.id,
-                            guardUserId: session.guardUserId,
-                            assignmentId: assignment!.assignmentId,
-                            routeId: assignment.routeId,
-                            routeVersion: assignment.routeVersion,
-                            sequenceMode: assignment.sequenceMode,
-                          ),
+              if (assignment == null)
+                FilledButton.icon(
+                  onPressed: null,
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(52),
+                  ),
+                  icon: const Icon(Icons.route),
+                  label: const Text(
+                    'Memuat data rute...',
+                    style: TextStyle(fontSize: 16),
+                  ),
+                )
+              else
+                for (final route in assignment.effectiveRoutes) ...[
+                  FilledButton.icon(
+                    onPressed: () => Navigator.of(context).push(
+                      SlidePageRoute<void>(
+                        builder: (_) => PatrolScreen(
+                          dutySessionId: session.id,
+                          guardUserId: session.guardUserId,
+                          assignmentId: assignment!.assignmentId,
+                          routeId: route.routeId,
+                          routeVersion: route.routeVersion,
+                          sequenceMode: route.sequenceMode,
                         ),
                       ),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(52),
-                ),
-                icon: const Icon(Icons.route),
-                label: Text(
-                  assignment == null ? 'Memuat data rute...' : 'Mulai Patroli',
-                  style: const TextStyle(fontSize: 16),
-                ),
-              ),
+                    ),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(52),
+                    ),
+                    icon: const Icon(Icons.route),
+                    label: Text(
+                      'Mulai ${route.routeName}',
+                      style: const TextStyle(fontSize: 16),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
               const SizedBox(height: 32),
               const Divider(),
               const SizedBox(height: 8),

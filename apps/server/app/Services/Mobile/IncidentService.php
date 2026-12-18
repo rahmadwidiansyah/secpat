@@ -3,6 +3,8 @@
 namespace App\Services\Mobile;
 
 use App\Enums\DeviceStatus;
+use App\Enums\UserRole;
+use App\Enums\UserStatus;
 use App\Exceptions\ApiException;
 use App\Jobs\DispatchUrgentIncidentPush;
 use App\Models\Device;
@@ -19,6 +21,7 @@ use App\Models\IncidentRecipient;
 use App\Models\MediaAsset;
 use App\Models\User;
 use App\Support\AuditLogger;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -27,6 +30,21 @@ use Illuminate\Support\Str;
 class IncidentService
 {
     public const STATUSES = ['submitted', 'verified', 'in_progress', 'resolved', 'closed', 'rejected'];
+
+    /**
+     * Proposed transition matrix from the UX blueprint. It is intentionally
+     * not enforced until Q-01 is approved by the product owner.
+     *
+     * @var array<string, list<string>>
+     */
+    public const TRANSITIONS = [
+        'submitted' => ['verified', 'rejected'],
+        'verified' => ['in_progress', 'rejected'],
+        'in_progress' => ['resolved'],
+        'resolved' => ['closed', 'in_progress'],
+        'closed' => ['in_progress'],
+        'rejected' => ['submitted'],
+    ];
 
     public function __construct(private readonly SyncChangeRecorder $changes) {}
 
@@ -193,21 +211,11 @@ class IncidentService
     /**
      * @param  array<string, mixed>  $filters
      */
-    public function list(User $user, array $filters = [])
+    public function list(array $filters = [])
     {
         $query = Incident::query()
             ->with(['category', 'priority', 'reporter:id,name'])
             ->orderByDesc('received_at_server');
-
-        if ($user->isGuard()) {
-            // A guard sees what they reported plus urgent broadcasts sent to
-            // them; supervisors see everything.
-            $query->where(function ($query) use ($user) {
-                $query->where('reporter_user_id', $user->id)
-                    ->orWhereHas('recipients', fn ($recipients) => $recipients
-                        ->where('user_id', $user->id));
-            });
-        }
 
         $query
             ->when($filters['from'] ?? null, fn ($query, $from) => $query->whereDate('received_at_server', '>=', $from))
@@ -240,8 +248,6 @@ class IncidentService
 
     public function show(User $user, Incident $incident): Incident
     {
-        $this->authorizeView($user, $incident);
-
         $incident->load([
             'category', 'priority',
             'reporter:id,name,username',
@@ -264,6 +270,18 @@ class IncidentService
                 $media->setRelation('media', $media->mediaAsset?->forApiPayload())->unsetRelation('mediaAsset');
             });
         });
+
+        $priority = $incident->priority;
+        $isUrgent = $priority !== null && (bool) $priority->broadcast_to_on_duty;
+        $recipient = $incident->recipients->firstWhere('user_id', $user->id);
+        $incident->setAttribute(
+            'can_acknowledge',
+            $isUrgent
+                && $incident->status === 'submitted'
+                && $recipient !== null
+                && $recipient->acknowledged_at === null
+                && $incident->reporter_user_id !== $user->id,
+        );
 
         return $incident;
     }
@@ -350,9 +368,12 @@ class IncidentService
         $attributes = ['status' => $status];
         if ($status === 'resolved') {
             $attributes['resolved_at'] = now();
-        }
-        if ($status === 'closed') {
+            $attributes['closed_at'] = null;
+        } elseif ($status === 'closed') {
             $attributes['closed_at'] = now();
+        } else {
+            $attributes['resolved_at'] = null;
+            $attributes['closed_at'] = null;
         }
 
         $incident->forceFill($attributes)->save();
@@ -384,23 +405,122 @@ class IncidentService
             throw new ApiException('ASSIGNED_TO_REQUIRED', 422);
         }
 
-        $assignment = IncidentAssignment::create([
-            'incident_id' => $incident->id,
-            'assigned_to_user_id' => $assignedTo,
-            'assigned_by_user_id' => $actor->id,
-            'status' => 'assigned',
-            'assigned_at' => now(),
-        ]);
+        $assignee = User::find($assignedTo);
+        if ($assignee === null
+            || $assignee->role !== UserRole::Guard
+            || $assignee->status !== UserStatus::Active) {
+            throw new ApiException('INVALID_ASSIGNEE', 422);
+        }
 
-        IncidentAction::create([
-            'incident_id' => $incident->id,
-            'actor_user_id' => $actor->id,
-            'action_type' => 'assigned',
-            'metadata' => ['assigned_to_user_id' => $assignedTo],
-            'created_at' => now(),
-        ]);
+        try {
+            $assignment = DB::transaction(function () use ($actor, $incident, $assignedTo): IncidentAssignment {
+                // Serialize concurrent assignments for the same guard. The
+                // partial unique index is the final guard.
+                User::query()->whereKey($assignedTo)->lockForUpdate()->first();
+
+                $duplicate = IncidentAssignment::query()
+                    ->where('incident_id', $incident->id)
+                    ->where('assigned_to_user_id', $assignedTo)
+                    ->where('status', '!=', 'cancelled')
+                    ->exists();
+
+                if ($duplicate) {
+                    throw new ApiException('ASSIGNMENT_ALREADY_EXISTS', 422);
+                }
+
+                $assignment = IncidentAssignment::create([
+                    'incident_id' => $incident->id,
+                    'assigned_to_user_id' => $assignedTo,
+                    'assigned_by_user_id' => $actor->id,
+                    'status' => 'assigned',
+                    'assigned_at' => now(),
+                ]);
+
+                IncidentAction::create([
+                    'incident_id' => $incident->id,
+                    'actor_user_id' => $actor->id,
+                    'action_type' => 'assigned',
+                    'metadata' => ['assigned_to_user_id' => $assignedTo],
+                    'created_at' => now(),
+                ]);
+
+                return $assignment;
+            });
+        } catch (QueryException $e) {
+            if ($e->getCode() === '23505') {
+                throw new ApiException('ASSIGNMENT_ALREADY_EXISTS', 422);
+            }
+
+            throw $e;
+        }
 
         AuditLogger::log('incident.assigned', $incident, [], ['assigned_to_user_id' => $assignedTo], $actor);
+
+        return $assignment;
+    }
+
+    public function listAssignments(Incident $incident): Collection
+    {
+        return IncidentAssignment::query()
+            ->with('assignedTo:id,name,username')
+            ->where('incident_id', $incident->id)
+            ->orderByDesc('assigned_at')
+            ->get();
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function updateAssignment(
+        User $actor,
+        Incident $incident,
+        IncidentAssignment $assignment,
+        array $data,
+    ): IncidentAssignment {
+        if ($assignment->incident_id !== $incident->id) {
+            throw new ApiException('ASSIGNMENT_NOT_FOUND', 404);
+        }
+
+        $status = $data['status'] ?? null;
+        $allowed = [
+            'assigned' => ['accepted', 'in_progress', 'completed', 'cancelled'],
+            'accepted' => ['in_progress', 'completed', 'cancelled'],
+            'in_progress' => ['completed', 'cancelled'],
+            'completed' => [],
+            'cancelled' => [],
+        ];
+
+        if ($status === null || ! in_array($status, $allowed[$assignment->status] ?? [], true)) {
+            throw new ApiException('INVALID_ASSIGNMENT_TRANSITION', 422);
+        }
+
+        $before = $assignment->status;
+
+        $assignment = DB::transaction(function () use ($actor, $incident, $assignment, $status, $before): IncidentAssignment {
+            $assignment->forceFill([
+                'status' => $status,
+                'completed_at' => $status === 'completed' ? now() : null,
+            ])->save();
+
+            IncidentAction::create([
+                'incident_id' => $incident->id,
+                'actor_user_id' => $actor->id,
+                'action_type' => 'assignment_status_changed',
+                'metadata' => [
+                    'assignment_id' => $assignment->id,
+                    'before' => $before,
+                    'after' => $status,
+                ],
+                'created_at' => now(),
+            ]);
+
+            return $assignment;
+        });
+
+        AuditLogger::log('incident.assignment_updated', $incident, ['status' => $before], [
+            'assignment_id' => $assignment->id,
+            'status' => $status,
+        ], $actor);
 
         return $assignment;
     }
@@ -512,23 +632,6 @@ class IncidentService
             'recipient_user_ids' => $recipientIds,
             'received_at_server' => $incident->received_at_server?->toIso8601ZuluString(),
         ]);
-    }
-
-    private function authorizeView(User $user, Incident $incident): void
-    {
-        if ($user->isSupervisor()) {
-            return;
-        }
-
-        if ($incident->reporter_user_id === $user->id) {
-            return;
-        }
-
-        if (IncidentRecipient::where('incident_id', $incident->id)->where('user_id', $user->id)->exists()) {
-            return;
-        }
-
-        throw new ApiException('FORBIDDEN', 403);
     }
 
     private function resolvePriority(?string $value): ?IncidentPriority

@@ -77,6 +77,13 @@ class SyncBanner extends StatelessWidget {
                             fontWeight: FontWeight.w600,
                           ),
                         ),
+                        Text(
+                          '${state.connectionLabel} · ${state.dataLabel}',
+                          style: TextStyle(
+                            color: glass.textSecondary,
+                            fontSize: 11,
+                          ),
+                        ),
                         const SizedBox(height: 2),
                         Text(
                           subtitle,

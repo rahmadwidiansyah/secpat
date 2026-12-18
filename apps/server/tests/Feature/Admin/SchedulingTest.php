@@ -235,10 +235,10 @@ class SchedulingTest extends ApiTestCase
             ->patchJson("/api/v1/admin/schedules/{$scheduleId}", ['status' => 'cancelled'])
             ->assertOk();
 
-        $this->withToken($token)
-            ->deleteJson("/api/v1/admin/schedules/{$scheduleId}/purge")
-            ->assertStatus(422)
-            ->assertJsonPath('code', 'RESOURCE_IN_USE');
+        $this->assertDatabaseHas('schedule_assignments', [
+            'id' => $assignmentId,
+            'status' => 'cancelled',
+        ]);
 
         $this->withToken($token)
             ->deleteJson("/api/v1/admin/assignments/{$assignmentId}")

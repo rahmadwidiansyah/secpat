@@ -1,6 +1,20 @@
+import 'package:dio/dio.dart';
 import 'package:secpat_mobile/core/network/api_client.dart';
 import 'package:secpat_mobile/features/incident/data/models/incident_detail.dart';
 import 'package:secpat_mobile/features/incident/domain/entities/incident.dart';
+
+/// Server menolak atau gagal melayani permintaan detail insiden. Dibedakan
+/// dari kegagalan jaringan agar repository tidak diam-diam menampilkan cache
+/// sebagai detail lengkap.
+class IncidentDetailRequestException implements Exception {
+  final String message;
+  final int? statusCode;
+
+  const IncidentDetailRequestException(this.message, {this.statusCode});
+
+  @override
+  String toString() => message;
+}
 
 abstract class IncidentRemoteDataSource {
   Future<Incident> createIncident(Incident incident);
@@ -111,13 +125,36 @@ class IncidentRemoteDataSourceImpl implements IncidentRemoteDataSource {
 
   @override
   Future<IncidentDetail> getIncidentDetail(String incidentId) async {
-    final response = await _apiClient.get('/api/v1/incidents/$incidentId');
-    if (response.statusCode == 200) {
-      final data = response.data;
-      if (data is Map<String, dynamic>) return IncidentDetail.fromJson(data);
-      throw Exception('Detail insiden tidak valid');
+    try {
+      final response = await _apiClient.get('/api/v1/incidents/$incidentId');
+      if (response.statusCode == 200) {
+        final data = response.data;
+        if (data is Map<String, dynamic>) {
+          // The endpoint wraps the incident in a {data: {...}} envelope.
+          final payload = data['data'];
+          return IncidentDetail.fromJson(
+            payload is Map<String, dynamic> ? payload : data,
+          );
+        }
+        throw const IncidentDetailRequestException('Detail laporan tidak valid.');
+      }
+      throw IncidentDetailRequestException(
+        'Detail laporan belum bisa dimuat (${response.statusCode}).',
+        statusCode: response.statusCode,
+      );
+    } on DioException catch (error) {
+      final statusCode = error.response?.statusCode;
+      if (statusCode == null) {
+        // Gangguan jaringan: biarkan repository memakai cache lokal.
+        rethrow;
+      }
+      throw IncidentDetailRequestException(
+        statusCode == 404
+            ? 'Laporan insiden tidak ditemukan.'
+            : 'Detail laporan belum bisa dimuat.',
+        statusCode: statusCode,
+      );
     }
-    throw Exception('Failed to fetch incident detail: ${response.statusCode}');
   }
 
   Incident _mapJsonToIncident(Map<String, dynamic> json) {

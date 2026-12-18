@@ -11,7 +11,7 @@ const shell = read('src/layouts/AppShell.vue');
 
 describe('ReportsPage contract', () => {
   it('renders summary and breakdown tables with filters', () => {
-    for (const token of ['Ekspor CSV', 'completion_rate', 'by_period', 'by_guard', 'by_route', 'incidents_by_category', 'group_by', 'appliedFilters']) {
+    for (const token of ['Ekspor CSV', 'completion_rate', 'by_period', 'by_guard', 'by_route', 'incidents_by_category', 'group_by', 'appliedFilters', 'Eksekusi penugasan', 'assignment_execution', 'target_rounds', 'completed_rounds', 'force_complete_reason']) {
       expect(page).toContain(token);
     }
   });

@@ -1,29 +1,27 @@
 import 'package:flutter/material.dart';
 
 import 'package:secpat_mobile/core/theme/app_theme.dart';
+import 'package:secpat_mobile/features/incident/domain/incident_status.dart';
 
 /// Indonesian label plus a consistent color for every incident status.
 ///
 /// The colors follow the dashboard: waiting is neutral, accepted is blue,
 /// in progress is amber, finished is green, and rejected is red.
-String incidentStatusLabel(String status) => switch (status) {
-  'submitted' => 'Terkirim',
-  'acknowledged' || 'verified' => 'Diterima',
-  'in_progress' => 'Dalam proses',
-  'resolved' => 'Selesai',
-  'closed' => 'Ditutup',
-  'rejected' => 'Ditolak',
-  _ => 'Terkirim',
-};
+String incidentStatusLabel(String status) {
+  return IncidentStatus.fromWire(status)?.label ?? 'Tidak dikenal';
+}
 
-Color incidentStatusColor(String status, GlassColors glass) => switch (status) {
-  'acknowledged' || 'verified' => glass.accentText,
-  'in_progress' => glass.warning,
-  'resolved' => glass.success,
-  'closed' => glass.textMuted,
-  'rejected' => glass.danger,
-  _ => glass.textSecondary,
-};
+Color incidentStatusColor(String status, GlassColors glass) {
+  return switch (IncidentStatus.fromWire(status)) {
+    IncidentStatus.verified => glass.accentText,
+    IncidentStatus.inProgress => glass.warning,
+    IncidentStatus.resolved => glass.success,
+    IncidentStatus.closed => glass.textMuted,
+    IncidentStatus.rejected => glass.danger,
+    IncidentStatus.submitted => glass.textSecondary,
+    null => glass.textMuted,
+  };
+}
 
 /// Compact colored status badge used by the incident list, history, and detail.
 class IncidentStatusPill extends StatelessWidget {

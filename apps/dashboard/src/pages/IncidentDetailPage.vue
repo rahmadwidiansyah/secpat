@@ -31,8 +31,9 @@ import {
   type IncidentStatus,
 } from '../api/incidents';
 import { list as listAdmin, uploadMedia } from '../api/admin';
+import { errorMessage } from '../api/errors';
 import { formatDateTime } from '../lib/datetime';
-import { formatStatusLabel, statusBadgeClass } from '../lib/status';
+import { formatStatusLabel, incidentAssignmentStatusLabel, statusBadgeClass } from '../lib/status';
 import PageTopbar from '../components/layout/PageTopbar.vue';
 import ModalDialog from '../components/ui/ModalDialog.vue';
 import AuthorizedImage from '../components/media/AuthorizedImage.vue';
@@ -64,7 +65,7 @@ const acknowledgedCount = computed(() =>
   inc.value?.recipients?.filter(r => r.acknowledged_at).length ?? 0,
 );
 const availableGuards = computed(() =>
-  guards.value.filter(g => !inc.value?.assignments?.some(a => a.assigned_to_user_id === g.id)),
+  guards.value.filter(g => !inc.value?.assignments?.some(a => a.assigned_to_user_id === g.id && a.status !== 'cancelled')),
 );
 
 function guardName(id: string): string {
@@ -86,6 +87,11 @@ const msgError = ref(false);
 
 // assignment
 const assigned = ref('');
+const pendingAssignment = ref<{ id: string; status: 'completed' | 'cancelled' } | null>(null);
+
+function askMarkAssignment(id: string, status: 'completed' | 'cancelled') {
+  pendingAssignment.value = { id, status };
+}
 
 // action
 const actionType = ref('note');
@@ -93,8 +99,9 @@ const actionNote = ref('');
 const resolutionFile = ref<File | null>(null);
 const resolutionInput = ref<HTMLInputElement | null>(null);
 
-// --- popup: triage, penugasan, tindakan, lightbox bukti ---
-const triageOpen = ref(false);
+// --- popup: status, prioritas, penugasan, tindakan, lightbox bukti ---
+const statusOpen = ref(false);
+const priorityOpen = ref(false);
 const assignOpen = ref(false);
 const actionOpen = ref(false);
 const lightboxIndex = ref(-1);
@@ -198,7 +205,24 @@ function setMsg(text: string, isError = false) {
   msgError.value = isError;
 }
 
-async function saveTriage() {
+async function saveStatus() {
+  validation.value = [];
+  msg.value = null;
+  if (!inc.value) return;
+  submitting.value = true;
+  try {
+    await changeStatus(inc.value.id, status.value, triageNote.value);
+    setMsg('Status disimpan.');
+    statusOpen.value = false;
+    await load();
+  } catch (e: any) {
+    setMsg(errorMessage(e, 'Gagal menyimpan status.'), true);
+  } finally {
+    submitting.value = false;
+  }
+}
+
+async function savePriority() {
   validation.value = [];
   msg.value = null;
   if (!reason.value.trim()) {
@@ -214,12 +238,11 @@ async function saveTriage() {
     } else {
       await changePriority(inc.value.id, priority.value, reason.value, priority.value as IncidentPriorityCode);
     }
-    await changeStatus(inc.value.id, status.value, triageNote.value);
-    setMsg('Triage disimpan.');
-    triageOpen.value = false;
+    setMsg('Prioritas disimpan.');
+    priorityOpen.value = false;
     await load();
   } catch (e: any) {
-    setMsg(e?.response?.data?.message ?? 'Gagal menyimpan triage.', true);
+    setMsg(errorMessage(e, 'Gagal menyimpan prioritas.'), true);
   } finally {
     submitting.value = false;
   }
@@ -233,7 +256,7 @@ async function doReject() {
     setMsg('Insiden ditolak. Tercatat audit.');
     await load();
   } catch (e: any) {
-    setMsg(e?.response?.data?.message ?? 'Gagal menolak insiden.', true);
+    setMsg(errorMessage(e, 'Gagal menolak insiden.'), true);
   } finally {
     submitting.value = false;
   }
@@ -249,21 +272,23 @@ async function doAssign() {
     assignOpen.value = false;
     await load();
   } catch (e: any) {
-    setMsg(e?.response?.data?.message ?? 'Gagal menambah penugasan.', true);
+    setMsg(errorMessage(e, 'Gagal menambah penugasan.'), true);
   } finally {
     submitting.value = false;
   }
 }
 
-async function doMarkAssignment(assignmentId: string, newStatus: string) {
-  if (!inc.value) return;
+async function doMarkAssignment() {
+  const pending = pendingAssignment.value;
+  if (!inc.value || !pending) return;
   submitting.value = true;
   try {
-    await updateIncidentAssignment(inc.value.id, assignmentId, newStatus);
-    setMsg('Status penugasan diperbarui.');
+    await updateIncidentAssignment(inc.value.id, pending.id, pending.status);
+    setMsg('Status tindak lanjut diperbarui.');
+    pendingAssignment.value = null;
     await load();
   } catch (e: any) {
-    setMsg(e?.response?.data?.message ?? 'Gagal memperbarui status penugasan.', true);
+    setMsg(errorMessage(e, 'Gagal memperbarui status tindak lanjut.'), true);
   } finally {
     submitting.value = false;
   }
@@ -284,7 +309,7 @@ async function doAddAction() {
     actionOpen.value = false;
     await load();
   } catch (e: any) {
-    setMsg(e?.response?.data?.message ?? 'Gagal mencatat tindakan.', true);
+    setMsg(errorMessage(e, 'Gagal mencatat tindakan.'), true);
   } finally {
     submitting.value = false;
   }
@@ -298,7 +323,7 @@ async function doPdf() {
     docs.value = await listDocuments(inc.value.id);
     setMsg('Dokumen PDF dibuat.');
   } catch (e: any) {
-    setMsg(e?.response?.data?.message ?? 'Gagal membuat PDF.', true);
+    setMsg(errorMessage(e, 'Gagal membuat PDF.'), true);
   } finally {
     submitting.value = false;
   }
@@ -454,8 +479,11 @@ function actionTypeLabel(type: string): string {
         <div class="detail-aside">
           <section class="card quick-actions" aria-labelledby="quick-actions-title">
             <h2 id="quick-actions-title">Tindakan cepat</h2>
-            <button type="button" class="secondary quick-btn" @click="triageOpen = true">
-              <SlidersHorizontal class="icon-sm" aria-hidden="true" /> Ubah triage
+            <button type="button" class="secondary quick-btn" @click="statusOpen = true">
+              <SlidersHorizontal class="icon-sm" aria-hidden="true" /> Ubah status
+            </button>
+            <button type="button" class="secondary quick-btn" @click="priorityOpen = true">
+              <SlidersHorizontal class="icon-sm" aria-hidden="true" /> Ubah prioritas
             </button>
             <button type="button" class="secondary quick-btn" @click="assignOpen = true">
               <UserPlus class="icon-sm" aria-hidden="true" /> Tugaskan satpam
@@ -506,9 +534,9 @@ function actionTypeLabel(type: string): string {
             </ul>
           </section>
 
-          <!-- Penugasan satpam -->
+          <!-- Tindak lanjut insiden -->
           <section class="card" aria-labelledby="assignments-title">
-            <h2 id="assignments-title">Penugasan satpam</h2>
+            <h2 id="assignments-title">Tindak lanjut insiden</h2>
             <p v-if="!inc.assignments?.length" class="meta">Belum ada satpam yang ditugaskan.</p>
             <ul v-else class="assignment-list">
               <li v-for="item in inc.assignments" :key="item.id" class="assignment-item">
@@ -518,23 +546,23 @@ function actionTypeLabel(type: string): string {
                 </div>
                 <div class="assignment-status">
                   <span class="badge" :class="statusBadgeClass(item.status)">
-                    {{ formatStatusLabel(item.status) }}
+                    {{ incidentAssignmentStatusLabel(item.status) }}
                   </span>
                   <button
-                    v-if="item.status === 'assigned'"
+                    v-if="item.status !== 'completed' && item.status !== 'cancelled'"
                     type="button"
                     class="secondary"
                     :disabled="submitting"
-                    @click="doMarkAssignment(item.id, 'completed')"
+                    @click="askMarkAssignment(item.id, 'completed')"
                   >
-                    Selesai
+                    Tandai selesai
                   </button>
                   <button
-                    v-if="item.status !== 'cancelled' && item.status !== 'completed'"
+                    v-if="item.status !== 'completed' && item.status !== 'cancelled'"
                     type="button"
                     class="danger"
                     :disabled="submitting"
-                    @click="doMarkAssignment(item.id, 'cancelled')"
+                    @click="askMarkAssignment(item.id, 'cancelled')"
                   >
                     Batalkan
                   </button>
@@ -565,40 +593,25 @@ function actionTypeLabel(type: string): string {
       </div>
 
       <ModalDialog
-        :open="triageOpen"
-        title="Ubah triage"
+        :open="statusOpen"
+        title="Ubah status"
         size="lg"
-        @update:open="(open: boolean) => { if (!open) triageOpen = false; }"
+        @update:open="(open: boolean) => { if (!open) statusOpen = false; }"
       >
-        <form class="modal-form incident-modal-form" @submit.prevent="saveTriage">
-          <ValidationSummary :errors="validation" />
-          <div class="form-grid-2">
-            <label class="field">
-              Prioritas
-              <select v-model="priority">
-                <option v-for="p in priorities" :key="p.id" :value="p.id">{{ p.name }}</option>
-                <option v-if="!priorities.length" :value="priority">{{ priority }}</option>
-              </select>
-            </label>
-            <label class="field">
-              Status
-              <select v-model="status">
-                <option value="submitted">Terkirim</option>
-                <option value="verified">Diterima</option>
-                <option value="in_progress">Dalam proses</option>
-                <option value="resolved">Selesai</option>
-                <option value="closed">Ditutup</option>
-                <option value="rejected">Ditolak</option>
-              </select>
-            </label>
-          </div>
+        <form class="modal-form incident-modal-form" @submit.prevent="saveStatus">
           <label class="field">
-            Alasan perubahan prioritas
-            <span aria-hidden="true" style="color:var(--danger,#ef4444);"> *</span>
-            <input v-model="reason" placeholder="Wajib diisi untuk ubah prioritas" />
+            Status
+            <select v-model="status">
+              <option value="submitted">Terkirim</option>
+              <option value="verified">Diterima</option>
+              <option value="in_progress">Dalam proses</option>
+              <option value="resolved">Selesai</option>
+              <option value="closed">Ditutup</option>
+            </select>
           </label>
+          <p class="meta">Perubahan status akan divalidasi server.</p>
           <label class="field">
-            Catatan triage (opsional)
+            Catatan status (opsional)
             <textarea
               v-model="triageNote"
               rows="2"
@@ -606,13 +619,42 @@ function actionTypeLabel(type: string): string {
             />
           </label>
           <div class="actions">
-            <button type="button" class="secondary" @click="triageOpen = false">Batal</button>
+            <button type="button" class="secondary" @click="statusOpen = false">Batal</button>
+            <button type="submit" class="primary" :disabled="submitting">
+              {{ submitting ? 'Menyimpan...' : 'Simpan status' }}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
+
+      <ModalDialog
+        :open="priorityOpen"
+        title="Ubah prioritas"
+        size="lg"
+        @update:open="(open: boolean) => { if (!open) priorityOpen = false; }"
+      >
+        <form class="modal-form incident-modal-form" @submit.prevent="savePriority">
+          <ValidationSummary :errors="validation" />
+          <label class="field">
+            Prioritas
+            <select v-model="priority">
+              <option v-for="p in priorities" :key="p.id" :value="p.id">{{ p.name }}</option>
+              <option v-if="!priorities.length" :value="priority">{{ priority }}</option>
+            </select>
+          </label>
+          <label class="field">
+            Alasan perubahan prioritas
+            <span aria-hidden="true" style="color:var(--danger,#ef4444);"> *</span>
+            <input v-model="reason" placeholder="Wajib diisi untuk ubah prioritas" />
+          </label>
+          <div class="actions">
+            <button type="button" class="secondary" @click="priorityOpen = false">Batal</button>
             <button
               type="submit"
               class="primary"
               :disabled="!reason.trim() || submitting"
             >
-              {{ submitting ? 'Menyimpan...' : 'Simpan triage' }}
+              {{ submitting ? 'Menyimpan...' : 'Simpan prioritas' }}
             </button>
           </div>
         </form>
@@ -717,6 +759,17 @@ function actionTypeLabel(type: string): string {
         message="Membuat versi PDF baru. Versi lama tidak ditimpa."
         confirm-label="Buat PDF"
         @confirm="doPdf"
+      />
+      <ConfirmDialog
+        :open="pendingAssignment !== null"
+        title="Ubah status tindak lanjut"
+        :message="pendingAssignment?.status === 'cancelled'
+          ? 'Batalkan tindak lanjut ini? Status batal bersifat final.'
+          : 'Tandai tindak lanjut ini selesai?'"
+        :danger="pendingAssignment?.status === 'cancelled'"
+        :confirm-label="pendingAssignment?.status === 'cancelled' ? 'Batalkan' : 'Tandai selesai'"
+        @update:open="(open: boolean) => { if (!open) pendingAssignment = null; }"
+        @confirm="doMarkAssignment"
       />
       <ConfirmDialog
         v-model:open="confirmReject"

@@ -5,6 +5,7 @@ namespace Tests\Feature\Admin;
 use App\Models\IncidentAttachment;
 use App\Models\IncidentRecipient;
 use App\Models\MediaAsset;
+use App\Services\Mobile\IncidentService;
 use Tests\Feature\ApiTestCase;
 
 class IncidentDetailTest extends ApiTestCase
@@ -52,7 +53,7 @@ class IncidentDetailTest extends ApiTestCase
             ->assertJsonPath('data.actions.0.media.0.media.download_path', "/api/v1/evidences/{$actionMedia->id}/download");
     }
 
-    public function test_guard_who_is_not_reporter_or_recipient_gets_403(): void
+    public function test_guard_who_is_not_reporter_or_recipient_can_read_detail(): void
     {
         [$reporter, $token] = $this->guardWithToken();
         $id = $this->withToken($token)
@@ -61,7 +62,11 @@ class IncidentDetailTest extends ApiTestCase
 
         [$outsider, $outsiderToken] = $this->guardWithToken();
 
-        $this->withToken($outsiderToken)->getJson("/api/v1/incidents/{$id}")->assertForbidden();
+        $this->withToken($outsiderToken)
+            ->getJson("/api/v1/incidents/{$id}")
+            ->assertOk()
+            ->assertJsonPath('data.id', $id)
+            ->assertJsonPath('data.can_acknowledge', false);
     }
 
     public function test_non_urgent_incident_has_no_recipients(): void
@@ -120,6 +125,70 @@ class IncidentDetailTest extends ApiTestCase
             ->getJson("/api/v1/incidents/{$id}")
             ->assertOk()
             ->assertJsonPath('data.attachments.0.media.download_path', null);
+    }
+
+    public function test_reopening_a_resolved_incident_clears_final_timestamps(): void
+    {
+        [$reporter, $token] = $this->guardWithToken();
+        $id = $this->withToken($token)
+            ->postJson('/api/v1/incidents', ['title' => 'x', 'description' => 'y'])
+            ->assertCreated()->json('data.id');
+
+        [, $supervisorToken] = $this->supervisorWithToken();
+
+        $this->withToken($supervisorToken)
+            ->patchJson("/api/v1/admin/incidents/{$id}/status", ['status' => 'resolved'])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'resolved');
+
+        $this->withToken($supervisorToken)
+            ->patchJson("/api/v1/admin/incidents/{$id}/status", ['status' => 'in_progress'])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'in_progress')
+            ->assertJsonPath('data.resolved_at', null)
+            ->assertJsonPath('data.closed_at', null);
+    }
+
+    public function test_closing_then_resolving_or_rejecting_clears_closed_timestamp(): void
+    {
+        [$reporter, $token] = $this->guardWithToken();
+        $id = $this->withToken($token)
+            ->postJson('/api/v1/incidents', ['title' => 'x', 'description' => 'y'])
+            ->assertCreated()->json('data.id');
+
+        [, $supervisorToken] = $this->supervisorWithToken();
+
+        $this->withToken($supervisorToken)
+            ->patchJson("/api/v1/admin/incidents/{$id}/status", ['status' => 'closed'])
+            ->assertOk();
+
+        $this->withToken($supervisorToken)
+            ->patchJson("/api/v1/admin/incidents/{$id}/status", ['status' => 'resolved'])
+            ->assertOk()
+            ->assertJsonPath('data.closed_at', null)
+            ->assertJsonPath('data.resolved_at', fn ($value) => $value !== null);
+
+        $this->withToken($supervisorToken)
+            ->patchJson("/api/v1/admin/incidents/{$id}/status", ['status' => 'closed'])
+            ->assertOk();
+
+        $this->withToken($supervisorToken)
+            ->patchJson("/api/v1/admin/incidents/{$id}/status", ['status' => 'rejected'])
+            ->assertOk()
+            ->assertJsonPath('data.closed_at', null)
+            ->assertJsonPath('data.resolved_at', null);
+    }
+
+    public function test_proposed_transition_matrix_stays_documented_until_q01(): void
+    {
+        $this->assertSame([
+            'submitted' => ['verified', 'rejected'],
+            'verified' => ['in_progress', 'rejected'],
+            'in_progress' => ['resolved'],
+            'resolved' => ['closed', 'in_progress'],
+            'closed' => ['in_progress'],
+            'rejected' => ['submitted'],
+        ], IncidentService::TRANSITIONS);
     }
 
     private function storedMedia(string $uploaderId, string $filename, string $hashChar, string $status = 'stored'): MediaAsset

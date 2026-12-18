@@ -19,7 +19,10 @@ import 'package:secpat_mobile/features/incident/presentation/widgets/incident_st
 import 'package:secpat_mobile/core/emergency/sos_action.dart';
 
 class IncidentReportScreen extends StatefulWidget {
-  const IncidentReportScreen({super.key});
+  const IncidentReportScreen({super.key, this.captureLocation});
+
+  /// Test seam for the best-effort GPS capture. Production uses Geolocator.
+  final Future<Position?> Function()? captureLocation;
 
   @override
   State<IncidentReportScreen> createState() => _IncidentReportScreenState();
@@ -177,7 +180,7 @@ class _IncidentReportScreenState extends State<IncidentReportScreen> {
     });
     _refreshSheet();
     try {
-      final position = _photos.isEmpty ? null : await _captureLocation();
+      final position = await (widget.captureLocation?.call() ?? _captureLocation());
       await CreateIncidentUseCase(repository)(
         CreateIncidentParams(
           title: _titleController.text.trim(),
@@ -322,7 +325,9 @@ class _IncidentReportScreenState extends State<IncidentReportScreen> {
                             Expanded(
                               flex: 2,
                               child: FilledButton.icon(
-                                onPressed: _submitting || _photosBusy ? null : _submit,
+                                onPressed: _submitting || _photosBusy || _priorities.isEmpty
+                                    ? null
+                                    : _submit,
                                 icon: _submitting || _photosBusy
                                     ? const SizedBox(
                                         width: 16,

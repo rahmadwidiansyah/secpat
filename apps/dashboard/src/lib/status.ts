@@ -51,6 +51,20 @@ export function statusBadgeClass(status: string | null | undefined): BadgeVarian
   return 'badge-neutral';
 }
 
+const ASSIGNMENT_STATUS_TEXT: Record<string, string> = {
+  assigned: 'Ditugaskan',
+  accepted: 'Diterima',
+  in_progress: 'Dikerjakan',
+  completed: 'Selesai',
+  cancelled: 'Dibatalkan',
+};
+
+export function incidentAssignmentStatusLabel(status: string | null | undefined): string {
+  if (!status) return '-';
+  const key = String(status).toLowerCase();
+  return ASSIGNMENT_STATUS_TEXT[key] ?? String(status).replace(/_/g, ' ');
+}
+
 export function formatStatusLabel(status: string | null | undefined): string {
   if (!status) return '-';
   const key = String(status).toLowerCase();

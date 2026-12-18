@@ -6,31 +6,48 @@ use App\Http\Controllers\Controller;
 use App\Models\Device;
 use App\Models\DutySession;
 use App\Models\FaceVerification;
+use App\Models\GuardPresence;
 use App\Models\Incident;
 use App\Models\PatrolSession;
+use App\Models\ScheduleAssignment;
+use App\Services\Admin\AssignmentProgressService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 
 class OverviewController extends Controller
 {
-    public function index(): JsonResponse
-    {
-        $now = now();
-        $today = $now->copy()->startOfDay();
+    public function __construct(private readonly AssignmentProgressService $progress) {}
 
-        $onDuty = DutySession::query()
-            ->with(['guardUser:id,name,username', 'assignment:id,route_id'])
-            ->where('status', 'active')
-            ->orderByDesc('check_in_server_at')
+    public function index(Request $request): JsonResponse
+    {
+        $data = $request->validate(['date' => ['nullable', 'date']]);
+        $now = now();
+        $today = ! empty($data['date'])
+            ? Carbon::parse($data['date'])->startOfDay()
+            : $now->copy()->startOfDay();
+
+        $onlineSince = $now->copy()->subMinutes(GuardPresence::ONLINE_WINDOW_MINUTES);
+
+        $onlineQuery = GuardPresence::query()
+            ->with(['user:id,name,username', 'device:id,device_name'])
+            ->where('status', 'online')
+            ->where('last_seen_at', '>=', $onlineSince);
+
+        $onlineCount = (clone $onlineQuery)->count();
+
+        $onDuty = $onlineQuery
+            ->orderByDesc('last_seen_at')
             ->limit(20)
             ->get()
-            ->map(fn (DutySession $duty) => [
-                'id' => $duty->id,
-                'guard_user_id' => $duty->guard_user_id,
-                'guard_name' => $duty->guardUser?->name,
-                'status' => $duty->status,
-                'check_in_server_at' => $duty->check_in_server_at,
-                'assignment_id' => $duty->assignment_id,
-                'route_id' => $duty->assignment?->route_id,
+            ->map(fn (GuardPresence $presence) => [
+                'id' => $presence->id,
+                'guard_user_id' => $presence->user_id,
+                'guard_name' => $presence->user?->name,
+                'username' => $presence->user?->username,
+                'device_name' => $presence->device?->device_name,
+                'online' => true,
+                'last_seen_at' => $presence->last_seen_at?->toIso8601ZuluString(),
             ]);
 
         $todaySessions = PatrolSession::query()
@@ -55,10 +72,21 @@ class OverviewController extends Controller
             ->whereHas('patrolSession', fn ($query) => $query->where('started_at_server', '>=', $today))
             ->count();
 
+        $todayAssignments = ScheduleAssignment::query()
+            ->whereHas('schedule', fn ($query) => $query->whereDate('duty_date', $today->toDateString()))
+            ->with(['schedule.shift', 'guardUser', 'routes.route', 'dutySession', 'patrolSessions'])
+            ->get()
+            ->map(fn (ScheduleAssignment $assignment) => $this->progress->decorateAssignment($assignment))
+            ->values()
+            ->all();
+
         return response()->json([
             'data' => [
                 'generated_at' => $now->toIso8601ZuluString(),
                 'on_duty' => $onDuty,
+                'online_count' => $onlineCount,
+                'duty_active_count' => DutySession::query()->where('status', 'active')->count(),
+                'assignment_summary' => $this->progress->summary($todayAssignments),
                 'patrol_today' => [
                     'total' => $todaySessions->count(),
                     'in_progress' => $todaySessions->where('status', 'in_progress')->count(),

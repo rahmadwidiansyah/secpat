@@ -13,6 +13,7 @@ import PageTopbar from '../../components/layout/PageTopbar.vue';
 import EmptyState from '../../components/state/EmptyState.vue';
 import ErrorState from '../../components/state/ErrorState.vue';
 import LoadingState from '../../components/state/LoadingState.vue';
+import { executionStatusBadgeClass, executionStatusLabel } from '../../lib/assignmentStatus';
 
 type Option = { id: string; code?: string; name: string; username?: string };
 
@@ -190,6 +191,38 @@ async function exportCsv() {
           <span class="stat-label">Rata-rata penyelesaian</span>
           <span class="stat-sub">{{ report.summary.sequence_violations }} pelanggaran urutan</span>
         </article>
+      </section>
+
+      <section class="card report-section" aria-labelledby="execution-title">
+        <h2 id="execution-title">Eksekusi penugasan</h2>
+        <p class="meta">Target putaran, capaian, status turunan server, dan alasan force-complete bila ada.</p>
+        <EmptyState v-if="!report.assignment_execution?.rows?.length" title="Kosong" message="Tidak ada penugasan pada rentang ini." />
+        <div v-else class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Satpam</th>
+                <th>Rute</th>
+                <th>Status</th>
+                <th>Target</th>
+                <th>Selesai</th>
+                <th>Sesi</th>
+                <th>Force-complete</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in report.assignment_execution.rows" :key="row.assignment_id">
+                <td><strong>{{ row.guard }}</strong></td>
+                <td class="mono">{{ row.route }}</td>
+                <td><span class="badge" :class="executionStatusBadgeClass(row.execution_status)">{{ executionStatusLabel(row.execution_status) }}</span></td>
+                <td class="mono">{{ row.target_rounds }}</td>
+                <td class="mono">{{ row.completed_rounds }}</td>
+                <td class="mono">{{ row.patrol_sessions }}</td>
+                <td>{{ row.force_complete_reason || '-' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </section>
 
       <section class="card report-section" aria-labelledby="period-title">

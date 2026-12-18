@@ -12,6 +12,13 @@ describe('errorMessage', () => {
     expect(errorMessage(cause, 'Gagal.')).toBe('Satpam sudah punya penugasan pada jam tersebut.');
   });
 
+  it('maps follow-up assignment codes', () => {
+    expect(errorMessage({ response: { data: { code: 'INVALID_ASSIGNEE' } } }, 'Gagal.'))
+      .toBe('Pilih satpam aktif.');
+    expect(errorMessage({ response: { data: { code: 'ASSIGNMENT_ALREADY_EXISTS' } } }, 'Gagal.'))
+      .toBe('Satpam sudah ditugaskan pada insiden ini.');
+  });
+
   it('falls back to the server message and then the fallback', () => {
     expect(errorMessage({ response: { data: { message: 'Server menolak.' } } }, 'Gagal.')).toBe('Server menolak.');
     expect(errorMessage(new Error('network'), 'Gagal.')).toBe('Gagal.');

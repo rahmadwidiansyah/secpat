@@ -33,7 +33,7 @@ export interface PatrolSessionDetail {
   route?: { id: string; code: string; name: string } | null;
   started_at_device?: string | null; started_at_server?: string | null;
   completed_at_device?: string | null; completed_at_server?: string | null;
-  sequence_mode_snapshot: string; completion_summary?: Record<string, number> | null;
+  sequence_mode_snapshot: string; completion_summary?: Record<string, unknown> | null;
   route_snapshot?: { selfie_challenges?: string[] | null } | null;
   checkpoints: PatrolCheckpointDetail[]; events: PatrolEventDetail[];
   unlinked_media?: PatrolMedia[];

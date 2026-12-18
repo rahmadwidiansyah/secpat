@@ -26,7 +26,7 @@ class PatrolSessionService
      */
     public function start(User $guard, Device $device, array $data): PatrolSession
     {
-        $duty = DutySession::query()->with('assignment')->find($data['duty_session_id']);
+        $duty = DutySession::query()->with(['assignment.routes.route'])->find($data['duty_session_id']);
 
         if ($duty === null) {
             throw new ApiException('DUTY_SESSION_NOT_FOUND', 404);
@@ -41,15 +41,28 @@ class PatrolSessionService
         }
 
         $assignment = $duty->assignment;
-        $routeId = $data['route_id'] ?? $assignment?->route_id;
 
-        if ($routeId === null) {
-            throw new ApiException('ROUTE_REQUIRED', 422);
-        }
-
-        if ($assignment !== null && $assignment->route_id !== $routeId) {
+        if ($assignment === null) {
             throw new ApiException('ROUTE_NOT_ASSIGNED', 422);
         }
+
+        $assignmentRoutes = $assignment->routes;
+        $requestedRouteId = $data['route_id'] ?? null;
+
+        if ($requestedRouteId === null) {
+            if ($assignmentRoutes->count() !== 1) {
+                throw new ApiException('ROUTE_REQUIRED', 422);
+            }
+            $requestedRouteId = $assignmentRoutes->first()->route_id;
+        }
+
+        $assignmentRoute = $assignmentRoutes->firstWhere('route_id', $requestedRouteId);
+
+        if ($assignmentRoute === null) {
+            throw new ApiException('ROUTE_NOT_ASSIGNED', 422);
+        }
+
+        $routeId = $assignmentRoute->route_id;
 
         $route = PatrolRoute::query()
             ->with(['checkpoints.checkpoint.zone.building', 'checkpoints.checkpoint.checklistItems'])
@@ -77,16 +90,18 @@ class PatrolSessionService
 
         $runNumber = (int) PatrolSession::query()
             ->where('duty_session_id', $duty->id)
+            ->where('route_id', $routeId)
             ->max('run_number') + 1;
 
         $snapshot = $this->buildSnapshot($route, $data['selfie_challenges'] ?? null);
 
         try {
-            $session = DB::transaction(function () use ($guard, $duty, $assignment, $route, $runNumber, $snapshot, $data) {
+            $session = DB::transaction(function () use ($guard, $duty, $assignment, $assignmentRoute, $route, $runNumber, $snapshot, $data) {
                 $session = PatrolSession::create([
                     'duty_session_id' => $duty->id,
                     'guard_user_id' => $guard->id,
-                    'assignment_id' => $assignment?->id,
+                    'assignment_id' => $assignment->id,
+                    'assignment_route_id' => $assignmentRoute->id,
                     'route_id' => $route->id,
                     'route_version_snapshot' => $route->version,
                     'run_number' => $runNumber,
@@ -253,6 +268,7 @@ class PatrolSessionService
             'duty_session_id' => $session->duty_session_id,
             'guard_user_id' => $session->guard_user_id,
             'assignment_id' => $session->assignment_id,
+            'assignment_route_id' => $session->assignment_route_id,
             'route_id' => $session->route_id,
             'route_version_snapshot' => $session->route_version_snapshot,
             'run_number' => $session->run_number,

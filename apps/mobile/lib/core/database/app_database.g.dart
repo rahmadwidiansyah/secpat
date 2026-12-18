@@ -9175,6 +9175,387 @@ class AssignmentsCompanion extends UpdateCompanion<Assignment> {
   }
 }
 
+class $AssignmentRoutesTable extends AssignmentRoutes
+    with TableInfo<$AssignmentRoutesTable, AssignmentRoute> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AssignmentRoutesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _assignmentIdMeta = const VerificationMeta(
+    'assignmentId',
+  );
+  @override
+  late final GeneratedColumn<String> assignmentId = GeneratedColumn<String>(
+    'assignment_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _routeIdMeta = const VerificationMeta(
+    'routeId',
+  );
+  @override
+  late final GeneratedColumn<String> routeId = GeneratedColumn<String>(
+    'route_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _routeNameMeta = const VerificationMeta(
+    'routeName',
+  );
+  @override
+  late final GeneratedColumn<String> routeName = GeneratedColumn<String>(
+    'route_name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _expectedPatrolCountMeta =
+      const VerificationMeta('expectedPatrolCount');
+  @override
+  late final GeneratedColumn<int> expectedPatrolCount = GeneratedColumn<int>(
+    'expected_patrol_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _sortOrderMeta = const VerificationMeta(
+    'sortOrder',
+  );
+  @override
+  late final GeneratedColumn<int> sortOrder = GeneratedColumn<int>(
+    'sort_order',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    assignmentId,
+    routeId,
+    routeName,
+    expectedPatrolCount,
+    sortOrder,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'assignment_routes';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<AssignmentRoute> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('assignment_id')) {
+      context.handle(
+        _assignmentIdMeta,
+        assignmentId.isAcceptableOrUnknown(
+          data['assignment_id']!,
+          _assignmentIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_assignmentIdMeta);
+    }
+    if (data.containsKey('route_id')) {
+      context.handle(
+        _routeIdMeta,
+        routeId.isAcceptableOrUnknown(data['route_id']!, _routeIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_routeIdMeta);
+    }
+    if (data.containsKey('route_name')) {
+      context.handle(
+        _routeNameMeta,
+        routeName.isAcceptableOrUnknown(data['route_name']!, _routeNameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_routeNameMeta);
+    }
+    if (data.containsKey('expected_patrol_count')) {
+      context.handle(
+        _expectedPatrolCountMeta,
+        expectedPatrolCount.isAcceptableOrUnknown(
+          data['expected_patrol_count']!,
+          _expectedPatrolCountMeta,
+        ),
+      );
+    }
+    if (data.containsKey('sort_order')) {
+      context.handle(
+        _sortOrderMeta,
+        sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {assignmentId, routeId};
+  @override
+  AssignmentRoute map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return AssignmentRoute(
+      assignmentId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}assignment_id'],
+      )!,
+      routeId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}route_id'],
+      )!,
+      routeName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}route_name'],
+      )!,
+      expectedPatrolCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}expected_patrol_count'],
+      )!,
+      sortOrder: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sort_order'],
+      )!,
+    );
+  }
+
+  @override
+  $AssignmentRoutesTable createAlias(String alias) {
+    return $AssignmentRoutesTable(attachedDatabase, alias);
+  }
+}
+
+class AssignmentRoute extends DataClass implements Insertable<AssignmentRoute> {
+  final String assignmentId;
+  final String routeId;
+  final String routeName;
+  final int expectedPatrolCount;
+  final int sortOrder;
+  const AssignmentRoute({
+    required this.assignmentId,
+    required this.routeId,
+    required this.routeName,
+    required this.expectedPatrolCount,
+    required this.sortOrder,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['assignment_id'] = Variable<String>(assignmentId);
+    map['route_id'] = Variable<String>(routeId);
+    map['route_name'] = Variable<String>(routeName);
+    map['expected_patrol_count'] = Variable<int>(expectedPatrolCount);
+    map['sort_order'] = Variable<int>(sortOrder);
+    return map;
+  }
+
+  AssignmentRoutesCompanion toCompanion(bool nullToAbsent) {
+    return AssignmentRoutesCompanion(
+      assignmentId: Value(assignmentId),
+      routeId: Value(routeId),
+      routeName: Value(routeName),
+      expectedPatrolCount: Value(expectedPatrolCount),
+      sortOrder: Value(sortOrder),
+    );
+  }
+
+  factory AssignmentRoute.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return AssignmentRoute(
+      assignmentId: serializer.fromJson<String>(json['assignmentId']),
+      routeId: serializer.fromJson<String>(json['routeId']),
+      routeName: serializer.fromJson<String>(json['routeName']),
+      expectedPatrolCount: serializer.fromJson<int>(
+        json['expectedPatrolCount'],
+      ),
+      sortOrder: serializer.fromJson<int>(json['sortOrder']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'assignmentId': serializer.toJson<String>(assignmentId),
+      'routeId': serializer.toJson<String>(routeId),
+      'routeName': serializer.toJson<String>(routeName),
+      'expectedPatrolCount': serializer.toJson<int>(expectedPatrolCount),
+      'sortOrder': serializer.toJson<int>(sortOrder),
+    };
+  }
+
+  AssignmentRoute copyWith({
+    String? assignmentId,
+    String? routeId,
+    String? routeName,
+    int? expectedPatrolCount,
+    int? sortOrder,
+  }) => AssignmentRoute(
+    assignmentId: assignmentId ?? this.assignmentId,
+    routeId: routeId ?? this.routeId,
+    routeName: routeName ?? this.routeName,
+    expectedPatrolCount: expectedPatrolCount ?? this.expectedPatrolCount,
+    sortOrder: sortOrder ?? this.sortOrder,
+  );
+  AssignmentRoute copyWithCompanion(AssignmentRoutesCompanion data) {
+    return AssignmentRoute(
+      assignmentId: data.assignmentId.present
+          ? data.assignmentId.value
+          : this.assignmentId,
+      routeId: data.routeId.present ? data.routeId.value : this.routeId,
+      routeName: data.routeName.present ? data.routeName.value : this.routeName,
+      expectedPatrolCount: data.expectedPatrolCount.present
+          ? data.expectedPatrolCount.value
+          : this.expectedPatrolCount,
+      sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AssignmentRoute(')
+          ..write('assignmentId: $assignmentId, ')
+          ..write('routeId: $routeId, ')
+          ..write('routeName: $routeName, ')
+          ..write('expectedPatrolCount: $expectedPatrolCount, ')
+          ..write('sortOrder: $sortOrder')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    assignmentId,
+    routeId,
+    routeName,
+    expectedPatrolCount,
+    sortOrder,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AssignmentRoute &&
+          other.assignmentId == this.assignmentId &&
+          other.routeId == this.routeId &&
+          other.routeName == this.routeName &&
+          other.expectedPatrolCount == this.expectedPatrolCount &&
+          other.sortOrder == this.sortOrder);
+}
+
+class AssignmentRoutesCompanion extends UpdateCompanion<AssignmentRoute> {
+  final Value<String> assignmentId;
+  final Value<String> routeId;
+  final Value<String> routeName;
+  final Value<int> expectedPatrolCount;
+  final Value<int> sortOrder;
+  final Value<int> rowid;
+  const AssignmentRoutesCompanion({
+    this.assignmentId = const Value.absent(),
+    this.routeId = const Value.absent(),
+    this.routeName = const Value.absent(),
+    this.expectedPatrolCount = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  AssignmentRoutesCompanion.insert({
+    required String assignmentId,
+    required String routeId,
+    required String routeName,
+    this.expectedPatrolCount = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : assignmentId = Value(assignmentId),
+       routeId = Value(routeId),
+       routeName = Value(routeName);
+  static Insertable<AssignmentRoute> custom({
+    Expression<String>? assignmentId,
+    Expression<String>? routeId,
+    Expression<String>? routeName,
+    Expression<int>? expectedPatrolCount,
+    Expression<int>? sortOrder,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (assignmentId != null) 'assignment_id': assignmentId,
+      if (routeId != null) 'route_id': routeId,
+      if (routeName != null) 'route_name': routeName,
+      if (expectedPatrolCount != null)
+        'expected_patrol_count': expectedPatrolCount,
+      if (sortOrder != null) 'sort_order': sortOrder,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  AssignmentRoutesCompanion copyWith({
+    Value<String>? assignmentId,
+    Value<String>? routeId,
+    Value<String>? routeName,
+    Value<int>? expectedPatrolCount,
+    Value<int>? sortOrder,
+    Value<int>? rowid,
+  }) {
+    return AssignmentRoutesCompanion(
+      assignmentId: assignmentId ?? this.assignmentId,
+      routeId: routeId ?? this.routeId,
+      routeName: routeName ?? this.routeName,
+      expectedPatrolCount: expectedPatrolCount ?? this.expectedPatrolCount,
+      sortOrder: sortOrder ?? this.sortOrder,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (assignmentId.present) {
+      map['assignment_id'] = Variable<String>(assignmentId.value);
+    }
+    if (routeId.present) {
+      map['route_id'] = Variable<String>(routeId.value);
+    }
+    if (routeName.present) {
+      map['route_name'] = Variable<String>(routeName.value);
+    }
+    if (expectedPatrolCount.present) {
+      map['expected_patrol_count'] = Variable<int>(expectedPatrolCount.value);
+    }
+    if (sortOrder.present) {
+      map['sort_order'] = Variable<int>(sortOrder.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AssignmentRoutesCompanion(')
+          ..write('assignmentId: $assignmentId, ')
+          ..write('routeId: $routeId, ')
+          ..write('routeName: $routeName, ')
+          ..write('expectedPatrolCount: $expectedPatrolCount, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $IncidentsTable extends Incidents
     with TableInfo<$IncidentsTable, Incident> {
   @override
@@ -9416,6 +9797,55 @@ class $IncidentsTable extends Incidents
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _acknowledgementStateMeta =
+      const VerificationMeta('acknowledgementState');
+  @override
+  late final GeneratedColumn<String> acknowledgementState =
+      GeneratedColumn<String>(
+        'acknowledgement_state',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('none'),
+      );
+  static const VerificationMeta _canAcknowledgeMeta = const VerificationMeta(
+    'canAcknowledge',
+  );
+  @override
+  late final GeneratedColumn<bool> canAcknowledge = GeneratedColumn<bool>(
+    'can_acknowledge',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("can_acknowledge" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _acknowledgedAtDeviceMeta =
+      const VerificationMeta('acknowledgedAtDevice');
+  @override
+  late final GeneratedColumn<DateTime> acknowledgedAtDevice =
+      GeneratedColumn<DateTime>(
+        'acknowledged_at_device',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _acknowledgementErrorMeta =
+      const VerificationMeta('acknowledgementError');
+  @override
+  late final GeneratedColumn<String> acknowledgementError =
+      GeneratedColumn<String>(
+        'acknowledgement_error',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -9440,6 +9870,10 @@ class $IncidentsTable extends Incidents
     gpsAccuracyM,
     resolvedAt,
     closedAt,
+    acknowledgementState,
+    canAcknowledge,
+    acknowledgedAtDevice,
+    acknowledgementError,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -9622,6 +10056,42 @@ class $IncidentsTable extends Incidents
         closedAt.isAcceptableOrUnknown(data['closed_at']!, _closedAtMeta),
       );
     }
+    if (data.containsKey('acknowledgement_state')) {
+      context.handle(
+        _acknowledgementStateMeta,
+        acknowledgementState.isAcceptableOrUnknown(
+          data['acknowledgement_state']!,
+          _acknowledgementStateMeta,
+        ),
+      );
+    }
+    if (data.containsKey('can_acknowledge')) {
+      context.handle(
+        _canAcknowledgeMeta,
+        canAcknowledge.isAcceptableOrUnknown(
+          data['can_acknowledge']!,
+          _canAcknowledgeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('acknowledged_at_device')) {
+      context.handle(
+        _acknowledgedAtDeviceMeta,
+        acknowledgedAtDevice.isAcceptableOrUnknown(
+          data['acknowledged_at_device']!,
+          _acknowledgedAtDeviceMeta,
+        ),
+      );
+    }
+    if (data.containsKey('acknowledgement_error')) {
+      context.handle(
+        _acknowledgementErrorMeta,
+        acknowledgementError.isAcceptableOrUnknown(
+          data['acknowledgement_error']!,
+          _acknowledgementErrorMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -9719,6 +10189,22 @@ class $IncidentsTable extends Incidents
         DriftSqlType.dateTime,
         data['${effectivePrefix}closed_at'],
       ),
+      acknowledgementState: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}acknowledgement_state'],
+      )!,
+      canAcknowledge: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}can_acknowledge'],
+      )!,
+      acknowledgedAtDevice: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}acknowledged_at_device'],
+      ),
+      acknowledgementError: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}acknowledgement_error'],
+      ),
     );
   }
 
@@ -9751,6 +10237,10 @@ class Incident extends DataClass implements Insertable<Incident> {
   final double? gpsAccuracyM;
   final DateTime? resolvedAt;
   final DateTime? closedAt;
+  final String acknowledgementState;
+  final bool canAcknowledge;
+  final DateTime? acknowledgedAtDevice;
+  final String? acknowledgementError;
   const Incident({
     required this.id,
     this.reportNumber,
@@ -9774,6 +10264,10 @@ class Incident extends DataClass implements Insertable<Incident> {
     this.gpsAccuracyM,
     this.resolvedAt,
     this.closedAt,
+    required this.acknowledgementState,
+    required this.canAcknowledge,
+    this.acknowledgedAtDevice,
+    this.acknowledgementError,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -9833,6 +10327,14 @@ class Incident extends DataClass implements Insertable<Incident> {
     }
     if (!nullToAbsent || closedAt != null) {
       map['closed_at'] = Variable<DateTime>(closedAt);
+    }
+    map['acknowledgement_state'] = Variable<String>(acknowledgementState);
+    map['can_acknowledge'] = Variable<bool>(canAcknowledge);
+    if (!nullToAbsent || acknowledgedAtDevice != null) {
+      map['acknowledged_at_device'] = Variable<DateTime>(acknowledgedAtDevice);
+    }
+    if (!nullToAbsent || acknowledgementError != null) {
+      map['acknowledgement_error'] = Variable<String>(acknowledgementError);
     }
     return map;
   }
@@ -9895,6 +10397,14 @@ class Incident extends DataClass implements Insertable<Incident> {
       closedAt: closedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(closedAt),
+      acknowledgementState: Value(acknowledgementState),
+      canAcknowledge: Value(canAcknowledge),
+      acknowledgedAtDevice: acknowledgedAtDevice == null && nullToAbsent
+          ? const Value.absent()
+          : Value(acknowledgedAtDevice),
+      acknowledgementError: acknowledgementError == null && nullToAbsent
+          ? const Value.absent()
+          : Value(acknowledgementError),
     );
   }
 
@@ -9932,6 +10442,16 @@ class Incident extends DataClass implements Insertable<Incident> {
       gpsAccuracyM: serializer.fromJson<double?>(json['gpsAccuracyM']),
       resolvedAt: serializer.fromJson<DateTime?>(json['resolvedAt']),
       closedAt: serializer.fromJson<DateTime?>(json['closedAt']),
+      acknowledgementState: serializer.fromJson<String>(
+        json['acknowledgementState'],
+      ),
+      canAcknowledge: serializer.fromJson<bool>(json['canAcknowledge']),
+      acknowledgedAtDevice: serializer.fromJson<DateTime?>(
+        json['acknowledgedAtDevice'],
+      ),
+      acknowledgementError: serializer.fromJson<String?>(
+        json['acknowledgementError'],
+      ),
     );
   }
   @override
@@ -9960,6 +10480,12 @@ class Incident extends DataClass implements Insertable<Incident> {
       'gpsAccuracyM': serializer.toJson<double?>(gpsAccuracyM),
       'resolvedAt': serializer.toJson<DateTime?>(resolvedAt),
       'closedAt': serializer.toJson<DateTime?>(closedAt),
+      'acknowledgementState': serializer.toJson<String>(acknowledgementState),
+      'canAcknowledge': serializer.toJson<bool>(canAcknowledge),
+      'acknowledgedAtDevice': serializer.toJson<DateTime?>(
+        acknowledgedAtDevice,
+      ),
+      'acknowledgementError': serializer.toJson<String?>(acknowledgementError),
     };
   }
 
@@ -9986,6 +10512,10 @@ class Incident extends DataClass implements Insertable<Incident> {
     Value<double?> gpsAccuracyM = const Value.absent(),
     Value<DateTime?> resolvedAt = const Value.absent(),
     Value<DateTime?> closedAt = const Value.absent(),
+    String? acknowledgementState,
+    bool? canAcknowledge,
+    Value<DateTime?> acknowledgedAtDevice = const Value.absent(),
+    Value<String?> acknowledgementError = const Value.absent(),
   }) => Incident(
     id: id ?? this.id,
     reportNumber: reportNumber.present ? reportNumber.value : this.reportNumber,
@@ -10019,6 +10549,14 @@ class Incident extends DataClass implements Insertable<Incident> {
     gpsAccuracyM: gpsAccuracyM.present ? gpsAccuracyM.value : this.gpsAccuracyM,
     resolvedAt: resolvedAt.present ? resolvedAt.value : this.resolvedAt,
     closedAt: closedAt.present ? closedAt.value : this.closedAt,
+    acknowledgementState: acknowledgementState ?? this.acknowledgementState,
+    canAcknowledge: canAcknowledge ?? this.canAcknowledge,
+    acknowledgedAtDevice: acknowledgedAtDevice.present
+        ? acknowledgedAtDevice.value
+        : this.acknowledgedAtDevice,
+    acknowledgementError: acknowledgementError.present
+        ? acknowledgementError.value
+        : this.acknowledgementError,
   );
   Incident copyWithCompanion(IncidentsCompanion data) {
     return Incident(
@@ -10072,6 +10610,18 @@ class Incident extends DataClass implements Insertable<Incident> {
           ? data.resolvedAt.value
           : this.resolvedAt,
       closedAt: data.closedAt.present ? data.closedAt.value : this.closedAt,
+      acknowledgementState: data.acknowledgementState.present
+          ? data.acknowledgementState.value
+          : this.acknowledgementState,
+      canAcknowledge: data.canAcknowledge.present
+          ? data.canAcknowledge.value
+          : this.canAcknowledge,
+      acknowledgedAtDevice: data.acknowledgedAtDevice.present
+          ? data.acknowledgedAtDevice.value
+          : this.acknowledgedAtDevice,
+      acknowledgementError: data.acknowledgementError.present
+          ? data.acknowledgementError.value
+          : this.acknowledgementError,
     );
   }
 
@@ -10099,7 +10649,11 @@ class Incident extends DataClass implements Insertable<Incident> {
           ..write('longitude: $longitude, ')
           ..write('gpsAccuracyM: $gpsAccuracyM, ')
           ..write('resolvedAt: $resolvedAt, ')
-          ..write('closedAt: $closedAt')
+          ..write('closedAt: $closedAt, ')
+          ..write('acknowledgementState: $acknowledgementState, ')
+          ..write('canAcknowledge: $canAcknowledge, ')
+          ..write('acknowledgedAtDevice: $acknowledgedAtDevice, ')
+          ..write('acknowledgementError: $acknowledgementError')
           ..write(')'))
         .toString();
   }
@@ -10128,6 +10682,10 @@ class Incident extends DataClass implements Insertable<Incident> {
     gpsAccuracyM,
     resolvedAt,
     closedAt,
+    acknowledgementState,
+    canAcknowledge,
+    acknowledgedAtDevice,
+    acknowledgementError,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -10154,7 +10712,11 @@ class Incident extends DataClass implements Insertable<Incident> {
           other.longitude == this.longitude &&
           other.gpsAccuracyM == this.gpsAccuracyM &&
           other.resolvedAt == this.resolvedAt &&
-          other.closedAt == this.closedAt);
+          other.closedAt == this.closedAt &&
+          other.acknowledgementState == this.acknowledgementState &&
+          other.canAcknowledge == this.canAcknowledge &&
+          other.acknowledgedAtDevice == this.acknowledgedAtDevice &&
+          other.acknowledgementError == this.acknowledgementError);
 }
 
 class IncidentsCompanion extends UpdateCompanion<Incident> {
@@ -10180,6 +10742,10 @@ class IncidentsCompanion extends UpdateCompanion<Incident> {
   final Value<double?> gpsAccuracyM;
   final Value<DateTime?> resolvedAt;
   final Value<DateTime?> closedAt;
+  final Value<String> acknowledgementState;
+  final Value<bool> canAcknowledge;
+  final Value<DateTime?> acknowledgedAtDevice;
+  final Value<String?> acknowledgementError;
   final Value<int> rowid;
   const IncidentsCompanion({
     this.id = const Value.absent(),
@@ -10204,6 +10770,10 @@ class IncidentsCompanion extends UpdateCompanion<Incident> {
     this.gpsAccuracyM = const Value.absent(),
     this.resolvedAt = const Value.absent(),
     this.closedAt = const Value.absent(),
+    this.acknowledgementState = const Value.absent(),
+    this.canAcknowledge = const Value.absent(),
+    this.acknowledgedAtDevice = const Value.absent(),
+    this.acknowledgementError = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   IncidentsCompanion.insert({
@@ -10229,6 +10799,10 @@ class IncidentsCompanion extends UpdateCompanion<Incident> {
     this.gpsAccuracyM = const Value.absent(),
     this.resolvedAt = const Value.absent(),
     this.closedAt = const Value.absent(),
+    this.acknowledgementState = const Value.absent(),
+    this.canAcknowledge = const Value.absent(),
+    this.acknowledgedAtDevice = const Value.absent(),
+    this.acknowledgementError = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        title = Value(title),
@@ -10258,6 +10832,10 @@ class IncidentsCompanion extends UpdateCompanion<Incident> {
     Expression<double>? gpsAccuracyM,
     Expression<DateTime>? resolvedAt,
     Expression<DateTime>? closedAt,
+    Expression<String>? acknowledgementState,
+    Expression<bool>? canAcknowledge,
+    Expression<DateTime>? acknowledgedAtDevice,
+    Expression<String>? acknowledgementError,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -10283,6 +10861,13 @@ class IncidentsCompanion extends UpdateCompanion<Incident> {
       if (gpsAccuracyM != null) 'gps_accuracy_m': gpsAccuracyM,
       if (resolvedAt != null) 'resolved_at': resolvedAt,
       if (closedAt != null) 'closed_at': closedAt,
+      if (acknowledgementState != null)
+        'acknowledgement_state': acknowledgementState,
+      if (canAcknowledge != null) 'can_acknowledge': canAcknowledge,
+      if (acknowledgedAtDevice != null)
+        'acknowledged_at_device': acknowledgedAtDevice,
+      if (acknowledgementError != null)
+        'acknowledgement_error': acknowledgementError,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -10310,6 +10895,10 @@ class IncidentsCompanion extends UpdateCompanion<Incident> {
     Value<double?>? gpsAccuracyM,
     Value<DateTime?>? resolvedAt,
     Value<DateTime?>? closedAt,
+    Value<String>? acknowledgementState,
+    Value<bool>? canAcknowledge,
+    Value<DateTime?>? acknowledgedAtDevice,
+    Value<String?>? acknowledgementError,
     Value<int>? rowid,
   }) {
     return IncidentsCompanion(
@@ -10335,6 +10924,10 @@ class IncidentsCompanion extends UpdateCompanion<Incident> {
       gpsAccuracyM: gpsAccuracyM ?? this.gpsAccuracyM,
       resolvedAt: resolvedAt ?? this.resolvedAt,
       closedAt: closedAt ?? this.closedAt,
+      acknowledgementState: acknowledgementState ?? this.acknowledgementState,
+      canAcknowledge: canAcknowledge ?? this.canAcknowledge,
+      acknowledgedAtDevice: acknowledgedAtDevice ?? this.acknowledgedAtDevice,
+      acknowledgementError: acknowledgementError ?? this.acknowledgementError,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -10408,6 +11001,24 @@ class IncidentsCompanion extends UpdateCompanion<Incident> {
     if (closedAt.present) {
       map['closed_at'] = Variable<DateTime>(closedAt.value);
     }
+    if (acknowledgementState.present) {
+      map['acknowledgement_state'] = Variable<String>(
+        acknowledgementState.value,
+      );
+    }
+    if (canAcknowledge.present) {
+      map['can_acknowledge'] = Variable<bool>(canAcknowledge.value);
+    }
+    if (acknowledgedAtDevice.present) {
+      map['acknowledged_at_device'] = Variable<DateTime>(
+        acknowledgedAtDevice.value,
+      );
+    }
+    if (acknowledgementError.present) {
+      map['acknowledgement_error'] = Variable<String>(
+        acknowledgementError.value,
+      );
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -10439,6 +11050,10 @@ class IncidentsCompanion extends UpdateCompanion<Incident> {
           ..write('gpsAccuracyM: $gpsAccuracyM, ')
           ..write('resolvedAt: $resolvedAt, ')
           ..write('closedAt: $closedAt, ')
+          ..write('acknowledgementState: $acknowledgementState, ')
+          ..write('canAcknowledge: $canAcknowledge, ')
+          ..write('acknowledgedAtDevice: $acknowledgedAtDevice, ')
+          ..write('acknowledgementError: $acknowledgementError, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -14866,6 +15481,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $ShiftsTable shifts = $ShiftsTable(this);
   late final $SchedulesTable schedules = $SchedulesTable(this);
   late final $AssignmentsTable assignments = $AssignmentsTable(this);
+  late final $AssignmentRoutesTable assignmentRoutes = $AssignmentRoutesTable(
+    this,
+  );
   late final $IncidentsTable incidents = $IncidentsTable(this);
   late final $IncidentPrioritiesTable incidentPriorities =
       $IncidentPrioritiesTable(this);
@@ -14898,6 +15516,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     shifts,
     schedules,
     assignments,
+    assignmentRoutes,
     incidents,
     incidentPriorities,
     outbox,
@@ -19338,6 +19957,216 @@ typedef $$AssignmentsTableProcessedTableManager =
       Assignment,
       PrefetchHooks Function()
     >;
+typedef $$AssignmentRoutesTableCreateCompanionBuilder =
+    AssignmentRoutesCompanion Function({
+      required String assignmentId,
+      required String routeId,
+      required String routeName,
+      Value<int> expectedPatrolCount,
+      Value<int> sortOrder,
+      Value<int> rowid,
+    });
+typedef $$AssignmentRoutesTableUpdateCompanionBuilder =
+    AssignmentRoutesCompanion Function({
+      Value<String> assignmentId,
+      Value<String> routeId,
+      Value<String> routeName,
+      Value<int> expectedPatrolCount,
+      Value<int> sortOrder,
+      Value<int> rowid,
+    });
+
+class $$AssignmentRoutesTableFilterComposer
+    extends Composer<_$AppDatabase, $AssignmentRoutesTable> {
+  $$AssignmentRoutesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get assignmentId => $composableBuilder(
+    column: $table.assignmentId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get routeId => $composableBuilder(
+    column: $table.routeId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get routeName => $composableBuilder(
+    column: $table.routeName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get expectedPatrolCount => $composableBuilder(
+    column: $table.expectedPatrolCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$AssignmentRoutesTableOrderingComposer
+    extends Composer<_$AppDatabase, $AssignmentRoutesTable> {
+  $$AssignmentRoutesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get assignmentId => $composableBuilder(
+    column: $table.assignmentId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get routeId => $composableBuilder(
+    column: $table.routeId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get routeName => $composableBuilder(
+    column: $table.routeName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get expectedPatrolCount => $composableBuilder(
+    column: $table.expectedPatrolCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$AssignmentRoutesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $AssignmentRoutesTable> {
+  $$AssignmentRoutesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get assignmentId => $composableBuilder(
+    column: $table.assignmentId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get routeId =>
+      $composableBuilder(column: $table.routeId, builder: (column) => column);
+
+  GeneratedColumn<String> get routeName =>
+      $composableBuilder(column: $table.routeName, builder: (column) => column);
+
+  GeneratedColumn<int> get expectedPatrolCount => $composableBuilder(
+    column: $table.expectedPatrolCount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get sortOrder =>
+      $composableBuilder(column: $table.sortOrder, builder: (column) => column);
+}
+
+class $$AssignmentRoutesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $AssignmentRoutesTable,
+          AssignmentRoute,
+          $$AssignmentRoutesTableFilterComposer,
+          $$AssignmentRoutesTableOrderingComposer,
+          $$AssignmentRoutesTableAnnotationComposer,
+          $$AssignmentRoutesTableCreateCompanionBuilder,
+          $$AssignmentRoutesTableUpdateCompanionBuilder,
+          (
+            AssignmentRoute,
+            BaseReferences<
+              _$AppDatabase,
+              $AssignmentRoutesTable,
+              AssignmentRoute
+            >,
+          ),
+          AssignmentRoute,
+          PrefetchHooks Function()
+        > {
+  $$AssignmentRoutesTableTableManager(
+    _$AppDatabase db,
+    $AssignmentRoutesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$AssignmentRoutesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$AssignmentRoutesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$AssignmentRoutesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> assignmentId = const Value.absent(),
+                Value<String> routeId = const Value.absent(),
+                Value<String> routeName = const Value.absent(),
+                Value<int> expectedPatrolCount = const Value.absent(),
+                Value<int> sortOrder = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => AssignmentRoutesCompanion(
+                assignmentId: assignmentId,
+                routeId: routeId,
+                routeName: routeName,
+                expectedPatrolCount: expectedPatrolCount,
+                sortOrder: sortOrder,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String assignmentId,
+                required String routeId,
+                required String routeName,
+                Value<int> expectedPatrolCount = const Value.absent(),
+                Value<int> sortOrder = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => AssignmentRoutesCompanion.insert(
+                assignmentId: assignmentId,
+                routeId: routeId,
+                routeName: routeName,
+                expectedPatrolCount: expectedPatrolCount,
+                sortOrder: sortOrder,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$AssignmentRoutesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $AssignmentRoutesTable,
+      AssignmentRoute,
+      $$AssignmentRoutesTableFilterComposer,
+      $$AssignmentRoutesTableOrderingComposer,
+      $$AssignmentRoutesTableAnnotationComposer,
+      $$AssignmentRoutesTableCreateCompanionBuilder,
+      $$AssignmentRoutesTableUpdateCompanionBuilder,
+      (
+        AssignmentRoute,
+        BaseReferences<_$AppDatabase, $AssignmentRoutesTable, AssignmentRoute>,
+      ),
+      AssignmentRoute,
+      PrefetchHooks Function()
+    >;
 typedef $$IncidentsTableCreateCompanionBuilder =
     IncidentsCompanion Function({
       required String id,
@@ -19362,6 +20191,10 @@ typedef $$IncidentsTableCreateCompanionBuilder =
       Value<double?> gpsAccuracyM,
       Value<DateTime?> resolvedAt,
       Value<DateTime?> closedAt,
+      Value<String> acknowledgementState,
+      Value<bool> canAcknowledge,
+      Value<DateTime?> acknowledgedAtDevice,
+      Value<String?> acknowledgementError,
       Value<int> rowid,
     });
 typedef $$IncidentsTableUpdateCompanionBuilder =
@@ -19388,6 +20221,10 @@ typedef $$IncidentsTableUpdateCompanionBuilder =
       Value<double?> gpsAccuracyM,
       Value<DateTime?> resolvedAt,
       Value<DateTime?> closedAt,
+      Value<String> acknowledgementState,
+      Value<bool> canAcknowledge,
+      Value<DateTime?> acknowledgedAtDevice,
+      Value<String?> acknowledgementError,
       Value<int> rowid,
     });
 
@@ -19507,6 +20344,26 @@ class $$IncidentsTableFilterComposer
 
   ColumnFilters<DateTime> get closedAt => $composableBuilder(
     column: $table.closedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get acknowledgementState => $composableBuilder(
+    column: $table.acknowledgementState,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get canAcknowledge => $composableBuilder(
+    column: $table.canAcknowledge,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get acknowledgedAtDevice => $composableBuilder(
+    column: $table.acknowledgedAtDevice,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get acknowledgementError => $composableBuilder(
+    column: $table.acknowledgementError,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -19629,6 +20486,26 @@ class $$IncidentsTableOrderingComposer
     column: $table.closedAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get acknowledgementState => $composableBuilder(
+    column: $table.acknowledgementState,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get canAcknowledge => $composableBuilder(
+    column: $table.canAcknowledge,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get acknowledgedAtDevice => $composableBuilder(
+    column: $table.acknowledgedAtDevice,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get acknowledgementError => $composableBuilder(
+    column: $table.acknowledgementError,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$IncidentsTableAnnotationComposer
@@ -19733,6 +20610,26 @@ class $$IncidentsTableAnnotationComposer
 
   GeneratedColumn<DateTime> get closedAt =>
       $composableBuilder(column: $table.closedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get acknowledgementState => $composableBuilder(
+    column: $table.acknowledgementState,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get canAcknowledge => $composableBuilder(
+    column: $table.canAcknowledge,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get acknowledgedAtDevice => $composableBuilder(
+    column: $table.acknowledgedAtDevice,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get acknowledgementError => $composableBuilder(
+    column: $table.acknowledgementError,
+    builder: (column) => column,
+  );
 }
 
 class $$IncidentsTableTableManager
@@ -19785,6 +20682,10 @@ class $$IncidentsTableTableManager
                 Value<double?> gpsAccuracyM = const Value.absent(),
                 Value<DateTime?> resolvedAt = const Value.absent(),
                 Value<DateTime?> closedAt = const Value.absent(),
+                Value<String> acknowledgementState = const Value.absent(),
+                Value<bool> canAcknowledge = const Value.absent(),
+                Value<DateTime?> acknowledgedAtDevice = const Value.absent(),
+                Value<String?> acknowledgementError = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => IncidentsCompanion(
                 id: id,
@@ -19809,6 +20710,10 @@ class $$IncidentsTableTableManager
                 gpsAccuracyM: gpsAccuracyM,
                 resolvedAt: resolvedAt,
                 closedAt: closedAt,
+                acknowledgementState: acknowledgementState,
+                canAcknowledge: canAcknowledge,
+                acknowledgedAtDevice: acknowledgedAtDevice,
+                acknowledgementError: acknowledgementError,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -19835,6 +20740,10 @@ class $$IncidentsTableTableManager
                 Value<double?> gpsAccuracyM = const Value.absent(),
                 Value<DateTime?> resolvedAt = const Value.absent(),
                 Value<DateTime?> closedAt = const Value.absent(),
+                Value<String> acknowledgementState = const Value.absent(),
+                Value<bool> canAcknowledge = const Value.absent(),
+                Value<DateTime?> acknowledgedAtDevice = const Value.absent(),
+                Value<String?> acknowledgementError = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => IncidentsCompanion.insert(
                 id: id,
@@ -19859,6 +20768,10 @@ class $$IncidentsTableTableManager
                 gpsAccuracyM: gpsAccuracyM,
                 resolvedAt: resolvedAt,
                 closedAt: closedAt,
+                acknowledgementState: acknowledgementState,
+                canAcknowledge: canAcknowledge,
+                acknowledgedAtDevice: acknowledgedAtDevice,
+                acknowledgementError: acknowledgementError,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -22134,6 +23047,8 @@ class $AppDatabaseManager {
       $$SchedulesTableTableManager(_db, _db.schedules);
   $$AssignmentsTableTableManager get assignments =>
       $$AssignmentsTableTableManager(_db, _db.assignments);
+  $$AssignmentRoutesTableTableManager get assignmentRoutes =>
+      $$AssignmentRoutesTableTableManager(_db, _db.assignmentRoutes);
   $$IncidentsTableTableManager get incidents =>
       $$IncidentsTableTableManager(_db, _db.incidents);
   $$IncidentPrioritiesTableTableManager get incidentPriorities =>

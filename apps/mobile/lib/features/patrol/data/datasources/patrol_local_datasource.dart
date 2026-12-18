@@ -24,6 +24,10 @@ abstract class PatrolLocalDataSource {
     DateTime completedTime,
   );
   Future<PatrolSession?> getPatrolSession(String id);
+  Future<int> countPatrolSessionsForDutyRoute(
+    String dutySessionId,
+    String routeId,
+  );
   Stream<PatrolSession?> watchActivePatrolSession(String guardUserId);
 
   // Patrol Events
@@ -98,6 +102,17 @@ class PatrolLocalDataSourceImpl implements PatrolLocalDataSource {
     final dbSession = await _patrolSessionsDao.getPatrolSession(id);
     if (dbSession == null) return null;
     return _mapPatrolSessionToEntity(dbSession);
+  }
+
+  @override
+  Future<int> countPatrolSessionsForDutyRoute(
+    String dutySessionId,
+    String routeId,
+  ) {
+    return _patrolSessionsDao.countPatrolSessionsForDutyRoute(
+      dutySessionId,
+      routeId,
+    );
   }
 
   @override

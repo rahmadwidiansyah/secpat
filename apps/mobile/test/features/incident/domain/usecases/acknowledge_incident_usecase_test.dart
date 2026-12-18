@@ -66,7 +66,8 @@ void main() {
       // Verify local incident updated
       final localIncident = await database.incidentsDao.getIncident('incident-1');
       expect(localIncident, matcher.isNotNull);
-      expect(localIncident!.status, 'acknowledged');
+      expect(localIncident!.status, 'submitted');
+      expect(localIncident.acknowledgementState, 'syncing');
 
       // Verify outbox event enqueued
       final outbox = await database.select(database.outbox).get();
@@ -74,10 +75,10 @@ void main() {
       expect(outbox.single.eventType, 'incident.acknowledged');
       final payload = outbox.single.payloadJson;
       expect(payload, contains('"incident_id":"incident-1"'));
-      expect(payload, contains('"status":"acknowledged"'));
+      expect(payload, isNot(contains('"status":"acknowledged"')));
     });
 
-    test('updates receivedAtServer when acknowledged', () async {
+    test('acknowledgement tidak menimpa receivedAtServer', () async {
       await database.incidentPrioritiesDao.insertPriority(
         IncidentPrioritiesCompanion.insert(
           id: 'priority-urgent',
@@ -106,7 +107,8 @@ void main() {
 
       final localIncident = await database.incidentsDao.getIncident('incident-1');
       expect(localIncident, matcher.isNotNull);
-      expect(localIncident!.status, 'acknowledged');
+      expect(localIncident!.status, 'submitted');
+      expect(localIncident.acknowledgementState, 'syncing');
       expect(localIncident.receivedAtServer, matcher.isNotNull);
     });
 

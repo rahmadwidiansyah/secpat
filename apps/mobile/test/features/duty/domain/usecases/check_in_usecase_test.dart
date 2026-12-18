@@ -58,6 +58,13 @@ class _FakePatrolLocalDataSource implements PatrolLocalDataSource {
   Future<domain_ps.PatrolSession?> getPatrolSession(String id) => throw UnimplementedError();
 
   @override
+  Future<int> countPatrolSessionsForDutyRoute(
+    String dutySessionId,
+    String routeId,
+  ) =>
+      Future.value(0);
+
+  @override
   Stream<domain_ps.PatrolSession?> watchActivePatrolSession(String guardUserId) => throw UnimplementedError();
 
   @override
@@ -289,7 +296,7 @@ void main() {
     );
 
     expect(session.assignmentId, 'assignment-1');
-    expect(session.status, 'active');
+    expect(session.status, 'pendingServer');
   });
 
   test('creates the duty session inside the early start window', () async {
@@ -302,7 +309,7 @@ void main() {
       checkInAt: checkInAt,
     );
 
-    expect(session.status, 'active');
+    expect(session.status, 'pendingServer');
     expect(session.checkInDeviceAt, checkInAt);
 
     final stored = await database.dutySessionsDao.getDutySession(session.id);

@@ -184,10 +184,10 @@ async function doLogout() {
         <div class="nav-group">
           <span class="nav-label">Operasional</span>
           <RouterLink class="nav-item" data-short="OVR" to="/overview">
-            <LayoutDashboard class="icon-sm" aria-hidden="true" /> Overview
+            <LayoutDashboard class="icon-sm" aria-hidden="true" /> Beranda
           </RouterLink>
           <RouterLink class="nav-item" data-short="MAP" to="/map">
-            <Map class="icon-sm" aria-hidden="true" /> Peta
+            <Map class="icon-sm" aria-hidden="true" /> Peta lokasi & gedung
           </RouterLink>
           <RouterLink class="nav-item" data-short="INS" to="/incidents">
             <AlertTriangle class="icon-sm" aria-hidden="true" /> Insiden
@@ -196,7 +196,7 @@ async function doLogout() {
             <Route class="icon-sm" aria-hidden="true" /> Patroli
           </RouterLink>
           <RouterLink class="nav-item" data-short="DTY" to="/admin/duty">
-            <UserCheck class="icon-sm" aria-hidden="true" /> Satpam Duty
+            <UserCheck class="icon-sm" aria-hidden="true" /> Personel & Tugas
           </RouterLink>
         </div>
 
@@ -223,9 +223,6 @@ async function doLogout() {
             </RouterLink>
             <RouterLink class="nav-item nav-item-sub" data-short="JAD" to="/admin/schedules">
               <Calendar class="icon-sm" aria-hidden="true" /> Jadwal
-            </RouterLink>
-            <RouterLink class="nav-item nav-item-sub" data-short="PNF" to="/admin/assignments">
-              <UserCheck class="icon-sm" aria-hidden="true" /> Penugasan
             </RouterLink>
 
             <span class="nav-sublabel">Rute &amp; titik</span>

@@ -33,8 +33,16 @@ describe('PatrolDetailPage contract', () => {
     }
   });
 
-  it('lets a supervisor force-complete a stuck patrol with a reason', () => {
-    for (const token of ['forceCompletePatrolSession', 'Tandai selesai', 'Alasan wajib diisi', 'audit log']) {
+  it('lets a supervisor force-complete only a running patrol and shows the reason', () => {
+    for (const token of [
+      'forceCompletePatrolSession',
+      "status === 'in_progress'",
+      'Tandai selesai',
+      'Alasan wajib diisi',
+      'audit log',
+      'force_completed',
+      'forceCompleted',
+    ]) {
       expect(page).toContain(token);
     }
   });

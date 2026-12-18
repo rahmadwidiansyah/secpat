@@ -7,7 +7,7 @@ use App\Models\IncidentRecipient;
 
 class IncidentHistoryTest extends MobileTestCase
 {
-    public function test_guard_history_is_scoped_and_filtered_by_date(): void
+    public function test_guard_history_shows_all_incidents_filtered_by_date(): void
     {
         [$guard, , $token] = $this->guardWithDevice();
         $other = $this->guardUser();
@@ -29,8 +29,8 @@ class IncidentHistoryTest extends MobileTestCase
         $ids = array_column($response->json('data'), 'id');
         $this->assertContains($own->id, $ids);
         $this->assertContains($recipientIncident->id, $ids);
+        $this->assertContains($foreign->id, $ids);
         $this->assertNotContains($outside->id, $ids);
-        $this->assertNotContains($foreign->id, $ids);
     }
 
     public function test_supervisor_history_sees_every_incident(): void

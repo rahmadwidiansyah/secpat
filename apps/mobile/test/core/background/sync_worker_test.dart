@@ -16,6 +16,8 @@ class _FakeSyncRepository implements SyncRepository {
 
   @override
   Future<int> getPendingCount() async => 0;
+  @override
+  Future<int> getRejectedCount() async => 0;
 
   @override
   Future<void> clearRetrySchedule() async {}

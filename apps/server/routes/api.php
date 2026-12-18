@@ -166,6 +166,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::patch('incidents/{incident}/priority', [IncidentAdminController::class, 'changePriority']);
             Route::patch('incidents/{incident}/status', [IncidentAdminController::class, 'changeStatus']);
             Route::post('incidents/{incident}/assignments', [IncidentAdminController::class, 'assign']);
+            Route::get('incidents/{incident}/assignments', [IncidentAdminController::class, 'assignments']);
+            Route::patch('incidents/{incident}/assignments/{assignment}', [IncidentAdminController::class, 'updateAssignment']);
             Route::post('incidents/{incident}/actions', [IncidentAdminController::class, 'addAction']);
             Route::get('incidents/{incident}/documents', [IncidentDocumentController::class, 'index']);
             Route::post('incidents/{incident}/documents', [IncidentDocumentController::class, 'generate']);

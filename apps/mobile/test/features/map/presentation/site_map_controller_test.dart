@@ -87,14 +87,15 @@ void main() {
     expect(controller.layer, MapLayer.satellite);
   });
 
-  test('zoom out maksimum berhenti di framing penuh compound', () {
+  test('zoom out maksimum bisa melewati framing compound untuk latar konteks', () {
     final controller = SiteMapController.forTesting(_snapshot());
     controller.updateViewport(const Size(360, 780));
     final fitZoom = controller.camera.zoom;
 
-    controller.setZoom(0.05);
+    controller.setZoom(0.001);
 
-    expect(controller.camera.zoom, closeTo(fitZoom, 1e-9));
+    expect(controller.camera.zoom, lessThan(fitZoom));
+    expect(controller.camera.zoom, closeTo(0.006, 1e-9));
   });
 
   test('atur ulang mengembalikan framing otomatis', () {

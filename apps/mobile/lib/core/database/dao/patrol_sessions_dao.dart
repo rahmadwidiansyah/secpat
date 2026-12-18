@@ -14,6 +14,21 @@ class PatrolSessionsDao {
     return (_db.select(_db.patrolSessions)..where((t) => t.id.equals(id))).getSingleOrNull();
   }
 
+  /// Number of runs already recorded for one route inside a duty session,
+  /// regardless of status. The next run is this plus one.
+  Future<int> countPatrolSessionsForDutyRoute(
+    String dutySessionId,
+    String routeId,
+  ) async {
+    final count = _db.patrolSessions.id.count();
+    final query = _db.selectOnly(_db.patrolSessions)
+      ..addColumns([count])
+      ..where(_db.patrolSessions.dutySessionId.equals(dutySessionId) &
+          _db.patrolSessions.routeId.equals(routeId));
+    final row = await query.getSingle();
+    return row.read(count) ?? 0;
+  }
+
   Future<PatrolSession?> getActivePatrolSession(String guardUserId) async {
     return (_db.select(_db.patrolSessions)
           ..where((t) => t.guardUserId.equals(guardUserId) & t.status.equals('active'))
@@ -105,6 +120,25 @@ class PatrolSessionsDao {
     return (_db.select(_db.patrolSessions)
           ..where((t) =>
               t.guardUserId.equals(guardUserId) & t.status.equals('completed')))
+        .watch();
+  }
+
+  /// Every local run for [guardUserId], active or completed, so the task cards
+  /// can show per-route progress and which route is running.
+  Stream<List<PatrolSession>> watchPatrolSessionsForDuty(
+    String dutySessionId,
+  ) {
+    return (_db.select(_db.patrolSessions)
+          ..where((t) => t.dutySessionId.equals(dutySessionId))
+          ..orderBy([(t) => OrderingTerm.asc(t.startedAtDevice)]))
+        .watch();
+  }
+
+  Stream<List<PatrolSession>> watchPatrolSessionsForGuard(
+    String guardUserId,
+  ) {
+    return (_db.select(_db.patrolSessions)
+          ..where((t) => t.guardUserId.equals(guardUserId)))
         .watch();
   }
 }

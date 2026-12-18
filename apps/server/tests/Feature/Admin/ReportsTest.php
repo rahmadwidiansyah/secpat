@@ -11,7 +11,7 @@ use Tests\Feature\Mobile\MobileTestCase;
 
 class ReportsTest extends MobileTestCase
 {
-    private const CSV_HEADER = 'section,period,guard,route,schedules,assignments,patrol_sessions,completed_sessions,completion_rate,checkpoints_expected,checkpoints_visited,checkpoint_visit_rate,sequence_violations,incidents,resolved_incidents,avg_resolution_minutes';
+    private const CSV_HEADER = 'section,period,guard,route,schedules,assignments,patrol_sessions,completed_sessions,completion_rate,checkpoints_expected,checkpoints_visited,checkpoint_visit_rate,sequence_violations,incidents,resolved_incidents,avg_resolution_minutes,execution_status,target_rounds,completed_rounds,patrol_sessions_detail,force_complete_reason';
 
     public function test_report_computes_summary_metrics_from_filtered_data(): void
     {
@@ -70,7 +70,10 @@ class ReportsTest extends MobileTestCase
             ->assertJsonPath('data.summary.resolved_incidents', 1)
             ->assertJsonPath('data.summary.avg_resolution_minutes', 30)
             ->assertJsonPath('data.by_guard.0.guard_user_id', $guard->id)
-            ->assertJsonPath('data.by_route.0.route_id', $assignment->route_id)
+            ->assertJsonPath('data.by_route.0.route_id', $assignment->routes()->firstOrFail()->route_id)
+            ->assertJsonPath('data.assignment_execution.rows.0.execution_status', 'patrolling')
+            ->assertJsonPath('data.assignment_execution.rows.0.target_rounds', 1)
+            ->assertJsonPath('data.assignment_execution.rows.0.completed_rounds', 0)
             ->assertJsonCount(1, 'data.incidents_by_category')
             ->assertJsonCount(1, 'data.incidents_by_priority');
 
@@ -97,7 +100,7 @@ class ReportsTest extends MobileTestCase
             ->assertJsonPath('data.summary.incidents', 0);
 
         $this->withToken($supervisorToken)
-            ->getJson("/api/v1/admin/reports/operations?from={$from}&to={$to}&route_id={$assignment->route_id}")
+            ->getJson("/api/v1/admin/reports/operations?from={$from}&to={$to}&route_id={$assignment->routes()->firstOrFail()->route_id}")
             ->assertOk()
             ->assertJsonPath('data.summary.patrol_sessions', 1)
             // Incidents without a patrol session are excluded by the route filter.

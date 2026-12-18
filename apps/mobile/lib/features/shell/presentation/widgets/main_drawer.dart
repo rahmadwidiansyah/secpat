@@ -173,6 +173,8 @@ class MainDrawer extends StatelessWidget {
               color: glass.danger,
               onTap: () => showSosAction(context),
             ),
+            entry(Icons.sync_outlined, 'Status Sinkronisasi',
+                onTap: () => onOpenPage?.call('Status Sinkronisasi')),
           ],
         ),
       ),

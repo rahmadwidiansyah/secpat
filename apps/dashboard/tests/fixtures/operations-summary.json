@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-18",
+  "by_execution_status": {
+    "not_started": 2,
+    "on_duty": 1,
+    "patrolling": 1,
+    "completed": 3,
+    "incomplete": 1,
+    "missed": 1,
+    "cancelled": 1
+  }
+}

@@ -29,4 +29,9 @@ class Shift extends Model
     {
         return $this->hasMany(PatrolSchedule::class);
     }
+
+    public function routes(): HasMany
+    {
+        return $this->hasMany(ShiftRoute::class)->orderBy('sort_order');
+    }
 }
