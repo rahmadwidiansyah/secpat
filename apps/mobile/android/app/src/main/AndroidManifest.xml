@@ -24,7 +24,7 @@
         tools:replace="android:maxSdkVersion" />
 
     <application
-        android:label="SecPat PoC"
+        android:label="TVRI Security"
         android:allowBackup="false"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">

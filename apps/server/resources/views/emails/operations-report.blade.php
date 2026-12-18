@@ -1,3 +1,3 @@
-Terlampir laporan operasi SecPat untuk periode {{ $periodFrom }} sampai {{ $periodTo }}.
+Terlampir laporan operasi TVRI Security untuk periode {{ $periodFrom }} sampai {{ $periodTo }}.
 
 Berkas CSV memuat ringkasan, per-periode, per-satpam, dan per-rute.

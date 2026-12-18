@@ -142,7 +142,7 @@ class ProfileScreen extends StatelessWidget {
                     Expanded(
                       child: MenuTile(
                         icon: Icons.info_outline,
-                        title: 'SecPat Mobile',
+                        title: 'TVRI Security',
                         subtitle: 'Versi $appVersion',
                       ),
                     ),

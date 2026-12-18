@@ -61,7 +61,7 @@ class ReverseGeocoder {
         },
         options: Options(
           // Kebijakan Nominatim mewajibkan identitas aplikasi yang jelas.
-          headers: {'User-Agent': 'SecPat/0.1 (TVRI Jateng patrol app)'},
+          headers: {'User-Agent': 'TVRI Security/0.1 (TVRI Jateng patrol app)'},
           sendTimeout: const Duration(seconds: 4),
           receiveTimeout: const Duration(seconds: 4),
         ),

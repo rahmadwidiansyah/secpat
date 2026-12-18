@@ -57,7 +57,7 @@ Uint8List stampGeotag(
     else
       'GPS tidak tersedia',
     _formatStamp(at),
-    if (tile != null) 'Note: SecPat · Peta © Esri',
+    if (tile != null) 'Note: TVRI Security · Peta © Esri',
   ];
 
   final headerFontSize = (fontSize * 1.35).round();

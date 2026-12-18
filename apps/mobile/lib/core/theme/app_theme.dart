@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Glass palette and semantic colors from the SecPat mobile design.
+/// Glass palette and semantic colors from the TVRI Security mobile design.
 @immutable
 class GlassColors extends ThemeExtension<GlassColors> {
   final Color canvas;

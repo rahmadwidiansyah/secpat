@@ -39,10 +39,10 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
       final response = await _apiClient.post('/api/v1/auth/login', data: {
         'login': username,
         'password': password,
-        'device_name': 'SecPat',
+        'device_name': 'TVRI Security',
         'device': {
           'device_uuid': deviceUuid,
-          'device_name': 'SecPat',
+          'device_name': 'TVRI Security',
           'platform': Platform.isAndroid ? 'android' : 'ios',
         },
       });

@@ -29,7 +29,7 @@ async function submit() {
   <main class="auth">
     <div class="auth-container">
       <div class="auth-badge" aria-hidden="true">SP</div>
-      <h1>Masuk SecPat</h1>
+      <h1>Masuk TVRI Security</h1>
       <p class="auth-subtitle">Supervisor menggunakan sesi Sanctum. Tidak ada token disimpan di localStorage.</p>
       <form class="login-card" @submit.prevent="submit">
         <label>

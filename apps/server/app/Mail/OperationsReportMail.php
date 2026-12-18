@@ -21,7 +21,7 @@ class OperationsReportMail extends Mailable
 
     public function envelope(): Envelope
     {
-        return new Envelope(subject: "Laporan Operasi SecPat {$this->periodFrom}–{$this->periodTo}");
+        return new Envelope(subject: "Laporan Operasi TVRI Security {$this->periodFrom}–{$this->periodTo}");
     }
 
     public function content(): Content

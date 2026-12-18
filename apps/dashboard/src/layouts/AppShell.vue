@@ -174,7 +174,7 @@ async function doLogout() {
       <div class="brand">
         <span class="brand-mark brand-badge" aria-hidden="true">SP</span>
         <div>
-          <strong>SecPat</strong>
+          <strong>TVRI Security</strong>
           <small>Supervisor</small>
         </div>
       </div>

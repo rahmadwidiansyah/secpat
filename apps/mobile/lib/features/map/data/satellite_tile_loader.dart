@@ -269,7 +269,7 @@ class SatelliteTileLoader {
             responseType: ResponseType.bytes,
             receiveTimeout: const Duration(seconds: 12),
             sendTimeout: const Duration(seconds: 8),
-            headers: {'User-Agent': 'SecPat/1.0 (patrol map tiles)'},
+            headers: {'User-Agent': 'TVRI Security/1.0 (patrol map tiles)'},
           ),
         );
         final data = response.data;

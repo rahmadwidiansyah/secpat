@@ -33,7 +33,7 @@ class StaticMapTile {
       final response = await _dio.get<List<int>>(
         'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/$_zoom/$y/$x',
         options: Options(
-          headers: {'User-Agent': 'SecPat/0.1 (TVRI Jateng patrol app)'},
+          headers: {'User-Agent': 'TVRI Security/0.1 (TVRI Jateng patrol app)'},
           responseType: ResponseType.bytes,
           receiveTimeout: const Duration(seconds: 4),
           sendTimeout: const Duration(seconds: 4),

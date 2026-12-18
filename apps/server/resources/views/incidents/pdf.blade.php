@@ -35,6 +35,6 @@
   @empty
     <p>Tidak ada tindak lanjut tercatat.</p>
   @endforelse
-  <div class="footer">Dokumen ini dibuat oleh sistem SecPat dan tidak boleh diperbarui sebagai file terpisah.</div>
+  <div class="footer">Dokumen ini dibuat oleh sistem TVRI Security dan tidak boleh diperbarui sebagai file terpisah.</div>
 </body>
 </html>

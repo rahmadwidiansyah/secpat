@@ -96,7 +96,7 @@ try {
   await step('unauthenticated visit redirects to login', async () => {
     await page.goto(`${BASE_URL}/incidents`);
     await page.waitForURL('**/login**');
-    await expectHeading(page, 'Masuk SecPat');
+    await expectHeading(page, 'Masuk TVRI Security');
     await screenshot(page, '01-login');
   });
 
@@ -253,7 +253,7 @@ try {
     assert.match(page.url(), /\/login$/, `guard landed on ${page.url()}`);
     await page.goto(`${BASE_URL}/admin/guards`);
     await page.waitForURL('**/login**', { timeout: 10000 });
-    await expectHeading(page, 'Masuk SecPat');
+    await expectHeading(page, 'Masuk TVRI Security');
     await screenshot(page, '04-guard-denied');
   });
 

@@ -467,7 +467,7 @@ class _SecPatAppState extends State<SecPatApp> {
           themeMode: _themeMode,
           onChanged: (mode) => setState(() => _themeMode = mode),
           child: MaterialApp(
-            title: 'SecPat',
+            title: 'TVRI Security',
             debugShowCheckedModeBanner: false,
             theme: buildAppTheme(Brightness.light),
             darkTheme: buildAppTheme(Brightness.dark),

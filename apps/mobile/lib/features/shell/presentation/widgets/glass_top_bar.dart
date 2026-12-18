@@ -43,7 +43,7 @@ class GlassTopBar extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'SecPat',
+                        'TVRI Security',
                         style: TextStyle(
                           color: glass.textPrimary,
                           fontSize: 14,
