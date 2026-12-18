@@ -211,10 +211,15 @@ class IncidentService
     /**
      * @param  array<string, mixed>  $filters
      */
-    public function list(array $filters = [])
+    public function list(User $user, array $filters = [])
     {
         $query = Incident::query()
             ->with(['category', 'priority', 'reporter:id,name'])
+            ->withCount([
+                'recipients',
+                'recipients as recipients_acknowledged_count' => fn ($q) => $q->whereNotNull('acknowledged_at'),
+            ])
+            ->with(['recipients' => fn ($q) => $q->where('user_id', $user->id)])
             ->orderByDesc('received_at_server');
 
         $query
@@ -224,7 +229,10 @@ class IncidentService
             ->when($filters['priority_id'] ?? null, fn ($query, $id) => $query->where('priority_id', $id))
             ->when($filters['q'] ?? null, fn ($query, $term) => $query->where('title', 'ilike', "%{$term}%"));
 
-        return $query->limit(min(200, (int) ($filters['per_page'] ?? 100)))->get();
+        return $this->withRecipientSummary(
+            $query->limit(min(200, (int) ($filters['per_page'] ?? 100)))->get(),
+            $user,
+        );
     }
 
     public function urgent(User $user)
@@ -233,6 +241,11 @@ class IncidentService
 
         $query = Incident::query()
             ->with(['category', 'priority', 'reporter:id,name'])
+            ->withCount([
+                'recipients',
+                'recipients as recipients_acknowledged_count' => fn ($q) => $q->whereNotNull('acknowledged_at'),
+            ])
+            ->with(['recipients' => fn ($q) => $q->where('user_id', $user->id)])
             ->whereIn('priority_id', $urgentCodes)
             ->whereNotIn('status', ['closed', 'rejected'])
             ->orderByDesc('received_at_server');
@@ -243,7 +256,37 @@ class IncidentService
             });
         }
 
-        return $query->get();
+        return $this->withRecipientSummary($query->get(), $user);
+    }
+
+    private function withRecipientSummary(Collection $incidents, User $user): Collection
+    {
+        return $incidents->each(function (Incident $incident) use ($user): void {
+            $isUrgent = $incident->priority !== null
+                && (bool) $incident->priority->broadcast_to_on_duty;
+            $mine = $incident->recipients->first();
+
+            $incident->setAttribute(
+                'recipients_total',
+                (int) ($incident->getAttribute('recipients_count') ?? 0),
+            );
+            $incident->setAttribute(
+                'recipients_acknowledged',
+                (int) ($incident->getAttribute('recipients_acknowledged_count') ?? 0),
+            );
+            $incident->setAttribute(
+                'can_acknowledge',
+                $isUrgent
+                    && $incident->status === 'submitted'
+                    && $mine !== null
+                    && $mine->acknowledged_at === null
+                    && $incident->reporter_user_id !== $user->id,
+            );
+            $incident->setAttribute(
+                'my_acknowledged_at',
+                $mine?->acknowledged_at?->toIso8601ZuluString(),
+            );
+        });
     }
 
     public function show(User $user, Incident $incident): Incident
@@ -281,6 +324,10 @@ class IncidentService
                 && $recipient !== null
                 && $recipient->acknowledged_at === null
                 && $incident->reporter_user_id !== $user->id,
+        );
+        $incident->setAttribute(
+            'allowed_status_transitions',
+            self::TRANSITIONS[$incident->status] ?? [],
         );
 
         return $incident;
@@ -364,6 +411,20 @@ class IncidentService
         }
 
         $before = $incident->status;
+
+        if ($before !== $status
+            && ! in_array($status, self::TRANSITIONS[$before] ?? [], true)) {
+            throw new ApiException('INVALID_STATUS_TRANSITION', 422);
+        }
+
+        $requiresReason = $status === 'rejected'
+            || ($before === 'resolved' && $status === 'in_progress')
+            || ($before === 'closed' && $status === 'in_progress')
+            || ($before === 'rejected' && $status === 'submitted');
+
+        if ($requiresReason && trim((string) ($data['note'] ?? '')) === '') {
+            throw new ApiException('STATUS_REASON_REQUIRED', 422);
+        }
 
         $attributes = ['status' => $status];
         if ($status === 'resolved') {
@@ -482,6 +543,7 @@ class IncidentService
         }
 
         $status = $data['status'] ?? null;
+        $note = trim((string) ($data['note'] ?? ''));
         $allowed = [
             'assigned' => ['accepted', 'in_progress', 'completed', 'cancelled'],
             'accepted' => ['in_progress', 'completed', 'cancelled'],
@@ -494,9 +556,13 @@ class IncidentService
             throw new ApiException('INVALID_ASSIGNMENT_TRANSITION', 422);
         }
 
+        if ($status === 'completed' && $note === '') {
+            throw new ApiException('ASSIGNMENT_NOTE_REQUIRED', 422);
+        }
+
         $before = $assignment->status;
 
-        $assignment = DB::transaction(function () use ($actor, $incident, $assignment, $status, $before): IncidentAssignment {
+        $assignment = DB::transaction(function () use ($actor, $incident, $assignment, $status, $before, $note): IncidentAssignment {
             $assignment->forceFill([
                 'status' => $status,
                 'completed_at' => $status === 'completed' ? now() : null,
@@ -506,6 +572,7 @@ class IncidentService
                 'incident_id' => $incident->id,
                 'actor_user_id' => $actor->id,
                 'action_type' => 'assignment_status_changed',
+                'note' => $note === '' ? null : $note,
                 'metadata' => [
                     'assignment_id' => $assignment->id,
                     'before' => $before,

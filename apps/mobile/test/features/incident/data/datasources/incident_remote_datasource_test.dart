@@ -96,6 +96,33 @@ void main() {
     );
   });
 
+  test('getMyIncidents memetakan ringkasan penerima dan can_acknowledge',
+      () async {
+    final client = _MockApiClient();
+    when(() => client.get<dynamic>('/api/v1/incidents', queryParameters: {}))
+        .thenAnswer((_) async => _response('/api/v1/incidents', {
+              'data': [
+                {
+                  'id': 'i1',
+                  'title': 'Atap bocor',
+                  'status': 'submitted',
+                  'reporter_user_id': 'u1',
+                  'recipients_total': 2,
+                  'recipients_acknowledged': 1,
+                  'can_acknowledge': true,
+                  'my_acknowledged_at': null,
+                },
+              ],
+            }));
+
+    final incidents =
+        await IncidentRemoteDataSourceImpl(client).getMyIncidents('user-1');
+
+    expect(incidents.single.recipientsTotal, 2);
+    expect(incidents.single.recipientsAcknowledged, 1);
+    expect(incidents.single.canAcknowledge, isTrue);
+  });
+
   test('getIncidentDetail memetakan created_at kronologi dan can_acknowledge',
       () async {
     final client = _MockApiClient();

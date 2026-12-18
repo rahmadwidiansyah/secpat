@@ -31,6 +31,11 @@ export interface Incident {
   attachments?: Array<{ id:string; media_asset_id:string; attachment_type:string; caption?:string|null; media?: IncidentMedia|null }>;
   actions?: Array<{ id:string; action_type:string; note?:string|null; actor?:{name?:string}|null; created_at:string; media?: IncidentActionMedia[] }>;
   assignments?: Array<{ id:string; assigned_to_user_id:string; status:string; assigned_at:string }>;
+  allowed_status_transitions?: IncidentStatus[];
+  recipients_total?: number;
+  recipients_acknowledged?: number;
+  can_acknowledge?: boolean;
+  my_acknowledged_at?: string | null;
 }
 export interface IncidentDocument { id:string; version:number; document_number:string; status:string; generated_at?:string }
 
@@ -73,7 +78,11 @@ export async function updateIncidentAssignment(
   incident_id: string,
   assignment_id: string,
   status: string,
+  note?: string,
 ): Promise<unknown> {
-  const { data } = await api.patch(`/admin/incidents/${incident_id}/assignments/${assignment_id}`, { status });
+  const { data } = await api.patch(`/admin/incidents/${incident_id}/assignments/${assignment_id}`, {
+    status,
+    ...(note ? { note } : {}),
+  });
   return data;
 }

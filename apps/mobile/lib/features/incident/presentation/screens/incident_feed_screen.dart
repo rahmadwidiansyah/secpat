@@ -275,6 +275,13 @@ class _IncidentCard extends StatelessWidget {
             ].join(' · '),
             style: TextStyle(color: glass.textMuted, fontSize: 10.5),
           ),
+          if (incident.recipientsTotal > 0) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Konfirmasi ${incident.recipientsAcknowledged}/${incident.recipientsTotal} penerima',
+              style: TextStyle(color: glass.textSecondary, fontSize: 10.5),
+            ),
+          ],
         ],
       ),
     );

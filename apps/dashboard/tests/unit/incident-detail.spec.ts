@@ -5,6 +5,7 @@ import { api } from '../../src/api/client';
 import { evidenceUrl } from '../../src/api/incidents';
 
 const page = readFileSync(resolve(process.cwd(), 'src/pages/IncidentDetailPage.vue'), 'utf8');
+const errors = readFileSync(resolve(process.cwd(), 'src/api/errors.ts'), 'utf8');
 
 describe('IncidentDetailPage contract', () => {
   it('shows urgent recipients with acknowledgement state and an empty state', () => {
@@ -60,6 +61,24 @@ describe('IncidentDetailPage contract', () => {
     expect(savePriority).toContain('changePriority');
     expect(savePriority).not.toContain('changeStatus');
     expect(savePriority).toContain('reason.value');
+  });
+
+  it('offers only server-allowed status transitions', () => {
+    for (const token of [
+      'allowed_status_transitions',
+      'allowedStatusOptions',
+      'needsStatusReason',
+    ]) {
+      expect(page).toContain(token);
+    }
+    expect(errors).toContain('STATUS_REASON_REQUIRED');
+    expect(errors).toContain('INVALID_STATUS_TRANSITION');
+  });
+
+  it('requires a completion note for follow-up', () => {
+    expect(errors).toContain('ASSIGNMENT_NOTE_REQUIRED');
+    expect(page).toContain('Catatan penyelesaian wajib diisi.');
+    expect(page).toContain('pendingAssignment.note');
   });
 
   it('does not keep the combined triage action', () => {

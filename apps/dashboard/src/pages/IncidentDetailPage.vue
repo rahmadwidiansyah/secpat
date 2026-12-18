@@ -85,12 +85,32 @@ const confirmPdf = ref(false);
 const msg = ref<string | null>(null);
 const msgError = ref(false);
 
+const STATUS_LABELS: Record<IncidentStatus, string> = {
+  submitted: 'Terkirim',
+  verified: 'Diterima',
+  in_progress: 'Dalam proses',
+  resolved: 'Selesai',
+  closed: 'Ditutup',
+  rejected: 'Ditolak',
+};
+const allowedStatusOptions = computed(
+  () => inc.value?.allowed_status_transitions ?? [],
+);
+const needsStatusReason = computed(() => {
+  const before = inc.value?.status;
+  const after = status.value;
+  return after === 'rejected' ||
+    (before === 'resolved' && after === 'in_progress') ||
+    (before === 'closed' && after === 'in_progress') ||
+    (before === 'rejected' && after === 'submitted');
+});
+
 // assignment
 const assigned = ref('');
-const pendingAssignment = ref<{ id: string; status: 'completed' | 'cancelled' } | null>(null);
+const pendingAssignment = ref<{ id: string; status: 'completed' | 'cancelled'; note: string } | null>(null);
 
 function askMarkAssignment(id: string, status: 'completed' | 'cancelled') {
-  pendingAssignment.value = { id, status };
+  pendingAssignment.value = { id, status, note: '' };
 }
 
 // action
@@ -185,7 +205,7 @@ async function load() {
     const i = await getIncident(route.params.id as string);
     inc.value = i;
     priority.value = i.priority?.id ?? i.priority?.code ?? 'medium';
-    status.value = i.status;
+    status.value = i.allowed_status_transitions?.[0] ?? i.status;
     docs.value = await listDocuments(i.id).catch(() => []);
   } catch {
     error.value = 'Tidak bisa memuat insiden.';
@@ -208,6 +228,10 @@ function setMsg(text: string, isError = false) {
 async function saveStatus() {
   validation.value = [];
   msg.value = null;
+  if (needsStatusReason.value && !triageNote.value.trim()) {
+    validation.value = ['Alasan perubahan status wajib diisi.'];
+    return;
+  }
   if (!inc.value) return;
   submitting.value = true;
   try {
@@ -281,9 +305,13 @@ async function doAssign() {
 async function doMarkAssignment() {
   const pending = pendingAssignment.value;
   if (!inc.value || !pending) return;
+  if (pending.status === 'completed' && !pending.note.trim()) {
+    setMsg('Catatan penyelesaian wajib diisi.', true);
+    return;
+  }
   submitting.value = true;
   try {
-    await updateIncidentAssignment(inc.value.id, pending.id, pending.status);
+    await updateIncidentAssignment(inc.value.id, pending.id, pending.status, pending.note.trim() || undefined);
     setMsg('Status tindak lanjut diperbarui.');
     pendingAssignment.value = null;
     await load();
@@ -599,19 +627,18 @@ function actionTypeLabel(type: string): string {
         @update:open="(open: boolean) => { if (!open) statusOpen = false; }"
       >
         <form class="modal-form incident-modal-form" @submit.prevent="saveStatus">
+          <ValidationSummary :errors="validation" />
           <label class="field">
             Status
             <select v-model="status">
-              <option value="submitted">Terkirim</option>
-              <option value="verified">Diterima</option>
-              <option value="in_progress">Dalam proses</option>
-              <option value="resolved">Selesai</option>
-              <option value="closed">Ditutup</option>
+              <option v-for="option in allowedStatusOptions" :key="option" :value="option">
+                {{ STATUS_LABELS[option] }}
+              </option>
             </select>
           </label>
           <p class="meta">Perubahan status akan divalidasi server.</p>
           <label class="field">
-            Catatan status (opsional)
+            Catatan status {{ needsStatusReason ? '(wajib)' : '(opsional)' }}
             <textarea
               v-model="triageNote"
               rows="2"
@@ -768,9 +795,20 @@ function actionTypeLabel(type: string): string {
           : 'Tandai tindak lanjut ini selesai?'"
         :danger="pendingAssignment?.status === 'cancelled'"
         :confirm-label="pendingAssignment?.status === 'cancelled' ? 'Batalkan' : 'Tandai selesai'"
+        :confirm-disabled="pendingAssignment?.status === 'completed' && !pendingAssignment?.note.trim()"
         @update:open="(open: boolean) => { if (!open) pendingAssignment = null; }"
         @confirm="doMarkAssignment"
-      />
+      >
+        <label v-if="pendingAssignment?.status === 'completed'" class="field">
+          Catatan penyelesaian
+          <textarea
+            rows="3"
+            :value="pendingAssignment?.note ?? ''"
+            placeholder="Jelaskan hasil tindak lanjut..."
+            @input="pendingAssignment && (pendingAssignment.note = ($event.target as HTMLTextAreaElement).value)"
+          />
+        </label>
+      </ConfirmDialog>
       <ConfirmDialog
         v-model:open="confirmReject"
         title="Tolak insiden"

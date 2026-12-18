@@ -61,6 +61,7 @@ class IncidentAdminController extends Controller
     {
         $data = $request->validate([
             'status' => ['required', 'string', 'in:accepted,in_progress,completed,cancelled'],
+            'note' => ['nullable', 'string', 'max:1000'],
         ]);
 
         return response()->json([

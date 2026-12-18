@@ -23,6 +23,9 @@ class Incident {
   final DateTime? closedAt;
   final String acknowledgementState;
   final bool canAcknowledge;
+  final int recipientsTotal;
+  final int recipientsAcknowledged;
+  final DateTime? myAcknowledgedAt;
   final DateTime? acknowledgedAtDevice;
   final String? acknowledgementError;
   final String idempotencyKey;
@@ -52,6 +55,9 @@ class Incident {
     this.closedAt,
     this.acknowledgementState = 'none',
     this.canAcknowledge = false,
+    this.recipientsTotal = 0,
+    this.recipientsAcknowledged = 0,
+    this.myAcknowledgedAt,
     this.acknowledgedAtDevice,
     this.acknowledgementError,
     required this.idempotencyKey,
@@ -82,6 +88,9 @@ class Incident {
     DateTime? closedAt,
     String? acknowledgementState,
     bool? canAcknowledge,
+    int? recipientsTotal,
+    int? recipientsAcknowledged,
+    DateTime? myAcknowledgedAt,
     DateTime? acknowledgedAtDevice,
     String? acknowledgementError,
     String? idempotencyKey,
@@ -111,6 +120,10 @@ class Incident {
       closedAt: closedAt ?? this.closedAt,
       acknowledgementState: acknowledgementState ?? this.acknowledgementState,
       canAcknowledge: canAcknowledge ?? this.canAcknowledge,
+      recipientsTotal: recipientsTotal ?? this.recipientsTotal,
+      recipientsAcknowledged:
+          recipientsAcknowledged ?? this.recipientsAcknowledged,
+      myAcknowledgedAt: myAcknowledgedAt ?? this.myAcknowledgedAt,
       acknowledgedAtDevice:
           acknowledgedAtDevice ?? this.acknowledgedAtDevice,
       acknowledgementError:
