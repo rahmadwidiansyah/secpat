@@ -4,8 +4,10 @@ namespace Tests\Feature\Admin;
 
 use App\Models\Device;
 use App\Models\FaceVerification;
+use App\Models\GuardPresence;
 use App\Models\IncidentRecipient;
 use App\Models\User;
+use App\Services\Admin\AssignmentProgressService;
 use Illuminate\Support\Str;
 use Tests\Feature\Mobile\MobileTestCase;
 
@@ -88,6 +90,37 @@ class OverviewTest extends MobileTestCase
             ->assertJsonPath('data.generated_at', fn ($value) => is_string($value) && $value !== '');
     }
 
+    public function test_overview_on_duty_lists_only_fresh_online_presence(): void
+    {
+        [$onlineGuard, $onlineDevice] = $this->guardWithDevice();
+        [$staleGuard, $staleDevice] = $this->guardWithDevice();
+        [$offlineGuard, $offlineDevice] = $this->guardWithDevice();
+        [$noPresenceGuard] = $this->guardWithDevice();
+
+        GuardPresence::query()->where('user_id', $staleGuard->id)->update([
+            'last_seen_at' => now()->subMinutes(GuardPresence::ONLINE_WINDOW_MINUTES + 5),
+        ]);
+        $this->setPresence($offlineGuard, 'offline', $offlineDevice);
+        GuardPresence::query()->where('user_id', $noPresenceGuard->id)->delete();
+
+        [, $supervisorToken] = $this->supervisorWithToken();
+
+        $response = $this->withToken($supervisorToken)
+            ->getJson('/api/v1/admin/overview')
+            ->assertOk()
+            ->assertJsonCount(1, 'data.on_duty')
+            ->assertJsonPath('data.on_duty.0.guard_user_id', $onlineGuard->id)
+            ->assertJsonPath('data.on_duty.0.guard_name', $onlineGuard->name)
+            ->assertJsonPath('data.on_duty.0.username', $onlineGuard->username)
+            ->assertJsonPath('data.on_duty.0.device_name', $onlineDevice->device_name)
+            ->assertJsonPath('data.on_duty.0.online', true);
+
+        $this->assertNotNull($response->json('data.on_duty.0.last_seen_at'));
+
+        // A guard who is online but not checked in must still appear.
+        $this->assertDatabaseMissing('duty_sessions', ['guard_user_id' => $onlineGuard->id]);
+    }
+
     public function test_overview_without_data_returns_zeros_and_empty_arrays(): void
     {
         [, $supervisorToken] = $this->supervisorWithToken();
@@ -111,6 +144,21 @@ class OverviewTest extends MobileTestCase
         [, $guardToken] = $this->guardWithToken();
 
         $this->withToken($guardToken)->getJson('/api/v1/admin/overview')->assertForbidden();
+    }
+
+    public function test_assignment_summary_keeps_seven_execution_statuses_separate(): void
+    {
+        $summary = app(AssignmentProgressService::class)->summary([
+            ['execution_status' => 'on_duty'],
+            ['execution_status' => 'patrolling'],
+            ['execution_status' => 'missed'],
+        ]);
+
+        $this->assertSame(1, $summary['by_execution_status']['on_duty']);
+        $this->assertSame(1, $summary['by_execution_status']['patrolling']);
+        $this->assertSame(1, $summary['by_execution_status']['missed']);
+        $this->assertSame(2, $summary['in_progress']);
+        $this->assertSame(1, $summary['not_started']);
     }
 
     private function device(User $user, string $status, mixed $lastSeenAt = null): Device
