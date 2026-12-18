@@ -185,10 +185,15 @@ class SyncBloc extends Bloc<SyncEvent, SyncState> {
     if (!event.connected) {
       emit(state.copyWith(
         status: SyncStatus.offline,
+        connection: SyncConnection.disconnected,
         message: 'Tidak ada koneksi internet.',
       ));
     } else if (state.status == SyncStatus.offline) {
-      emit(state.copyWith(status: SyncStatus.idle, message: null));
+      emit(state.copyWith(
+        status: SyncStatus.idle,
+        connection: SyncConnection.connected,
+        message: null,
+      ));
     }
   }
 

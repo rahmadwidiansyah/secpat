@@ -2,6 +2,27 @@ part of 'sync_bloc.dart';
 
 enum SyncStatus { idle, inProgress, success, error, needsReview, offline }
 
+enum SyncConnection { connected, disconnected }
+
+enum SyncDataState { synced, pending, syncing, retrying, needsReview }
+
+extension SyncConnectionLabel on SyncConnection {
+  String get label => switch (this) {
+    SyncConnection.connected => 'Tersambung',
+    SyncConnection.disconnected => 'Tidak ada koneksi',
+  };
+}
+
+extension SyncDataStateLabel on SyncDataState {
+  String get label => switch (this) {
+    SyncDataState.synced => 'Tersinkron',
+    SyncDataState.pending => 'Menunggu sinkronisasi',
+    SyncDataState.syncing => 'Sedang sinkron',
+    SyncDataState.retrying => 'Mencoba kembali',
+    SyncDataState.needsReview => 'Perlu tindak lanjut',
+  };
+}
+
 class SyncState extends Equatable {
   final SyncStatus status;
   final int pendingCount;
@@ -11,6 +32,8 @@ class SyncState extends Equatable {
   final bool pullFailed;
   final String? pullError;
   final DateTime? lastPulledAt;
+  final SyncConnection? connection;
+  final SyncDataState? dataState;
 
   const SyncState({
     this.status = SyncStatus.idle,
@@ -21,7 +44,26 @@ class SyncState extends Equatable {
     this.pullFailed = false,
     this.pullError,
     this.lastPulledAt,
+    this.connection,
+    this.dataState,
   });
+
+  SyncConnection get effectiveConnection =>
+      connection ?? (status == SyncStatus.offline ? SyncConnection.disconnected : SyncConnection.connected);
+
+  SyncDataState get effectiveDataState =>
+      dataState ??
+      switch (status) {
+        SyncStatus.needsReview => SyncDataState.needsReview,
+        SyncStatus.error => SyncDataState.retrying,
+        SyncStatus.inProgress => SyncDataState.syncing,
+        SyncStatus.success => SyncDataState.synced,
+        SyncStatus.offline => SyncDataState.pending,
+        SyncStatus.idle => pendingCount > 0 ? SyncDataState.pending : SyncDataState.synced,
+      };
+
+  String get connectionLabel => effectiveConnection.label;
+  String get dataLabel => effectiveDataState.label;
 
   SyncState copyWith({
     SyncStatus? status,
@@ -32,6 +74,8 @@ class SyncState extends Equatable {
     bool? pullFailed,
     Object? pullError = _sentinel,
     DateTime? lastPulledAt,
+    SyncConnection? connection,
+    SyncDataState? dataState,
   }) {
     return SyncState(
       status: status ?? this.status,
@@ -43,6 +87,8 @@ class SyncState extends Equatable {
       pullError:
           pullError == _sentinel ? this.pullError : pullError as String?,
       lastPulledAt: lastPulledAt ?? this.lastPulledAt,
+      connection: connection ?? this.connection,
+      dataState: dataState ?? this.dataState,
     );
   }
 
@@ -62,6 +108,8 @@ class SyncState extends Equatable {
         pullFailed,
         pullError,
         lastPulledAt,
+        connection,
+        dataState,
       ];
 }
 
