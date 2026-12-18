@@ -182,15 +182,19 @@ class IncidentRepositoryImpl implements IncidentRepository {
     if (remote != null) {
       try {
         return await remote.getIncidentDetail(incidentId);
+      } on IncidentDetailRequestException {
+        // Server menolak atau gagal: teruskan sebagai error agar pengguna
+        // dapat mencoba lagi, bukan menampilkan cache sebagai detail lengkap.
+        rethrow;
       } catch (_) {
-        // Fall through to the cached incident when offline.
+        // Gangguan jaringan: pakai data tersimpan bila ada.
       }
     }
     final cached = await _localDataSource.getIncident(incidentId);
     if (cached == null) {
       throw Exception('Detail insiden tidak tersedia di perangkat.');
     }
-    return IncidentDetail(incident: cached);
+    return IncidentDetail(incident: cached, fromCache: true);
   }
 
   @override
@@ -230,23 +234,24 @@ class IncidentRepositoryImpl implements IncidentRepository {
   Future<void> acknowledgeIncident(String incidentId) async {
     final now = DateTime.now().toUtc();
 
-    // Get the incident first
     final incident = await _localDataSource.getIncident(incidentId);
     if (incident == null) {
       throw Exception('Incident not found');
     }
 
-    // Update locally
-    final updatedIncident = incident.copyWith(
-      status: 'acknowledged',
-      receivedAtServer: now,
-    );
-    await _localDataSource.updateIncident(updatedIncident);
+    if (incident.acknowledgementState == 'syncing' ||
+        incident.acknowledgementState == 'acknowledged') {
+      return;
+    }
 
-    // Enqueue outbox event
+    await _localDataSource.updateAcknowledgement(
+      incidentId,
+      state: 'syncing',
+      acknowledgedAtDevice: now,
+    );
+
     await _addToOutbox('incident.acknowledged', {
       'incident_id': incidentId,
-      'status': 'acknowledged',
       'acknowledged_at_device': now.toIso8601String(),
       'idempotency_key': _uuid.v7(),
     });

@@ -18,6 +18,7 @@ import 'sync_pull_coordinator.dart';
 
 typedef SyncDeviceIdProvider = Future<String?> Function();
 typedef UrgentIncidentPuller = Future<void> Function();
+typedef IncidentPuller = Future<void> Function();
 
 class SyncRepositoryImpl implements SyncRepository {
   static const _supportedCheckpointEvents = {
@@ -50,6 +51,7 @@ class SyncRepositoryImpl implements SyncRepository {
   final SyncPullCoordinator? _pullCoordinator;
   final MediaUploadCoordinator? _mediaUploadCoordinator;
   final UrgentIncidentPuller? _urgentIncidentPuller;
+  final IncidentPuller? _incidentPuller;
   final IncidentsDao? _incidentsDao;
   final Future<void> Function()? _presenceHeartbeat;
   final Uuid _uuid;
@@ -67,6 +69,7 @@ class SyncRepositoryImpl implements SyncRepository {
     SyncPullCoordinator? pullCoordinator,
     MediaUploadCoordinator? mediaUploadCoordinator,
     UrgentIncidentPuller? urgentIncidentPuller,
+    IncidentPuller? incidentPuller,
     IncidentsDao? incidentsDao,
     Future<void> Function()? presenceHeartbeat,
     Uuid uuid = const Uuid(),
@@ -77,6 +80,7 @@ class SyncRepositoryImpl implements SyncRepository {
         _pullCoordinator = pullCoordinator,
         _mediaUploadCoordinator = mediaUploadCoordinator,
         _urgentIncidentPuller = urgentIncidentPuller,
+        _incidentPuller = incidentPuller,
         _incidentsDao = incidentsDao,
         _presenceHeartbeat = presenceHeartbeat,
         _uuid = uuid;
@@ -192,6 +196,16 @@ class SyncRepositoryImpl implements SyncRepository {
         await urgentIncidentPuller();
       } catch (e) {
         // Urgent pull failures don't fail the sync
+      }
+    }
+
+    // Semua laporan insiden ikut ditarik agar daftar dan peta lokal lengkap.
+    final incidentPuller = _incidentPuller;
+    if (incidentPuller != null) {
+      try {
+        await incidentPuller();
+      } catch (e) {
+        // Incident pull failures don't fail the sync
       }
     }
 
@@ -775,11 +789,21 @@ class SyncRepositoryImpl implements SyncRepository {
             note: _string(payload['note']),
           );
           await markSynced(entry);
+          await _setIncidentAcknowledgement(
+            localIncidentId,
+            state: 'acknowledged',
+          );
         } catch (e) {
           final status = e is DioException ? e.response?.statusCode : null;
           if (status != null && status >= 400 && status < 500 && status != 401) {
             // 4xx final (mis. NOT_A_RECIPIENT): jangan retry selamanya.
-            await markRejected(entry, 'INCIDENT_ACKNOWLEDGE: HTTP_$status');
+            final reason = 'INCIDENT_ACKNOWLEDGE: HTTP_$status';
+            await markRejected(entry, reason);
+            await _setIncidentAcknowledgement(
+              localIncidentId,
+              state: 'rejected',
+              error: reason,
+            );
           } else {
             await markRetry(
               entry,
@@ -828,6 +852,20 @@ class SyncRepositoryImpl implements SyncRepository {
       synced: synced,
       rejected: rejected,
       retryable: retryable,
+    );
+  }
+
+  Future<void> _setIncidentAcknowledgement(
+    String incidentId, {
+    required String state,
+    String? error,
+  }) async {
+    await _incidentsDao?.updateIncident(
+      IncidentsCompanion(
+        id: Value(incidentId),
+        acknowledgementState: Value(state),
+        acknowledgementError: Value(error),
+      ),
     );
   }
 
