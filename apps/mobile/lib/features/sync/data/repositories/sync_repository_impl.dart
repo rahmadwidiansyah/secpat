@@ -273,9 +273,9 @@ class SyncRepositoryImpl implements SyncRepository {
       retryable++;
     }
 
-    Future<void> markRejected(OutboxData entry, String error) async {
+    Future<void> markRejected(OutboxData entry, String error, {String? code}) async {
       debugPrint('[sync] rejected ${entry.eventType} ${entry.id}: $error');
-      await _outboxDao.markOutboxRejected(entry.id, error);
+      await _outboxDao.markOutboxRejected(entry.id, error, errorCode: code);
       await _clearRetrySchedule(entry.id);
       await _syncStateDao.setSyncState('last_error', jsonEncode(error));
       rejected++;
@@ -340,7 +340,7 @@ class SyncRepositoryImpl implements SyncRepository {
             }
             await markSynced(item.entry);
           } else if (status == 'rejected') {
-            await markRejected(item.entry, errorCode ?? 'REJECTED');
+            await markRejected(item.entry, errorCode ?? 'REJECTED', code: errorCode);
           } else if (status == 'retryable_error' || retryableFlag) {
             await markRetry(item.entry, errorCode ?? status.toUpperCase());
           } else {

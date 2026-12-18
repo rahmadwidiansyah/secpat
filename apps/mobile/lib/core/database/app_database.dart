@@ -356,6 +356,7 @@ class Outbox extends Table {
   TextColumn get status => text().withDefault(const Constant('pending'))();
   IntColumn get attempts => integer().withDefault(const Constant(0))();
   TextColumn get lastError => text().named('last_error').nullable()();
+  TextColumn get errorCode => text().named('error_code').nullable()();
   DateTimeColumn get createdAt => dateTime().named('created_at')();
   DateTimeColumn get sentAt => dateTime().named('sent_at').nullable()();
   // New columns for v2
@@ -554,7 +555,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration {
@@ -695,6 +696,18 @@ class AppDatabase extends _$AppDatabase {
               SET status = 'submitted', can_acknowledge = 0
               WHERE status = 'acknowledged'
             ''');
+          }
+        }
+
+        if (from < 9) {
+          final tables = (await customSelect(
+            "SELECT name FROM sqlite_master WHERE type = 'table'",
+          ).get())
+              .map((row) => row.data['name']?.toString())
+              .whereType<String>()
+              .toSet();
+          if (tables.contains('outbox')) {
+            await m.addColumn(outbox, outbox.errorCode);
           }
         }
       },

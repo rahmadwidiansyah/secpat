@@ -104,11 +104,16 @@ void main() {
 
   test('rejected outbox records increment attempts', () async {
     await seedOutbox('o1');
-    await db.outboxDao.markOutboxRejected('o1', 'Hanya penerima');
+    await db.outboxDao.markOutboxRejected(
+      'o1',
+      'Hanya penerima',
+      errorCode: 'NOT_A_RECIPIENT',
+    );
 
     final row = await db.outboxDao.getOutboxEntry('o1');
     expect(row!.attempts, 1);
     expect(row.lastError, 'Hanya penerima');
+    expect(row.errorCode, 'NOT_A_RECIPIENT');
     expect(row.status, 'rejected');
   });
 }

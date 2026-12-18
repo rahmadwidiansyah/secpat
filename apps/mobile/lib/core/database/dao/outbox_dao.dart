@@ -43,12 +43,17 @@ class OutboxDao {
     );
   }
 
-  Future<void> markOutboxRejected(String id, String error) async {
+  Future<void> markOutboxRejected(
+    String id,
+    String error, {
+    String? errorCode,
+  }) async {
     final entry = await getOutboxEntry(id);
     await (_db.update(_db.outbox)..where((t) => t.id.equals(id))).write(
       OutboxCompanion(
         status: const Value('rejected'),
         lastError: Value(error),
+        errorCode: Value(errorCode),
         attempts: Value((entry?.attempts ?? 0) + 1),
       ),
     );
