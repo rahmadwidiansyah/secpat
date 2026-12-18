@@ -164,6 +164,10 @@ class _SecPatAppState extends State<SecPatApp> {
       database.outboxDao,
       sequenceGenerator,
       patrolLocalDataSource,
+      isOnline: () async {
+        final results = await Connectivity().checkConnectivity();
+        return !results.contains(ConnectivityResult.none);
+      },
     );
     _dutyBloc = DutyBloc(
       checkInUseCase: CheckInUseCase(dutyRepository),
@@ -182,6 +186,10 @@ class _SecPatAppState extends State<SecPatApp> {
       mediaAssetsDao: database.mediaAssetsDao,
       outboxUploadsDao: database.outboxUploadsDao,
       syncStateDao: database.syncStateDao,
+      dutyServerConfirmed: (dutySessionId) async {
+        final raw = await database.syncStateDao.getSyncState('duty_id_map');
+        return raw != null && raw.contains(dutySessionId);
+      },
     );
     _patrolBloc = PatrolBloc(
       startPatrolUseCase: StartPatrolUseCase(patrolRepository),
@@ -265,6 +273,9 @@ class _SecPatAppState extends State<SecPatApp> {
       ),
       mediaUploadCoordinator: mediaUploadCoordinator,
       urgentIncidentPuller: () => pullUrgentIncidentsUseCase(),
+      incidentPuller: () async {
+        await incidentRepository.getIncidentHistory();
+      },
       incidentsDao: database.incidentsDao,
       presenceHeartbeat: presenceRepository.heartbeat,
     );

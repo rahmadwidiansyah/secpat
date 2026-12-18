@@ -236,4 +236,103 @@ void main() {
     final outbox = await db.select(db.outbox).get();
     expect(outbox.single.payloadJson, contains('photo_media_asset_ids'));
   });
+
+  test('nomor putaran dihitung per rute dalam satu sesi tugas', () async {
+    final first = await repository.startPatrolSession(
+      dutySessionId: 'duty-1',
+      guardUserId: 'user-1',
+      assignmentId: 'assignment-1',
+      routeId: 'route-1',
+      routeVersion: 1,
+      sequenceMode: 'fixed',
+    );
+    expect(first.runNumber, 1);
+    await repository.completePatrolSession(first.id);
+
+    final second = await repository.startPatrolSession(
+      dutySessionId: 'duty-1',
+      guardUserId: 'user-1',
+      assignmentId: 'assignment-1',
+      routeId: 'route-1',
+      routeVersion: 1,
+      sequenceMode: 'fixed',
+    );
+    expect(second.runNumber, 2);
+    await repository.completePatrolSession(second.id);
+
+    final otherRoute = await repository.startPatrolSession(
+      dutySessionId: 'duty-1',
+      guardUserId: 'user-1',
+      assignmentId: 'assignment-1',
+      routeId: 'route-2',
+      routeVersion: 1,
+      sequenceMode: 'fixed',
+    );
+    expect(otherRoute.runNumber, 1);
+  });
+
+  test('satu patroli berjalan dalam satu waktu', () async {
+    await repository.startPatrolSession(
+      dutySessionId: 'duty-1',
+      guardUserId: 'user-1',
+      assignmentId: 'assignment-1',
+      routeId: 'route-1',
+      routeVersion: 1,
+      sequenceMode: 'fixed',
+    );
+
+    await expectLater(
+      repository.startPatrolSession(
+        dutySessionId: 'duty-1',
+        guardUserId: 'user-1',
+        assignmentId: 'assignment-1',
+        routeId: 'route-2',
+        routeVersion: 1,
+        sequenceMode: 'fixed',
+      ),
+      throwsA(
+        predicate((error) => error.toString().contains('PATROL_IN_PROGRESS')),
+      ),
+    );
+
+    final sessions = await db.select(db.patrolSessions).get();
+    expect(sessions, hasLength(1));
+    expect(sessions.single.routeId, 'route-1');
+  });
+
+  test('patroli ditolak saat duty belum diterima server', () async {
+    final pendingRepository = PatrolRepositoryImpl(
+      PatrolLocalDataSourceImpl(
+        db.patrolSessionsDao,
+        db.patrolEventsDao,
+        db.checkpointsDao,
+        db.routesDao,
+        db.routeCheckpointsDao,
+      ),
+      _MockPatrolRemoteDataSource(),
+      db.outboxDao,
+      LocalSequenceGenerator(db.syncStateDao),
+      mediaAssetsDao: db.mediaAssetsDao,
+      outboxUploadsDao: db.outboxUploadsDao,
+      syncStateDao: db.syncStateDao,
+      dutyServerConfirmed: (_) async => false,
+    );
+
+    await expectLater(
+      pendingRepository.startPatrolSession(
+        dutySessionId: 'duty-1',
+        guardUserId: 'user-1',
+        assignmentId: 'assignment-1',
+        routeId: 'route-1',
+        routeVersion: 1,
+        sequenceMode: 'fixed',
+      ),
+      throwsA(
+        predicate((error) => error.toString().contains('DUTY_NOT_SERVER_CONFIRMED')),
+      ),
+    );
+
+    expect(await db.select(db.patrolSessions).get(), isEmpty);
+    expect(await db.select(db.outbox).get(), isEmpty);
+  });
 }

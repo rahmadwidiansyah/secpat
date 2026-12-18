@@ -58,6 +58,13 @@ class _FakePatrolLocalDataSource implements PatrolLocalDataSource {
   Future<domain_ps.PatrolSession?> getPatrolSession(String id) => throw UnimplementedError();
 
   @override
+  Future<int> countPatrolSessionsForDutyRoute(
+    String dutySessionId,
+    String routeId,
+  ) =>
+      Future.value(0);
+
+  @override
   Stream<domain_ps.PatrolSession?> watchActivePatrolSession(String guardUserId) => throw UnimplementedError();
 
   @override
@@ -380,5 +387,28 @@ void main() {
     expect(payload['duty_session_id'], session.id);
     expect(payload['check_out_device_at'], checkOutAt.toIso8601String());
     expect(payload['idempotency_key'], entry.idempotencyKey);
+  });
+
+  test('offline duty start does not create an active local session', () async {
+    final offlineRepository = DutyRepositoryImpl(
+      DutyLocalDataSourceImpl(database.dutySessionsDao, database.schedulesDao),
+      _FakeDutyRemoteDataSource(),
+      database.outboxDao,
+      LocalSequenceGenerator(database.syncStateDao),
+      _FakePatrolLocalDataSource(),
+      isOnline: () async => false,
+    );
+
+    await expectLater(
+      offlineRepository.checkIn(
+        assignmentId: 'assignment-1',
+        guardUserId: 'guard-1',
+        deviceId: 'device-1',
+        checkInAt: DateTime.utc(2026, 12, 7, 8),
+      ),
+      throwsA(isA<Exception>()),
+    );
+
+    expect(await offlineRepository.getActiveDutySession('guard-1'), matcher.isNull);
   });
 }

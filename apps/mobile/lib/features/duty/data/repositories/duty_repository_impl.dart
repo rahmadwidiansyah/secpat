@@ -19,6 +19,7 @@ class DutyRepositoryImpl implements DutyRepository {
   final OutboxDao _outboxDao;
   final LocalSequenceGenerator _sequenceGenerator;
   final PatrolLocalDataSource _patrolLocalDataSource;
+  final Future<bool> Function()? _isOnline;
   final Uuid _uuid;
 
   DutyRepositoryImpl(
@@ -26,8 +27,10 @@ class DutyRepositoryImpl implements DutyRepository {
     this._remoteDataSource,
     this._outboxDao,
     this._sequenceGenerator,
-    this._patrolLocalDataSource,
-  ) : _uuid = const Uuid();
+    this._patrolLocalDataSource, {
+    Future<bool> Function()? isOnline,
+  })  : _isOnline = isOnline,
+        _uuid = const Uuid();
 
   @override
   Future<DutySession?> getActiveDutySession(String guardUserId) async {
@@ -51,6 +54,10 @@ class DutyRepositoryImpl implements DutyRepository {
     required String deviceId,
     required DateTime checkInAt,
   }) async {
+    if (_isOnline != null && !await _isOnline()) {
+      throw Exception('OFFLINE_DUTY_START: Mulai tugas memerlukan koneksi internet');
+    }
+
     // Create local duty session
     final dutySession = DutySession(
       id: _uuid.v7(),

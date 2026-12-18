@@ -29,6 +29,7 @@ class PatrolRepositoryImpl implements PatrolRepository {
   final SyncStateDao? _syncStateDao;
   final QrSignatureVerifier _qrVerifier;
   final LocalSequenceGenerator _sequenceGenerator;
+  final Future<bool> Function(String dutySessionId)? _dutyServerConfirmed;
   final Uuid _uuid;
 
   PatrolRepositoryImpl(
@@ -40,10 +41,12 @@ class PatrolRepositoryImpl implements PatrolRepository {
     OutboxUploadsDao? outboxUploadsDao,
     SyncStateDao? syncStateDao,
     QrSignatureVerifier? qrVerifier,
+    Future<bool> Function(String dutySessionId)? dutyServerConfirmed,
   })  : _mediaAssetsDao = mediaAssetsDao,
         _outboxUploadsDao = outboxUploadsDao,
         _syncStateDao = syncStateDao,
         _qrVerifier = qrVerifier ?? QrSignatureVerifier(),
+        _dutyServerConfirmed = dutyServerConfirmed,
         _uuid = const Uuid();
 
   // Patrol Session
@@ -61,11 +64,23 @@ class PatrolRepositoryImpl implements PatrolRepository {
     required int routeVersion,
     required String sequenceMode,
   }) async {
+    if (_dutyServerConfirmed != null && !await _dutyServerConfirmed(dutySessionId)) {
+      throw Exception(
+        'DUTY_NOT_SERVER_CONFIRMED: Mulai patroli memerlukan duty yang sudah diterima server.',
+      );
+    }
+
     // Never create a second active run for the same duty: a retried tap would
     // leave the old run active and block check-out.
     final existing =
         await _localDataSource.getActivePatrolSessionForDuty(dutySessionId);
     if (existing != null) {
+      if (existing.routeId != routeId) {
+        // One route runs at a time; the UI disables the other route buttons.
+        throw Exception(
+          'PATROL_IN_PROGRESS: Selesaikan patroli rute ${existing.routeId} terlebih dahulu.',
+        );
+      }
       // A crash between the session insert and the outbox insert would
       // otherwise strand the run forever: retries keep returning `existing`
       // and nothing is ever synced.
@@ -79,6 +94,9 @@ class PatrolRepositoryImpl implements PatrolRepository {
     }
 
     final now = DateTime.now();
+    final runNumber = await _localDataSource
+            .countPatrolSessionsForDutyRoute(dutySessionId, routeId) +
+        1;
     final patrolSession = PatrolSession(
       id: _uuid.v7(),
       dutySessionId: dutySessionId,
@@ -86,7 +104,7 @@ class PatrolRepositoryImpl implements PatrolRepository {
       assignmentId: assignmentId,
       routeId: routeId,
       routeVersionSnapshot: routeVersion,
-      runNumber: 1,
+      runNumber: runNumber,
       sequenceModeSnapshot: sequenceMode,
       status: 'active',
       startedAtDevice: now,
