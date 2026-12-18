@@ -1,0 +1,80 @@
+name: security-patrol-mono
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+# Mono-container production stack for https://patroli.widify.web.id
+# Usage:
+#   cp infra/docker/.env.mono.example infra/docker/.env.mono
+#   docker compose -f infra/docker/compose.mono.yaml --env-file infra/docker/.env.mono up -d
+#   docker compose -f infra/docker/compose.mono.yaml --env-file infra/docker/.env.mono exec secpat su-exec www-data php artisan migrate --force
+#   docker compose -f infra/docker/compose.mono.yaml --env-file infra/docker/.env.mono exec secpat su-exec www-data php artisan security:doctor
+
+services:
+  postgres:
+    image: postgis/postgis:16-3.4-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-security_patrol}
+      POSTGRES_USER: ${DB_USERNAME:-security_patrol}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-security_patrol} -d ${DB_DATABASE:-security_patrol}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?set MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD}
+    volumes:
+      - minio_data:/data
+    logging: *default-logging
+
+  secpat:
+    image: ${SECPAT_IMAGE:-ghcr.io/rahmadwidiansyah/secpat}:${SECPAT_VERSION:-v0.1.0}
+    build:
+      context: ../..
+      dockerfile: infra/deployment/mono/Dockerfile
+      args:
+        VITE_API_BASE_URL: /api/v1
+    restart: unless-stopped
+    env_file:
+      - path: .env.mono
+        required: false
+    environment:
+      DB_CONNECTION: pgsql
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_DATABASE: ${DB_DATABASE:-security_patrol}
+      DB_USERNAME: ${DB_USERNAME:-security_patrol}
+      DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+    ports:
+      - "${APP_PORT:-8080}:80"
+    volumes:
+      - media_data:/var/www/html/storage/app/private
+      - qr_data:/var/www/html/storage/app/qr
+      - log_data:/var/www/html/storage/logs
+    logging: *default-logging
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_started
+
+volumes:
+  postgres_data:
+  minio_data:
+  media_data:
+  qr_data:
+  log_data:
