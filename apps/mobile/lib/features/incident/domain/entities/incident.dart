@@ -3,7 +3,7 @@ class Incident {
   final String? reportNumber;
   final String title;
   final String description;
-  final String status; // submitted, acknowledged, in_progress, resolved, closed
+  final String status; // canonical server status; see IncidentStatus
   final String? priorityId;
   final String? categoryId;
   final String reporterUserId;
