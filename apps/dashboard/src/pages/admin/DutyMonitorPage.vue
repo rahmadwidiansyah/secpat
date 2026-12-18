@@ -1,43 +1,97 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { RouterLink } from 'vue-router';
 import { RefreshCw, Search } from '@lucide/vue';
 import * as admin from '../../api/admin';
 import { startVisiblePolling } from '../../lib/polling';
 import { formatDateTime } from '../../lib/datetime';
-import { formatStatusLabel, statusBadgeClass } from '../../lib/status';
 import PageTopbar from '../../components/layout/PageTopbar.vue';
-import ModalDialog from '../../components/ui/ModalDialog.vue';
 import EmptyState from '../../components/state/EmptyState.vue';
 import ErrorState from '../../components/state/ErrorState.vue';
 import LoadingState from '../../components/state/LoadingState.vue';
+
+type PresenceRow = {
+  user_id: string;
+  name: string | null;
+  username: string | null;
+  device_name: string | null;
+  status: string;
+  online: boolean;
+  last_seen_at?: string | null;
+};
 
 type DutyRow = {
   id: string;
   guard_user_id: string;
   status: string;
   check_in_server_at?: string | null;
-  check_out_server_at?: string | null;
-  guard_user?: { id: string; name: string; username: string } | null;
-  device?: { id: string; device_name: string; platform?: string | null } | null;
-  assignment?: { route?: { id: string; code: string; name: string } | null } | null;
+  guard_user?: { name?: string | null; username?: string | null } | null;
+  assignment?: {
+    id: string;
+    routes?: Array<{ route?: { code?: string | null; name?: string | null } | null }>;
+  } | null;
 };
 
-const rows = ref<DutyRow[]>([]);
+type PatrolRow = {
+  id: string;
+  guard_user_id: string;
+  status: string;
+  run_number?: number | null;
+  route?: { code?: string | null; name?: string | null } | null;
+};
+
+type PersonnelRow = {
+  user_id: string;
+  name: string;
+  username: string | null;
+  device_name: string | null;
+  online: boolean;
+  last_seen_at: string | null;
+  duty: DutyRow | null;
+  patrol: PatrolRow | null;
+  statusLabel: string;
+  routeLabel: string;
+  attention: boolean;
+};
+
+type Filter = 'all' | 'online' | 'on_duty' | 'patrolling' | 'attention';
+
+const presenceRows = ref<PresenceRow[]>([]);
+const dutyRows = ref<DutyRow[]>([]);
+const patrolRows = ref<PatrolRow[]>([]);
 const loading = ref(true);
 const error = ref<string | null>(null);
-const statusFilter = ref('');
 const query = ref('');
+const filter = ref<Filter>('all');
 const lastUpdated = ref<Date | null>(null);
-const selectedDuty = ref<DutyRow | null>(null);
+const contextAvailable = ref(true);
+
+const filters: Array<{ value: Filter; label: string }> = [
+  { value: 'all', label: 'Semua' },
+  { value: 'online', label: 'Online' },
+  { value: 'on_duty', label: 'Sedang bertugas' },
+  { value: 'patrolling', label: 'Sedang patroli' },
+  { value: 'attention', label: 'Perlu perhatian' },
+];
 
 async function load(silent = false) {
   if (!silent) loading.value = true;
   error.value = null;
   try {
-    rows.value = await admin.list('/admin/duty-sessions');
+    const [presence, duty, patrol] = await Promise.allSettled([
+      admin.list('/admin/presences'),
+      admin.list('/admin/duty-sessions', { status: 'active' }),
+      admin.list('/admin/patrol-sessions', { status: 'in_progress' }),
+    ]);
+
+    if (presence.status === 'rejected') throw presence.reason;
+    presenceRows.value = presence.value;
+    dutyRows.value = duty.status === 'fulfilled' ? duty.value : [];
+    patrolRows.value = patrol.status === 'fulfilled' ? patrol.value : [];
+    contextAvailable.value = duty.status === 'fulfilled' && patrol.status === 'fulfilled';
     lastUpdated.value = new Date();
   } catch {
-    error.value = 'Tidak bisa memuat sesi tugas.';
+    error.value = 'Tidak bisa memuat status personel.';
   } finally {
     if (!silent) loading.value = false;
   }
@@ -46,57 +100,84 @@ async function load(silent = false) {
 let stopPolling: (() => void) | undefined;
 
 onMounted(() => {
-  // Polling senyap supaya daftar tetap terbarui tanpa spinner tiap 30 detik.
   stopPolling = startVisiblePolling(() => load(true), 30_000);
   void load();
 });
 
 onUnmounted(() => stopPolling?.());
 
-const activeCount = computed(() => rows.value.filter((d) => d.status === 'active').length);
-const completedCount = computed(() => rows.value.filter((d) => d.status === 'completed').length);
-const noRouteCount = computed(() => rows.value.filter((d) => !d.assignment?.route).length);
+const personnelRows = computed<PersonnelRow[]>(() => {
+  const ids = new Set<string>([
+    ...presenceRows.value.map((row) => row.user_id),
+    ...dutyRows.value.map((row) => row.guard_user_id),
+    ...patrolRows.value.map((row) => row.guard_user_id),
+  ]);
 
-const statusOptions = computed(() => [
-  { value: '', label: 'Semua status', count: rows.value.length },
-  { value: 'active', label: 'Aktif', count: activeCount.value },
-  { value: 'completed', label: 'Selesai', count: completedCount.value },
-]);
+  return [...ids].map((id) => {
+    const presence = presenceRows.value.find((row) => row.user_id === id);
+    const duty = dutyRows.value.find((row) => row.guard_user_id === id) ?? null;
+    const patrol = patrolRows.value.find((row) => row.guard_user_id === id) ?? null;
+    const online = presence?.online === true;
 
-const filteredRows = computed(() => {
-  const q = query.value.trim().toLowerCase();
-  return rows.value.filter((d) => {
-    if (statusFilter.value && d.status !== statusFilter.value) return false;
-    if (!q) return true;
-    return (
-      (d.guard_user?.name ?? '').toLowerCase().includes(q) ||
-      (d.guard_user?.username ?? '').toLowerCase().includes(q) ||
-      (d.assignment?.route?.code ?? '').toLowerCase().includes(q) ||
-      (d.assignment?.route?.name ?? '').toLowerCase().includes(q) ||
-      (d.device?.device_name ?? '').toLowerCase().includes(q)
-    );
+    let statusLabel = 'Belum ada presence';
+    if (patrol) {
+      statusLabel = 'Sedang patroli';
+    } else if (duty) {
+      statusLabel = online
+        ? 'Sedang bertugas'
+        : 'Sedang bertugas · presence tidak segar';
+    } else if (online) {
+      statusLabel = 'Online, belum mulai tugas';
+    } else if (presence) {
+      statusLabel = 'Offline, belum mulai tugas';
+    }
+
+    const routes = duty?.assignment?.routes ?? [];
+    const routeLabel = patrol?.route
+      ? `${patrol.route.code ?? '-'} · ${patrol.route.name ?? 'Rute'}${patrol.run_number ? ` · putaran ${patrol.run_number}` : ''}`
+      : routes.length
+        ? routes
+            .map((item) => `${item.route?.code ?? '-'} · ${item.route?.name ?? 'Rute'}`)
+            .join(', ')
+        : '-';
+
+    return {
+      user_id: id,
+      name: presence?.name ?? duty?.guard_user?.name ?? id,
+      username: presence?.username ?? duty?.guard_user?.username ?? null,
+      device_name: presence?.device_name ?? null,
+      online,
+      last_seen_at: presence?.last_seen_at ?? null,
+      duty,
+      patrol,
+      statusLabel,
+      routeLabel,
+      attention: Boolean(duty && !online),
+    };
   });
 });
 
-function clearFilters() {
-  statusFilter.value = '';
-  query.value = '';
-}
-
-function durationLabel(d: DutyRow): string {
-  if (!d.check_in_server_at || !d.check_out_server_at) return '-';
-  const ms = new Date(d.check_out_server_at).getTime() - new Date(d.check_in_server_at).getTime();
-  if (Number.isNaN(ms) || ms < 0) return '-';
-  const minutes = Math.round(ms / 60000);
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  return hours > 0 ? `${hours} jam ${rest} menit` : `${rest} menit`;
-}
+const filteredRows = computed(() => {
+  const q = query.value.trim().toLowerCase();
+  return personnelRows.value.filter((row) => {
+    if (filter.value === 'online' && !row.online) return false;
+    if (filter.value === 'on_duty' && !row.duty) return false;
+    if (filter.value === 'patrolling' && !row.patrol) return false;
+    if (filter.value === 'attention' && !row.attention) return false;
+    if (!q) return true;
+    return (
+      row.name.toLowerCase().includes(q) ||
+      (row.username ?? '').toLowerCase().includes(q) ||
+      (row.device_name ?? '').toLowerCase().includes(q) ||
+      row.statusLabel.toLowerCase().includes(q)
+    );
+  });
+});
 </script>
 
 <template>
   <main>
-    <PageTopbar title="Satpam Duty" subtitle="Riwayat check-in dan check-out satpam bertugas">
+    <PageTopbar title="Personel & Tugas" subtitle="Presence, sesi tugas, dan patroli dalam satu baris">
       <template #actions>
         <span v-if="lastUpdated" class="meta mono">Diperbarui {{ lastUpdated.toLocaleTimeString('id-ID') }}</span>
         <button type="button" class="secondary" :disabled="loading" @click="load()">
@@ -105,146 +186,83 @@ function durationLabel(d: DutyRow): string {
       </template>
     </PageTopbar>
 
-    <section class="duty-stats" aria-label="Ringkasan sesi tugas">
+    <section class="duty-stats" aria-label="Ringkasan personel">
       <div class="stat-card card">
-        <span class="stat-value">{{ activeCount }}</span>
+        <span class="stat-value">{{ personnelRows.filter((row) => row.online).length }}</span>
+        <span class="stat-label">Online</span>
+      </div>
+      <div class="stat-card card">
+        <span class="stat-value">{{ personnelRows.filter((row) => row.duty).length }}</span>
         <span class="stat-label">Sedang bertugas</span>
       </div>
       <div class="stat-card card">
-        <span class="stat-value">{{ completedCount }}</span>
-        <span class="stat-label">Selesai</span>
+        <span class="stat-value">{{ personnelRows.filter((row) => row.patrol).length }}</span>
+        <span class="stat-label">Sedang patroli</span>
       </div>
       <div class="stat-card card">
-        <span class="stat-value">{{ noRouteCount }}</span>
-        <span class="stat-label">Tanpa rute</span>
-      </div>
-      <div class="stat-card card">
-        <span class="stat-value">{{ rows.length }}</span>
-        <span class="stat-label">Total sesi</span>
+        <span class="stat-value">{{ personnelRows.filter((row) => row.attention).length }}</span>
+        <span class="stat-label">Perlu perhatian</span>
       </div>
     </section>
 
     <div class="card filter-bar">
-      <label class="filter-field">
-        Status sesi
-        <select v-model="statusFilter" class="status-select" aria-label="Filter status sesi">
-          <option v-for="opt in statusOptions" :key="opt.value || 'all'" :value="opt.value">
-            {{ opt.label }} ({{ opt.count }})
-          </option>
-        </select>
-      </label>
       <label class="filter-field search-field">
-        Cari sesi
+        Cari personel
         <span class="search-input">
           <Search class="icon-sm" aria-hidden="true" />
-          <input v-model="query" type="search" placeholder="Nama satpam, rute, perangkat…" aria-label="Cari sesi tugas" />
+          <input v-model="query" type="search" placeholder="Nama, username, perangkat, atau status…" aria-label="Cari personel" />
         </span>
       </label>
-      <button type="button" class="secondary" @click="clearFilters">Atur ulang</button>
+      <div class="filter-chips" role="group" aria-label="Filter personel">
+        <button
+          v-for="option in filters"
+          :key="option.value"
+          type="button"
+          :class="{ active: filter === option.value }"
+          @click="filter = option.value"
+        >
+          {{ option.label }}
+        </button>
+      </div>
+      <button type="button" class="secondary" @click="query = ''; filter = 'all'">Atur ulang</button>
     </div>
+
+    <p v-if="!contextAvailable" class="notice">
+      Konteks tugas belum tersedia. Presence tetap ditampilkan.
+    </p>
 
     <LoadingState v-if="loading" />
     <ErrorState v-else-if="error" :message="error" @retry="load" />
-    <EmptyState v-else-if="!filteredRows.length" title="Kosong" message="Belum ada sesi tugas yang cocok." />
+    <EmptyState v-else-if="!personnelRows.length" title="Kosong" message="Belum ada personel yang tercatat." />
+    <EmptyState v-else-if="!filteredRows.length" title="Kosong" message="Tidak ada personel yang cocok dengan filter." />
     <div v-else class="session-list card">
-      <button
-        v-for="d in filteredRows"
-        :key="d.id"
-        type="button"
-        class="triage-item session-item"
-        @click="selectedDuty = d"
-      >
+      <div v-for="row in filteredRows" :key="row.user_id" class="triage-item session-item">
         <div class="triage-left">
-          <div
-            class="triage-bar"
-            :class="{
-              urgent: d.status === 'cancelled',
-              important: d.status === 'active',
-            }"
-          />
-          <span class="guard-avatar" aria-hidden="true">{{ (d.guard_user?.name ?? '?').slice(0, 1) }}</span>
+          <div class="triage-bar" :class="{ important: row.attention }" />
+          <span class="guard-avatar" aria-hidden="true">{{ row.name.slice(0, 1) }}</span>
           <div class="session-body">
-            <strong class="triage-title">{{ d.guard_user?.name ?? d.guard_user_id }}</strong>
-            <span class="triage-guard">
-              <span v-if="d.guard_user?.username" class="mono">{{ d.guard_user.username }}</span>
-              <template v-if="d.assignment?.route">
-                · <span class="mono">{{ d.assignment.route.code }}</span> {{ d.assignment.route.name }}
-              </template>
-              <template v-else> · Tanpa rute</template>
+            <strong class="triage-title">{{ row.name }}</strong>
+            <span class="meta">
+              <template v-if="row.username"><span class="mono">{{ row.username }}</span> · </template>
+              {{ row.device_name ?? 'Perangkat tidak diketahui' }}
             </span>
-            <span class="meta mono">
-              Check-in {{ formatDateTime(d.check_in_server_at) }}
-              <template v-if="d.check_out_server_at"> · Check-out {{ formatDateTime(d.check_out_server_at) }}</template>
-              <template v-else> · Belum check-out</template>
-            </span>
-            <span v-if="d.device" class="meta">{{ d.device.device_name }}<template v-if="d.device.platform"> · {{ d.device.platform }}</template></span>
+            <span class="meta mono">Terakhir terlihat {{ formatDateTime(row.last_seen_at) }}</span>
           </div>
         </div>
-        <span class="badge" :class="statusBadgeClass(d.status)">
-          {{ formatStatusLabel(d.status) }}
-        </span>
-      </button>
+        <div class="session-status">
+          <span class="badge" :class="row.online ? 'badge-green' : 'badge-neutral'">
+            {{ row.online ? 'Online' : 'Offline' }}
+          </span>
+          <span class="badge" :class="row.patrol ? 'badge-amber' : row.duty ? 'badge-blue' : 'badge-neutral'">
+            {{ row.statusLabel }}
+          </span>
+          <span class="meta">{{ row.routeLabel }}</span>
+          <RouterLink v-if="row.patrol" class="secondary" :to="`/admin/patrol/${row.patrol.id}`">
+            Lihat patroli
+          </RouterLink>
+        </div>
+      </div>
     </div>
-
-    <ModalDialog
-      :open="selectedDuty !== null"
-      :title="selectedDuty?.guard_user?.name ?? 'Detail sesi tugas'"
-      subtitle="Sesi tugas satpam"
-      size="lg"
-      @update:open="(open: boolean) => { if (!open) selectedDuty = null; }"
-    >
-      <template v-if="selectedDuty">
-        <dl class="facts">
-          <div>
-            <dt>Satpam</dt>
-            <dd>{{ selectedDuty.guard_user?.name ?? selectedDuty.guard_user_id }}</dd>
-          </div>
-          <div v-if="selectedDuty.guard_user?.username">
-            <dt>Username</dt>
-            <dd class="mono">{{ selectedDuty.guard_user.username }}</dd>
-          </div>
-          <div>
-            <dt>Rute</dt>
-            <dd>
-              <template v-if="selectedDuty.assignment?.route">
-                <span class="mono">{{ selectedDuty.assignment.route.code }}</span> {{ selectedDuty.assignment.route.name }}
-              </template>
-              <span v-else class="meta">Tanpa rute</span>
-            </dd>
-          </div>
-          <div>
-            <dt>Perangkat</dt>
-            <dd>
-              {{ selectedDuty.device?.device_name ?? '-' }}
-              <span v-if="selectedDuty.device?.platform" class="meta">· {{ selectedDuty.device.platform }}</span>
-            </dd>
-          </div>
-          <div>
-            <dt>Status</dt>
-            <dd>
-              <span class="badge" :class="statusBadgeClass(selectedDuty.status)">
-                {{ formatStatusLabel(selectedDuty.status) }}
-              </span>
-            </dd>
-          </div>
-          <div>
-            <dt>Check-in (server)</dt>
-            <dd class="mono">{{ formatDateTime(selectedDuty.check_in_server_at) }}</dd>
-          </div>
-          <div>
-            <dt>Check-out (server)</dt>
-            <dd class="mono">{{ formatDateTime(selectedDuty.check_out_server_at) }}</dd>
-          </div>
-          <div>
-            <dt>Durasi</dt>
-            <dd>{{ durationLabel(selectedDuty) }}</dd>
-          </div>
-        </dl>
-        <div class="actions">
-          <button type="button" class="secondary" @click="selectedDuty = null">Tutup</button>
-        </div>
-      </template>
-    </ModalDialog>
   </main>
 </template>
 
@@ -259,15 +277,15 @@ function durationLabel(d: DutyRow): string {
   padding: 4px 0;
 }
 .session-item {
-  appearance: none;
-  background: transparent;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--glass-border-color);
+}
+.session-item:first-child {
   border-top: 0;
-  border-right: 0;
-  border-left: 0;
-  width: 100%;
-  text-align: left;
-  font: inherit;
-  cursor: pointer;
 }
 .guard-avatar {
   flex: 0 0 auto;
@@ -286,10 +304,43 @@ function durationLabel(d: DutyRow): string {
   display: grid;
   min-width: 0;
 }
-@media (max-width: 760px) {
+.session-status {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+  text-align: right;
+}
+.filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.filter-chips button {
+  border: 1px solid var(--glass-border-color);
+  background: transparent;
+  color: var(--text-secondary);
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.filter-chips button.active {
+  background: var(--sem-blue-bg);
+  border-color: var(--sem-blue-border);
+  color: var(--text-primary);
+}
+@media (max-width: 900px) {
   .duty-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .session-item {
+    flex-direction: column;
+  }
+  .session-status {
+    justify-content: flex-start;
+    text-align: left;
+  }
 }
-
 </style>

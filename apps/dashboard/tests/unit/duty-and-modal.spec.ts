@@ -7,11 +7,21 @@ const patrolPage = readFileSync(resolve(process.cwd(), 'src/pages/admin/PatrolMo
 const modal = readFileSync(resolve(process.cwd(), 'src/components/ui/ModalDialog.vue'), 'utf8');
 
 describe('duty & patrol monitor and modal contracts', () => {
-  it('displays guard name, route, device, and formatted timestamps in DutyMonitorPage', () => {
-    expect(dutyPage).toContain('d.guard_user?.name');
-    expect(dutyPage).toContain('formatDateTime(d.check_in_server_at)');
-    expect(dutyPage).toContain('formatDateTime(d.check_out_server_at)');
-    expect(dutyPage).toContain('statusBadgeClass');
+  it('shows presence and duty context together in DutyMonitorPage', () => {
+    expect(dutyPage).toContain("admin.list('/admin/presences')");
+    expect(dutyPage).toContain("admin.list('/admin/duty-sessions'");
+    expect(dutyPage).toContain("admin.list('/admin/patrol-sessions'");
+    expect(dutyPage).toContain('row.name');
+    expect(dutyPage).toContain('row.username');
+    expect(dutyPage).toContain('row.device_name');
+    expect(dutyPage).toContain('Terakhir terlihat');
+    expect(dutyPage).toContain('formatDateTime(row.last_seen_at)');
+    expect(dutyPage).toContain('Online, belum mulai tugas');
+    expect(dutyPage).toContain('Sedang bertugas · presence tidak segar');
+    expect(dutyPage).toContain('Konteks tugas belum tersedia');
+    expect(dutyPage).toContain('Personel & Tugas');
+    expect(dutyPage).toContain('Sedang patroli');
+    expect(dutyPage).toContain('Perlu perhatian');
     expect(dutyPage).toContain('PageTopbar');
   });
 
