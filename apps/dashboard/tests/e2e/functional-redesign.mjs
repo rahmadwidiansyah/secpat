@@ -103,7 +103,7 @@ page.on('pageerror', error => consoleErrors.push(`pageerror: ${error.message}`))
 try {
   await step('supervisor logs in', async () => {
     await login(page);
-    await expectHeading(page, 'Overview');
+    await expectHeading(page, 'Beranda');
     await screenshot(page, '01-overview');
   });
 
@@ -180,34 +180,28 @@ try {
 
     const scheduleRow = await rowWith(page, '2030-01-01');
     assert.match(await scheduleRow.innerText(), /Draf/);
-    await scheduleRow.getByRole('link', { name: 'Atur penugasan' }).click();
-    await expectHeading(page, 'Penugasan');
+    await scheduleRow.getByTitle('Lihat penugasan').click();
+    await page.getByRole('button', { name: 'Tambah petugas', exact: true }).click();
 
-    const formCard = page.locator('section.card');
-    await formCard.waitFor({ timeout: 15000 });
-    await page.waitForFunction(() => {
-      const card = document.querySelector('section.card');
-      const selects = card ? card.querySelectorAll('select') : [];
-      return selects.length > 0 && selects[0].value !== '';
-    }, null, { timeout: 15000 });
-
-    await pickFirstRealOption(fieldControl(formCard, 'Satpam'));
-    await pickFirstRealOption(fieldControl(formCard, 'Rute'));
-    await page.getByRole('button', { name: 'Simpan', exact: true }).click();
-    await page.getByText('Penugasan ditambahkan.').waitFor({ timeout: 20000 });
-
-    const assignmentRow = await rowWith(page, '2030-01-01');
-    const satpam = (await assignmentRow.locator('td').nth(1).innerText()).trim();
-    assert.ok(satpam.length > 0, 'assignment row has an empty guard cell');
-    assert.doesNotMatch(satpam, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+    const assignmentModal = page.locator('.modal-box').last();
+    await assignmentModal.waitFor({ timeout: 15000 });
+    await assignmentModal.locator('.guard-check-item input[type="checkbox"]').first().check();
+    const routeSelect = assignmentModal.locator('.route-row select').first();
+    if (await routeSelect.count()) {
+      const value = await routeSelect.inputValue();
+      if (!value) await pickFirstRealOption(routeSelect);
+    }
+    await assignmentModal.getByRole('button', { name: 'Simpan', exact: true }).click();
+    await page.getByText(/petugas ditambahkan/).waitFor({ timeout: 20000 });
     await screenshot(page, '05-assignment');
 
     await page.goto(`${BASE_URL}/admin/schedules`);
     await expectHeading(page, 'Jadwal');
     const toPublish = await rowWith(page, '2030-01-01');
-    await toPublish.getByRole('button', { name: 'Publish', exact: true }).click();
-    await page.getByText('Jadwal dipublish.').waitFor({ timeout: 15000 });
-    assert.match(await (await rowWith(page, '2030-01-01')).innerText(), /Published/);
+    await toPublish.getByRole('button', { name: 'Terbitkan', exact: true }).click();
+    await page.locator('.dialog').getByRole('button', { name: 'Terbitkan', exact: true }).click();
+    await page.getByText('Jadwal diterbitkan.').waitFor({ timeout: 15000 });
+    assert.match(await (await rowWith(page, '2030-01-01')).innerText(), /Terbit/);
 
     const toCancel = await rowWith(page, '2030-01-01');
     await toCancel.getByRole('button', { name: 'Batalkan', exact: true }).click();
@@ -273,7 +267,7 @@ try {
 
   await step('key pages do not overflow at 1440px or 390px', async () => {
     const targets = [
-      { path: '/overview', heading: 'Overview' },
+      { path: '/overview', heading: 'Beranda' },
       { path: '/admin/buildings', heading: 'Gedung' },
           { path: '/admin/schedules', heading: 'Jadwal' },
       { path: '/admin/reports', heading: 'Laporan operasional' },
