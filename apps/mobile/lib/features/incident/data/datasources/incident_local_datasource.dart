@@ -13,6 +13,13 @@ abstract class IncidentLocalDataSource {
   Future<List<Incident>> getOpenIncidents();
   Future<List<IncidentPriority>> getPriorities();
   Future<void> insertPriority(IncidentPriority priority);
+  Future<void> updateAcknowledgement(
+    String incidentId, {
+    required String state,
+    bool? canAcknowledge,
+    DateTime? acknowledgedAtDevice,
+    String? error,
+  });
 }
 
 class IncidentLocalDataSourceImpl implements IncidentLocalDataSource {
@@ -66,6 +73,27 @@ class IncidentLocalDataSourceImpl implements IncidentLocalDataSource {
   @override
   Future<void> insertPriority(IncidentPriority priority) async {
     await _prioritiesDao.insertPriority(_mapPriorityToCompanion(priority));
+  }
+
+  @override
+  Future<void> updateAcknowledgement(
+    String incidentId, {
+    required String state,
+    bool? canAcknowledge,
+    DateTime? acknowledgedAtDevice,
+    String? error,
+  }) async {
+    await _incidentsDao.updateIncident(
+      db.IncidentsCompanion(
+        id: Value(incidentId),
+        acknowledgementState: Value(state),
+        canAcknowledge: canAcknowledge == null
+            ? const Value.absent()
+            : Value(canAcknowledge),
+        acknowledgedAtDevice: Value(acknowledgedAtDevice),
+        acknowledgementError: Value(error),
+      ),
+    );
   }
 
   db.IncidentsCompanion _mapIncidentToCompanion(Incident incident) {

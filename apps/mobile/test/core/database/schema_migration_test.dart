@@ -14,8 +14,15 @@ void main() {
       await db.close();
     });
 
-    test('schemaVersion is 6', () {
-      expect(db.schemaVersion, 6);
+    test('schemaVersion is 8', () {
+      expect(db.schemaVersion, 8);
+    });
+
+    test('assignment_routes table exists after migration', () async {
+      final tables = await db.customSelect(
+        'SELECT name FROM sqlite_master WHERE type="table" AND name="assignment_routes"',
+      ).get();
+      expect(tables, isNotEmpty);
     });
 
     test('routes table has selfie_challenges column', () async {

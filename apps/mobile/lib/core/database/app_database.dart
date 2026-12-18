@@ -296,6 +296,20 @@ class Assignments extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// Assignment routes table: ordered routes and targets for an assignment.
+/// Sync pull replaces these rows from the assignment payload's `routes[]`.
+class AssignmentRoutes extends Table {
+  TextColumn get assignmentId => text().named('assignment_id')();
+  TextColumn get routeId => text().named('route_id')();
+  TextColumn get routeName => text().named('route_name')();
+  IntColumn get expectedPatrolCount =>
+      integer().named('expected_patrol_count').withDefault(const Constant(1))();
+  IntColumn get sortOrder => integer().named('sort_order').withDefault(const Constant(0))();
+
+  @override
+  Set<Column> get primaryKey => {assignmentId, routeId};
+}
+
 /// Incidents table
 class Incidents extends Table {
   TextColumn get id => text()();
@@ -320,6 +334,14 @@ class Incidents extends Table {
   RealColumn get gpsAccuracyM => real().named('gps_accuracy_m').nullable()();
   DateTimeColumn get resolvedAt => dateTime().named('resolved_at').nullable()();
   DateTimeColumn get closedAt => dateTime().named('closed_at').nullable()();
+  TextColumn get acknowledgementState =>
+      text().named('acknowledgement_state').withDefault(const Constant('none'))();
+  BoolColumn get canAcknowledge =>
+      boolean().named('can_acknowledge').withDefault(const Constant(false))();
+  DateTimeColumn get acknowledgedAtDevice =>
+      dateTime().named('acknowledged_at_device').nullable()();
+  TextColumn get acknowledgementError =>
+      text().named('acknowledgement_error').nullable()();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -459,6 +481,7 @@ class CheckpointQrCodes extends Table {
   Shifts,
   Schedules,
   Assignments,
+  AssignmentRoutes,
   Incidents,
   IncidentPriorities,
   Outbox,
@@ -531,7 +554,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration {
@@ -590,6 +613,89 @@ class AppDatabase extends _$AppDatabase {
           await m.createTable(buildingRooms);
           await m.addColumn(checkpoints, checkpoints.roomId);
           await m.addColumn(incidents, incidents.roomId);
+        }
+
+        if (from < 7) {
+          await m.createTable(assignmentRoutes);
+          // Every pre-v7 assignment had exactly one route on the assignment
+          // row. Older test/upgrade databases may not have those tables yet.
+          final tables = (await customSelect(
+            "SELECT name FROM sqlite_master WHERE type = 'table'",
+          ).get())
+              .map((row) => row.data['name']?.toString())
+              .whereType<String>()
+              .toSet();
+          if (tables.contains('assignments')) {
+            final hasRoutes = tables.contains('routes');
+            await customStatement('''
+              INSERT OR IGNORE INTO assignment_routes (
+                assignment_id,
+                route_id,
+                route_name,
+                expected_patrol_count,
+                sort_order
+              )
+              SELECT
+                a.id,
+                a.route_id,
+                ${hasRoutes ? 'COALESCE(r.name, a.route_id)' : 'a.route_id'},
+                a.expected_patrol_count,
+                0
+              FROM assignments a
+              ${hasRoutes ? 'LEFT JOIN routes r ON r.id = a.route_id' : ''}
+              WHERE a.route_id IS NOT NULL AND a.route_id <> ''
+            ''');
+          }
+        }
+
+        if (from < 8) {
+          final tables = (await customSelect(
+            "SELECT name FROM sqlite_master WHERE type = 'table'",
+          ).get())
+              .map((row) => row.data['name']?.toString())
+              .whereType<String>()
+              .toSet();
+          if (tables.contains('incidents')) {
+            await m.addColumn(incidents, incidents.acknowledgementState);
+            await m.addColumn(incidents, incidents.canAcknowledge);
+            await m.addColumn(incidents, incidents.acknowledgedAtDevice);
+            await m.addColumn(incidents, incidents.acknowledgementError);
+
+            if (tables.contains('outbox')) {
+              await customStatement('''
+                UPDATE incidents
+                SET acknowledgement_state = COALESCE((
+                      SELECT CASE o.status
+                        WHEN 'pending' THEN 'syncing'
+                        WHEN 'synced' THEN 'acknowledged'
+                        WHEN 'rejected' THEN 'rejected'
+                        ELSE 'none'
+                      END
+                      FROM outbox o
+                      WHERE o.event_type = 'incident.acknowledged'
+                        AND o.payload_json LIKE '%"incident_id":"' || incidents.id || '"%'
+                      ORDER BY o.created_at DESC, o.id DESC
+                      LIMIT 1
+                    ), 'none'),
+                    acknowledgement_error = (
+                      SELECT o.last_error
+                      FROM outbox o
+                      WHERE o.event_type = 'incident.acknowledged'
+                        AND o.status = 'rejected'
+                        AND o.payload_json LIKE '%"incident_id":"' || incidents.id || '"%'
+                      ORDER BY o.created_at DESC, o.id DESC
+                      LIMIT 1
+                    )
+                WHERE status = 'acknowledged'
+              ''');
+            }
+
+            await customStatement('''
+              UPDATE incidents
+              SET status = 'submitted', can_acknowledge = 0
+              WHERE status = 'acknowledged'
+            ''');
+          }
         }
       },
     );
