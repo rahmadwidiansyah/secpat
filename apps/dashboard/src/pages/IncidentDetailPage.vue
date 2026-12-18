@@ -23,7 +23,6 @@ import {
   getIncident,
   listDocuments,
   listIncidentPriorities,
-  updateIncidentAssignment,
   type Incident,
   type IncidentDocument,
   type IncidentPriority,
@@ -32,7 +31,7 @@ import {
 } from '../api/incidents';
 import { list as listAdmin, uploadMedia } from '../api/admin';
 import { formatDateTime } from '../lib/datetime';
-import { formatStatusLabel, statusBadgeClass } from '../lib/status';
+import { formatStatusLabel, incidentAssignmentStatusLabel, statusBadgeClass } from '../lib/status';
 import PageTopbar from '../components/layout/PageTopbar.vue';
 import ModalDialog from '../components/ui/ModalDialog.vue';
 import AuthorizedImage from '../components/media/AuthorizedImage.vue';
@@ -267,20 +266,6 @@ async function doAssign() {
     await load();
   } catch (e: any) {
     setMsg(e?.response?.data?.message ?? 'Gagal menambah penugasan.', true);
-  } finally {
-    submitting.value = false;
-  }
-}
-
-async function doMarkAssignment(assignmentId: string, newStatus: string) {
-  if (!inc.value) return;
-  submitting.value = true;
-  try {
-    await updateIncidentAssignment(inc.value.id, assignmentId, newStatus);
-    setMsg('Status penugasan diperbarui.');
-    await load();
-  } catch (e: any) {
-    setMsg(e?.response?.data?.message ?? 'Gagal memperbarui status penugasan.', true);
   } finally {
     submitting.value = false;
   }
@@ -526,9 +511,9 @@ function actionTypeLabel(type: string): string {
             </ul>
           </section>
 
-          <!-- Penugasan satpam -->
+          <!-- Tindak lanjut insiden -->
           <section class="card" aria-labelledby="assignments-title">
-            <h2 id="assignments-title">Penugasan satpam</h2>
+            <h2 id="assignments-title">Tindak lanjut insiden</h2>
             <p v-if="!inc.assignments?.length" class="meta">Belum ada satpam yang ditugaskan.</p>
             <ul v-else class="assignment-list">
               <li v-for="item in inc.assignments" :key="item.id" class="assignment-item">
@@ -538,29 +523,14 @@ function actionTypeLabel(type: string): string {
                 </div>
                 <div class="assignment-status">
                   <span class="badge" :class="statusBadgeClass(item.status)">
-                    {{ formatStatusLabel(item.status) }}
+                    {{ incidentAssignmentStatusLabel(item.status) }}
                   </span>
-                  <button
-                    v-if="item.status === 'assigned'"
-                    type="button"
-                    class="secondary"
-                    :disabled="submitting"
-                    @click="doMarkAssignment(item.id, 'completed')"
-                  >
-                    Selesai
-                  </button>
-                  <button
-                    v-if="item.status !== 'cancelled' && item.status !== 'completed'"
-                    type="button"
-                    class="danger"
-                    :disabled="submitting"
-                    @click="doMarkAssignment(item.id, 'cancelled')"
-                  >
-                    Batalkan
-                  </button>
                 </div>
               </li>
             </ul>
+            <p class="meta" style="margin-top:8px;">
+              Pembaruan status tindak lanjut belum tersedia.
+            </p>
           </section>
 
           <!-- Tolak insiden -->

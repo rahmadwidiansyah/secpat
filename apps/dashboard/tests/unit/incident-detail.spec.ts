@@ -21,6 +21,17 @@ describe('IncidentDetailPage contract', () => {
     expect(page).toContain('media');
   });
 
+  it('does not call missing follow-up update routes', () => {
+    expect(page).not.toContain('updateIncidentAssignment');
+    expect(page).not.toContain('doMarkAssignment');
+    expect(page).toContain('Tindak lanjut insiden');
+    expect(page).toContain('Pembaruan status tindak lanjut belum tersedia');
+  });
+
+  it('uses distinct follow-up state labels', () => {
+    expect(page).toContain('incidentAssignmentStatusLabel');
+  });
+
   it('assigns an incident through an active-guard dropdown', () => {
     expect(page).toContain("listAdmin('/admin/guards'");
     expect(page).toContain("status: 'active'");
