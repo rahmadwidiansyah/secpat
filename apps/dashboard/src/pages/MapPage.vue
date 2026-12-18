@@ -25,7 +25,7 @@ import {
 import PageTopbar from '../components/layout/PageTopbar.vue';
 import { SATELLITE_ATTRIBUTION } from '../features/map/satelliteTiles';
 import { TVRI_BUILDINGS, buildingName } from '../features/map/siteLayout';
-import { useSiteMapCanvas } from '../features/map/useSiteMapCanvas';
+import { useSiteMapThree } from '../features/map/useSiteMapThree';
 
 const showLegend = ref(true);
 const controlsOpen = ref(typeof window === 'undefined' || window.innerWidth >= 900);
@@ -57,7 +57,7 @@ const {
   toggleProjection,
   reset,
   select,
-} = useSiteMapCanvas();
+} = useSiteMapThree();
 
 const selected = computed(
   () => TVRI_BUILDINGS.find((b) => b.id === selectedId.value) ?? null,
@@ -141,8 +141,8 @@ onUnmounted(() => document.removeEventListener('fullscreenchange', onFullscreenC
 <template>
   <main class="map-page">
     <PageTopbar
-      title="Peta"
-      subtitle="TVRI Stasiun Jawa Tengah · semua bangunan dengan nama"
+      title="Peta lokasi & gedung"
+      subtitle="TVRI Stasiun Jawa Tengah · referensi lokasi dan denah bangunan. Bukan pelacakan petugas langsung."
     />
 
     <section class="map-canvas-wrap" ref="wrap">
