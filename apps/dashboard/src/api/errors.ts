@@ -16,6 +16,7 @@ const CONFLICT_MESSAGES: Record<string, string> = {
   INVALID_GUARD: 'Pilih satpam yang aktif.',
   ROUTE_INACTIVE: 'Rute tersebut tidak aktif.',
   SCHEDULE_CANCELLED: 'Jadwal tersebut sudah dibatalkan.',
+  SCHEDULE_IN_USE: 'Jadwal punya riwayat tugas atau patroli sehingga tidak bisa dihapus permanen. Batalkan jadwal saja.',
   SCHEDULE_EMPTY: 'Tambahkan minimal satu penugasan sebelum publish.',
   RESOURCE_IN_USE: 'Data masih dipakai. Nonaktifkan saja daripada menghapus.',
 };

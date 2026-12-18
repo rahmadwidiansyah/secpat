@@ -4,9 +4,12 @@ namespace Tests\Feature\Admin;
 
 use App\Models\Building;
 use App\Models\Checkpoint;
+use App\Models\Device;
+use App\Models\DutySession;
 use App\Models\PatrolRoute;
 use App\Models\Zone;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Str;
 use Tests\Feature\ApiTestCase;
 
 class SchedulingTest extends ApiTestCase
@@ -303,5 +306,54 @@ class SchedulingTest extends ApiTestCase
         ]);
 
         return $route;
+    }
+
+    public function test_cancelled_schedule_with_duty_history_cannot_be_purged(): void
+    {
+        [$supervisor, $token] = $this->supervisorWithToken();
+        $guard = $this->guardUser();
+        $route = $this->route($supervisor->id);
+
+        $shiftId = $this->withToken($token)->postJson('/api/v1/admin/shifts', [
+            'code' => 'PAGI-UJI',
+            'name' => 'Shift Pagi Uji',
+            'starts_at' => '08:00',
+            'ends_at' => '16:00',
+        ])->assertCreated()->json('data.id');
+
+        $scheduleId = $this->createSchedule($token, $shiftId, '2026-12-15');
+        $assignmentId = $this->withToken($token)->postJson('/api/v1/admin/assignments', [
+            'schedule_id' => $scheduleId,
+            'guard_user_id' => $guard->id,
+            'route_id' => $route->id,
+        ])->assertCreated()->json('data.id');
+
+        $device = Device::create([
+            'user_id' => $guard->id,
+            'device_uuid' => (string) Str::uuid(),
+            'device_name' => 'Test device',
+            'platform' => 'android',
+            'status' => 'active',
+            'registered_at' => now(),
+        ]);
+        DutySession::create([
+            'assignment_id' => $assignmentId,
+            'guard_user_id' => $guard->id,
+            'device_id' => $device->id,
+            'check_in_server_at' => now(),
+            'status' => 'completed',
+        ]);
+
+        $this->withToken($token)
+            ->patchJson("/api/v1/admin/schedules/{$scheduleId}", ['status' => 'cancelled'])
+            ->assertOk();
+
+        $this->withToken($token)
+            ->deleteJson("/api/v1/admin/schedules/{$scheduleId}/purge")
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'SCHEDULE_IN_USE');
+
+        $this->assertDatabaseHas('schedule_assignments', ['id' => $assignmentId]);
+        $this->assertDatabaseHas('patrol_schedules', ['id' => $scheduleId]);
     }
 }

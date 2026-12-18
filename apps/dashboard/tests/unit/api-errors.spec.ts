@@ -32,4 +32,9 @@ describe('errorMessage', () => {
     expect(errorMessage({ response: { data: { message: 'Server menolak.' } } }, 'Gagal.')).toBe('Server menolak.');
     expect(errorMessage(new Error('network'), 'Gagal.')).toBe('Gagal.');
   });
+
+  it('maps schedule-in-use to actionable copy', () => {
+    expect(errorMessage({ response: { data: { code: 'SCHEDULE_IN_USE' } } }, 'Gagal.'))
+      .toBe('Jadwal punya riwayat tugas atau patroli sehingga tidak bisa dihapus permanen. Batalkan jadwal saja.');
+  });
 });

@@ -259,6 +259,21 @@ class ScheduleController extends Controller
             ], 422);
         }
 
+        $assignmentIds = $schedule->assignments()->pluck('id');
+        $hasOperationalHistory = DB::table('duty_sessions')
+            ->whereIn('assignment_id', $assignmentIds)
+            ->exists()
+            || DB::table('patrol_sessions')
+                ->whereIn('assignment_id', $assignmentIds)
+                ->exists();
+
+        if ($hasOperationalHistory) {
+            return response()->json([
+                'message' => 'Jadwal punya riwayat tugas atau patroli sehingga tidak bisa dihapus permanen. Batalkan jadwal saja.',
+                'code' => 'SCHEDULE_IN_USE',
+            ], 422);
+        }
+
         $before = $schedule->toArray();
         DB::transaction(function () use ($schedule) {
             $schedule->assignments()->delete();
