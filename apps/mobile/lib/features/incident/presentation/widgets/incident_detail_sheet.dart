@@ -58,7 +58,26 @@ class IncidentDetailSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final glass = GlassColors.of(context);
     final incident = detail.incident;
-    final canAcknowledge = detail.isUrgent && incident.status == 'submitted';
+    final canAcknowledge = detail.canAcknowledge;
+    final acknowledgementState = incident.acknowledgementState;
+    final acknowledgementPending = canAcknowledge &&
+        acknowledgementState != 'syncing' &&
+        acknowledgementState != 'acknowledged' &&
+        acknowledgementState != 'rejected';
+    final acknowledgementLabel = switch (acknowledgementState) {
+      'syncing' => 'Konfirmasi menunggu sinkronisasi',
+      'acknowledged' => 'Sudah dikonfirmasi',
+      'rejected' => 'Konfirmasi ditolak',
+      _ => canAcknowledge
+          ? 'Perlu konfirmasi'
+          : 'Bukan penerima · hanya dapat melihat',
+    };
+    final acknowledgementColor = switch (acknowledgementState) {
+      'acknowledged' => glass.success,
+      'rejected' => glass.danger,
+      'syncing' => glass.warning,
+      _ => canAcknowledge ? glass.warning : glass.textSecondary,
+    };
 
     return ConstrainedBox(
       constraints: BoxConstraints(
@@ -114,8 +133,30 @@ class IncidentDetailSheet extends StatelessWidget {
                     label: '${detail.attachmentCount} lampiran',
                     color: glass.textSecondary,
                   ),
+                _Chip(
+                  label: acknowledgementLabel,
+                  color: acknowledgementColor,
+                ),
               ],
             ),
+            if (detail.fromCache) ...[
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: glass.warning.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: glass.warning.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Text(
+                  'Menampilkan data yang tersimpan. Kronologi dan foto butuh koneksi.',
+                  style: TextStyle(color: glass.textSecondary, fontSize: 11),
+                ),
+              ),
+            ],
             const SizedBox(height: 10),
             if (incident.description.isNotEmpty)
               Text(
@@ -256,7 +297,7 @@ class IncidentDetailSheet extends StatelessWidget {
               'Tindak lanjut ditangani supervisor.',
               style: TextStyle(color: glass.textMuted, fontSize: 11),
             ),
-            if (canAcknowledge) ...[
+            if (acknowledgementPending) ...[
               const SizedBox(height: 12),
               SizedBox(
                 width: double.infinity,

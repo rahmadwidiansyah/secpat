@@ -11,6 +11,8 @@ import '../bloc/incident_bloc.dart';
 import '../../domain/entities/incident.dart';
 import '../../domain/repositories/incident_repository.dart';
 import '../../domain/usecases/get_incident_priorities_usecase.dart';
+import '../widgets/incident_detail_error.dart';
+import '../widgets/incident_detail_sheet.dart';
 import '../../../../core/emergency/sos_action.dart';
 
 class UrgentInboxScreen extends StatefulWidget {
@@ -49,6 +51,31 @@ class _UrgentInboxScreenState extends State<UrgentInboxScreen> {
 
   Future<void> _onRefresh() async {
     context.read<IncidentBloc>().add(const RefreshUrgentIncidents());
+  }
+
+  Future<void> _openDetail(Incident incident) async {
+    final repository = context.read<IncidentRepository>();
+    final bloc = context.read<IncidentBloc>();
+    try {
+      final detail = await repository.getIncidentDetail(incident.id);
+      if (!mounted) return;
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: GlassColors.of(context).sheet,
+        builder: (sheetContext) => IncidentDetailSheet(
+          detail: detail,
+          onClose: () => Navigator.of(sheetContext).maybePop(),
+          onAcknowledge: () {
+            bloc.add(AcknowledgeIncident(incident.id));
+            Navigator.of(sheetContext).maybePop();
+          },
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      showIncidentDetailError(context, onRetry: () => _openDetail(incident));
+    }
   }
 
   @override
@@ -140,11 +167,7 @@ class _UrgentInboxScreenState extends State<UrgentInboxScreen> {
                             child: _IncidentListTile(
                               incident: incident,
                               priority: _priorityMap[incident.priorityId ?? ''],
-                              onAcknowledge: () {
-                                context.read<IncidentBloc>().add(
-                                  AcknowledgeIncident(incident.id),
-                                );
-                              },
+                              onOpenDetail: () => _openDetail(incident),
                             ),
                           ),
                         );
@@ -164,12 +187,12 @@ class _UrgentInboxScreenState extends State<UrgentInboxScreen> {
 class _IncidentListTile extends StatelessWidget {
   final Incident incident;
   final IncidentPriority? priority;
-  final VoidCallback onAcknowledge;
+  final VoidCallback onOpenDetail;
 
   const _IncidentListTile({
     required this.incident,
     required this.priority,
-    required this.onAcknowledge,
+    required this.onOpenDetail,
   });
 
   @override
@@ -177,58 +200,52 @@ class _IncidentListTile extends StatelessWidget {
     final theme = Theme.of(context);
     final rawColor = priority?.color;
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  incident.title,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
+    return InkWell(
+      onTap: onOpenDetail,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    incident.title,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
-              ),
-              PriorityChip(
-                label: priority?.name ?? 'URGENT',
-                colorHex: rawColor,
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(incident.description),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Icon(Icons.schedule, size: 14, color: Colors.grey[600]),
-              const SizedBox(width: 4),
-              Text(
-                _formatTime(
-                  incident.receivedAtServer ??
-                      incident.reportedAtDevice ??
-                      DateTime.now(),
+                PriorityChip(
+                  label: priority?.name ?? 'URGENT',
+                  colorHex: rawColor,
                 ),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: Colors.grey[600],
-                ),
-              ),
-              const Spacer(),
-              FilledButton(
-                onPressed: onAcknowledge,
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(incident.description),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Icon(Icons.schedule, size: 14, color: Colors.grey[600]),
+                const SizedBox(width: 4),
+                Text(
+                  _formatTime(
+                    incident.receivedAtServer ??
+                        incident.reportedAtDevice ??
+                        DateTime.now(),
+                  ),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: Colors.grey[600],
                   ),
                 ),
-                child: const Text('Konfirmasi'),
-              ),
-            ],
-          ),
-        ],
+                const Spacer(),
+                Icon(Icons.chevron_right, size: 18, color: Colors.grey[600]),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

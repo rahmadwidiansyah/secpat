@@ -16,10 +16,17 @@ Incident _incident({String status = 'submitted'}) => Incident(
       idempotencyKey: 'idem',
     );
 
-IncidentDetail _detail({String status = 'submitted', bool urgent = true}) =>
+IncidentDetail _detail({
+  String status = 'submitted',
+  bool urgent = true,
+  bool canAcknowledge = false,
+  bool fromCache = false,
+}) =>
     IncidentDetail(
       incident: _incident(status: status),
       isUrgent: urgent,
+      canAcknowledge: canAcknowledge,
+      fromCache: fromCache,
       actions: [
         IncidentActionView(
           id: 'a1',
@@ -48,13 +55,15 @@ void main() {
     expect(find.text('Tindak lanjut ditangani supervisor.'), findsOneWidget);
   });
 
-  testWidgets('tombol acknowledge hanya untuk insiden darurat yang belum diakui',
+  testWidgets('tombol acknowledge mengikuti canAcknowledge dari server',
       (tester) async {
-    await tester.pumpWidget(_wrap(IncidentDetailSheet(detail: _detail())));
+    await tester.pumpWidget(
+      _wrap(IncidentDetailSheet(detail: _detail(canAcknowledge: true))),
+    );
     expect(find.text('Akui insiden'), findsOneWidget);
 
     await tester.pumpWidget(
-      _wrap(IncidentDetailSheet(detail: _detail(status: 'acknowledged'))),
+      _wrap(IncidentDetailSheet(detail: _detail(canAcknowledge: false))),
     );
     expect(find.text('Akui insiden'), findsNothing);
   });
@@ -66,5 +75,44 @@ void main() {
     );
 
     expect(find.text('Akui insiden'), findsNothing);
+  });
+
+  testWidgets('non-penerima tidak melihat aksi konfirmasi', (tester) async {
+    await tester.pumpWidget(
+      _wrap(IncidentDetailSheet(detail: _detail(canAcknowledge: false))),
+    );
+
+    expect(find.text('Akui insiden'), findsNothing);
+    expect(find.text('Bukan penerima · hanya dapat melihat'), findsOneWidget);
+  });
+
+  testWidgets('detail menampilkan status dan ack sebagai dua chip', (tester) async {
+    await tester.pumpWidget(
+      _wrap(
+        IncidentDetailSheet(
+          detail: _detail(
+            status: 'verified',
+            canAcknowledge: false,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Diterima'), findsOneWidget);
+    expect(find.text('Bukan penerima · hanya dapat melihat'), findsOneWidget);
+  });
+
+  testWidgets('detail dari cache menampilkan catatan data tersimpan',
+      (tester) async {
+    await tester.pumpWidget(
+      _wrap(IncidentDetailSheet(detail: _detail(fromCache: true))),
+    );
+
+    expect(
+      find.text(
+        'Menampilkan data yang tersimpan. Kronologi dan foto butuh koneksi.',
+      ),
+      findsOneWidget,
+    );
   });
 }
