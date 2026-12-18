@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/emergency/sos_action.dart';
+import '../../../presence/presentation/presence_control_style.dart';
 
 /// Navigation drawer. Legacy screens open as pushed routes so their own
 /// Scaffold/PageHeader keeps working; they are not tabs.
@@ -28,6 +29,7 @@ class MainDrawer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final glass = GlassColors.of(context);
+    final presenceStyle = presenceControlStyle(glass, siaga: onDuty);
 
     void close() => Navigator.of(context).maybePop();
 
@@ -112,7 +114,7 @@ class MainDrawer extends StatelessWidget {
                   Icon(
                     onDuty ? Icons.wifi_tethering : Icons.wifi_tethering_off,
                     size: 18,
-                    color: onDuty ? glass.success : glass.textMuted,
+                    color: presenceStyle.icon,
                   ),
                   const SizedBox(width: 8),
                   Expanded(
@@ -132,7 +134,7 @@ class MainDrawer extends StatelessWidget {
                               ? 'Online - bisa menerima tugas & SOS'
                               : 'Tidak siaga - hanya lihat jadwal',
                           style: TextStyle(
-                            color: glass.textMuted,
+                            color: glass.textSecondary,
                             fontSize: 10.5,
                           ),
                         ),
@@ -144,6 +146,10 @@ class MainDrawer extends StatelessWidget {
                     onChanged: onToggleOnDuty == null
                         ? null
                         : (_) => onToggleOnDuty!(),
+                    thumbColor: WidgetStatePropertyAll(presenceStyle.icon),
+                    trackColor: WidgetStatePropertyAll(presenceStyle.track),
+                    trackOutlineColor:
+                        WidgetStatePropertyAll(presenceStyle.border),
                   ),
                 ],
               ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../presence/presentation/presence_control_style.dart';
 
 /// Slide-to-confirm control. Dragging the thumb past 65% of the track, or
 /// simply tapping it, runs [onConfirmed] exactly once per gesture.
@@ -47,6 +48,7 @@ class _SlideActionDockState extends State<SlideActionDock> {
   @override
   Widget build(BuildContext context) {
     final glass = GlassColors.of(context);
+    final presenceStyle = presenceControlStyle(glass, siaga: false);
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final duration = reduceMotion ? Duration.zero : const Duration(milliseconds: 180);
 
@@ -58,10 +60,10 @@ class _SlideActionDockState extends State<SlideActionDock> {
           height: 52,
           padding: const EdgeInsets.all(SlideActionDock._padding),
           decoration: BoxDecoration(
-            color: widget.enabled ? glass.input : glass.input.withValues(alpha: 0.5),
+            color: widget.enabled ? presenceStyle.track : glass.input,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
-              color: _armed ? glass.successBorder : glass.border,
+              color: _armed ? glass.successBorder : presenceStyle.border,
             ),
           ),
           child: Stack(
@@ -72,7 +74,7 @@ class _SlideActionDockState extends State<SlideActionDock> {
                     widget.label,
                     style: TextStyle(
                       color: widget.enabled
-                          ? (_armed ? glass.success : glass.textSecondary)
+                          ? (_armed ? glass.success : presenceStyle.label)
                           : glass.textMuted,
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,
@@ -112,18 +114,18 @@ class _SlideActionDockState extends State<SlideActionDock> {
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color: widget.enabled
-                            ? (_armed ? glass.successBg : glass.elevated)
+                            ? (_armed ? glass.success : presenceStyle.icon)
                             : glass.elevated.withValues(alpha: 0.5),
                         borderRadius: BorderRadius.circular(11),
                         border: Border.all(
-                          color: _armed ? glass.successBorder : glass.borderStrong,
+                          color: _armed ? glass.successBorder : presenceStyle.border,
                         ),
                       ),
                       child: Icon(
                         widget.icon,
                         size: 20,
                         color: widget.enabled
-                            ? (_armed ? glass.success : glass.textPrimary)
+                            ? glass.canvas
                             : glass.textMuted,
                       ),
                     ),
