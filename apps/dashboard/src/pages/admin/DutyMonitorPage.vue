@@ -37,6 +37,7 @@ type PatrolRow = {
   guard_user_id: string;
   status: string;
   run_number?: number | null;
+  started_at_server?: string | null;
   route?: { code?: string | null; name?: string | null } | null;
 };
 
@@ -51,6 +52,7 @@ type PersonnelRow = {
   patrol: PatrolRow | null;
   statusLabel: string;
   routeLabel: string;
+  lastActivityAt: string | null;
   attention: boolean;
 };
 
@@ -141,6 +143,12 @@ const personnelRows = computed<PersonnelRow[]>(() => {
             .join(', ')
         : '-';
 
+    const activity = [
+      presence?.last_seen_at,
+      duty?.check_in_server_at,
+      patrol?.started_at_server,
+    ].filter((value): value is string => typeof value === 'string').sort();
+
     return {
       user_id: id,
       name: presence?.name ?? duty?.guard_user?.name ?? id,
@@ -152,6 +160,7 @@ const personnelRows = computed<PersonnelRow[]>(() => {
       patrol,
       statusLabel,
       routeLabel,
+      lastActivityAt: activity.length === 0 ? null : activity[activity.length - 1],
       attention: Boolean(duty && !online),
     };
   });
@@ -246,7 +255,7 @@ const filteredRows = computed(() => {
               <template v-if="row.username"><span class="mono">{{ row.username }}</span> · </template>
               {{ row.device_name ?? 'Perangkat tidak diketahui' }}
             </span>
-            <span class="meta mono">Terakhir terlihat {{ formatDateTime(row.last_seen_at) }}</span>
+            <span class="meta mono">Aktivitas terakhir {{ formatDateTime(row.lastActivityAt) }}</span>
           </div>
         </div>
         <div class="session-status">
