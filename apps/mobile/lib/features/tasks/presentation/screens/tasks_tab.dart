@@ -121,6 +121,30 @@ class _TasksTabState extends State<TasksTab> {
   ) {
     final glass = GlassColors.of(context);
 
+    if (dutyState is DutyError) {
+      return Center(
+        child: GlassCard(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.error_outline, color: glass.danger, size: 22),
+              const SizedBox(height: 8),
+              Text(
+                dutyState.message,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: glass.textPrimary, fontSize: 12.5),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Periksa koneksi lalu coba lagi.',
+                style: TextStyle(color: glass.textMuted, fontSize: 11),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     if (hasDutySession) {
       final active = patrol is PatrolActive ? patrol : null;
       final activeRouteId = active?.patrolSession.routeId;

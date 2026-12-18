@@ -166,6 +166,58 @@ void main() {
     expect(button.onPressed, isNull);
   });
 
+  testWidgets('reconnect mengevaluasi ulang tombol mulai tugas', (tester) async {
+    final now = DateTime.now().toUtc();
+    whenListen(
+      dutyBloc,
+      const Stream<DutyState>.empty(),
+      initialState: SchedulesLoaded(
+        schedules: [
+          _assignment(
+            id: 'ready',
+            starts: now.subtract(const Duration(hours: 1)),
+            ends: now.add(const Duration(hours: 4)),
+          ),
+        ],
+      ),
+    );
+
+    await tester.pumpWidget(wrap(tab(online: false)));
+    await tester.pump();
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Mulai tugas'))
+          .onPressed,
+      isNull,
+    );
+
+    await tester.pumpWidget(wrap(tab(online: true)));
+    await tester.pump();
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Mulai tugas'))
+          .onPressed,
+      isNotNull,
+    );
+  });
+
+  testWidgets('penolakan server ditampilkan sebagai error, bukan daftar kosong',
+      (tester) async {
+    whenListen(
+      dutyBloc,
+      const Stream<DutyState>.empty(),
+      initialState: const DutyError(
+        'Check-in gagal: OFFLINE_DUTY_START: Mulai tugas memerlukan koneksi internet',
+      ),
+    );
+
+    await tester.pumpWidget(wrap(tab()));
+    await tester.pump();
+
+    expect(find.textContaining('Check-in gagal'), findsOneWidget);
+    expect(find.text('Tidak ada jadwal patroli hari ini.'), findsNothing);
+  });
+
   testWidgets('kartu menampilkan progres putaran per rute',
       (tester) async {
     final now = DateTime.now().toUtc();
