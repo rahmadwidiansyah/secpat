@@ -1,8 +1,9 @@
 import { api } from './client';
 
 export interface OverviewOnDuty {
-  id: string; guard_user_id: string; guard_name: string | null; status: string;
-  check_in_server_at: string | null; assignment_id: string; route_id: string | null;
+  id: string; guard_user_id: string; guard_name: string | null;
+  username: string | null; device_name: string | null; online: boolean;
+  last_seen_at: string | null;
 }
 export interface OverviewPatrolSession {
   id: string; guard_name: string | null; route_name: string | null; status: string;
@@ -12,9 +13,28 @@ export interface OverviewUrgentIncident {
   id: string; report_number: string | null; title: string; priority: string | null;
   received_at_server: string; recipients_total: number; recipients_acknowledged: number;
 }
+export interface OverviewAssignmentSummary {
+  total: number;
+  completed: number;
+  in_progress: number;
+  not_started: number;
+  incomplete: number;
+  cancelled: number;
+  by_execution_status: {
+    not_started: number;
+    on_duty: number;
+    patrolling: number;
+    completed: number;
+    incomplete: number;
+    missed: number;
+    cancelled: number;
+  };
+}
 export interface Overview {
   generated_at: string;
   on_duty: OverviewOnDuty[];
+  duty_active_count: number;
+  assignment_summary: OverviewAssignmentSummary;
   patrol_today: {
     total: number; in_progress: number; completed: number; incomplete: number;
     review_required: number; sessions: OverviewPatrolSession[];
