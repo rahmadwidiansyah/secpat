@@ -4,6 +4,7 @@ import { RouterLink } from 'vue-router';
 import { RefreshCw, Search } from '@lucide/vue';
 import * as admin from '../../api/admin';
 import { startVisiblePolling } from '../../lib/polling';
+import { OPERATIONAL_MONITOR_REFRESH_MS } from '../../lib/refreshCadence';
 import { formatDateTime } from '../../lib/datetime';
 import PageTopbar from '../../components/layout/PageTopbar.vue';
 import EmptyState from '../../components/state/EmptyState.vue';
@@ -102,7 +103,7 @@ async function load(silent = false) {
 let stopPolling: (() => void) | undefined;
 
 onMounted(() => {
-  stopPolling = startVisiblePolling(() => load(true), 30_000);
+  stopPolling = startVisiblePolling(() => load(true), OPERATIONAL_MONITOR_REFRESH_MS);
   void load();
 });
 

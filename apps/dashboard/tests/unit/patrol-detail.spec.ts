@@ -28,7 +28,7 @@ describe('PatrolDetailPage contract', () => {
   });
 
   it('keeps the monitor list fresh while the tab is visible', () => {
-    for (const token of ['setInterval', 'visibilityState', '15000', 'clearInterval']) {
+    for (const token of ['setInterval', 'visibilityState', 'OPERATIONAL_MONITOR_REFRESH_MS', 'clearInterval']) {
       expect(monitor).toContain(token);
     }
   });

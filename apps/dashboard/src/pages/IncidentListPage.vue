@@ -5,6 +5,7 @@ import { RefreshCw, Search } from '@lucide/vue';
 import { listIncidents, type Incident } from '../api/incidents';
 import { formatDateTime } from '../lib/datetime';
 import { formatStatusLabel, statusBadgeClass } from '../lib/status';
+import { INCIDENT_LIST_REFRESH_MS } from '../lib/refreshCadence';
 import PageTopbar from '../components/layout/PageTopbar.vue';
 import AuthorizedImage from '../components/media/AuthorizedImage.vue';
 import EmptyState from '../components/state/EmptyState.vue';
@@ -45,7 +46,7 @@ onMounted(() => {
   load();
   refreshTimer = setInterval(() => {
     if (document.visibilityState === 'visible') load(true);
-  }, 15000);
+  }, INCIDENT_LIST_REFRESH_MS);
 });
 onUnmounted(() => clearInterval(refreshTimer));
 
