@@ -52,7 +52,9 @@ describe('ScheduleAdmin contract', () => {
     expect(page).toContain('updateAssignment');
     expect(page).toContain('cancelAssignment');
     expect(page).toContain('assignmentEditLocked');
+    expect(page).toContain('Terkunci');
     expect(page).toContain('Rute dan target dikunci karena tugas sudah dimulai.');
+    expect(page).toContain('errorMessage(cause');
     expect(api).toContain("update('/admin/schedules', id, { status: 'cancelled' })");
   });
 
