@@ -82,7 +82,7 @@ class _SiteMapViewState extends State<SiteMapView> {
                       guardPlan: controller.guardPlan,
                       satelliteTiles: controller.satelliteTiles,
                       showSatellite: controller.layer != MapLayer.schematic,
-                      terrainTint: controller.layer == MapLayer.terrain,
+                      terrainTint: false,
                       satelliteAttribution: controller.satelliteAttribution,
                     ),
                   ),

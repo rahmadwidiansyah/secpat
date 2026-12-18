@@ -108,6 +108,15 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         readPatrolState: () => context.read<PatrolBloc>().state,
         readGuardUserId: _currentUserId,
         tileLoader: SatelliteTileLoader(),
+        streetTileLoader: SatelliteTileLoader(
+          cacheNamespace: 'osm',
+          zoom: 16,
+          maxTiles: 32,
+          contextZoom: 13,
+          contextMaxTiles: 24,
+          urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+          attribution: '© OpenStreetMap contributors',
+        ),
       );
     }
   }

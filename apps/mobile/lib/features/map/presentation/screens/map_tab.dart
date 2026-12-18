@@ -377,12 +377,12 @@ class _MapControlsState extends State<_MapControls> {
     final layerIcon = switch (controller.layer) {
       MapLayer.schematic => Icons.map_outlined,
       MapLayer.satellite => Icons.satellite_alt_outlined,
-      MapLayer.terrain => Icons.terrain_outlined,
+      MapLayer.terrain => Icons.map_outlined,
     };
     final layerName = switch (controller.layer) {
       MapLayer.schematic => 'Skema',
       MapLayer.satellite => 'Satelit',
-      MapLayer.terrain => 'Medan',
+      MapLayer.terrain => 'Transport',
     };
 
     return GlassCard(

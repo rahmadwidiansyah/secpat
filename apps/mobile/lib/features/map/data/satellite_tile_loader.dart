@@ -73,7 +73,10 @@ class SatelliteTileLoader {
     this.zoom = 19,
     this.maxTiles = 40,
     this.contextZoom = 12,
-    this.contextMaxTiles = 120,
+    this.contextMaxTiles = 32,
+    this.contextPaddingDegrees = 0.06,
+    this.maxConcurrentLoads = 4,
+    this.cacheNamespace = 'esri',
     this.urlTemplate =
         'https://server.arcgisonline.com/ArcGIS/rest/services/'
         'World_Imagery/MapServer/tile/{z}/{y}/{x}',
@@ -93,6 +96,13 @@ class SatelliteTileLoader {
   final int maxTiles;
   final int contextZoom;
   final int contextMaxTiles;
+
+  /// Extra area around the site for the low-zoom city backdrop. The default
+  /// is roughly six kilometers, enough context without loading a whole
+  /// regency.
+  final double contextPaddingDegrees;
+  final int maxConcurrentLoads;
+  final String cacheNamespace;
   final String urlTemplate;
   final String attribution;
 
@@ -126,12 +136,32 @@ class SatelliteTileLoader {
     final keys = _keysForGeoBounds(
       zoom: contextZoom,
       maxTiles: contextMaxTiles,
-      bounds: semarangDemakBounds,
+      bounds: _contextBoundsFor(layout),
     );
     if (keys.isEmpty) return const [];
     _contextKeys = keys;
     await _loadKeys(keys, layout);
     return _tilesFor(keys);
+  }
+
+  GeoBounds _contextBoundsFor(SiteLayout layout) {
+    final geo = layout.geo;
+    if (geo == null) return semarangDemakBounds;
+    final bounds = layout.bounds;
+    final corners = [
+      geo.geoFromPlan(Offset(bounds.minX, bounds.minY)),
+      geo.geoFromPlan(Offset(bounds.maxX, bounds.minY)),
+      geo.geoFromPlan(Offset(bounds.minX, bounds.maxY)),
+      geo.geoFromPlan(Offset(bounds.maxX, bounds.maxY)),
+    ];
+    final lats = corners.map((corner) => corner.latitude);
+    final lngs = corners.map((corner) => corner.longitude);
+    return GeoBounds(
+      north: lats.reduce(math.max) + contextPaddingDegrees,
+      south: lats.reduce(math.min) - contextPaddingDegrees,
+      west: lngs.reduce(math.min) - contextPaddingDegrees,
+      east: lngs.reduce(math.max) + contextPaddingDegrees,
+    );
   }
 
   List<String> _keysForLayout(
@@ -187,10 +217,17 @@ class SatelliteTileLoader {
 
   Future<void> _loadKeys(List<String> keys, SiteLayout layout) async {
     final directory = await _cacheDirectory();
-    await Future.wait(
-      keys.map((key) => _loadTile(key, directory, layout)),
-      eagerError: false,
-    );
+    final queue = [...keys];
+    final workerCount = math.min(maxConcurrentLoads, queue.length);
+    await Future.wait([
+      for (var worker = 0; worker < workerCount; worker++)
+        () async {
+          while (queue.isNotEmpty) {
+            final key = queue.removeAt(0);
+            await _loadTile(key, directory, layout);
+          }
+        }(),
+    ]);
   }
 
   List<SatelliteTile> _tilesFor(List<String> keys) => [
@@ -326,7 +363,7 @@ class SatelliteTileLoader {
   Future<Directory?> _cacheDirectory() async {
     try {
       final base = await getTemporaryDirectory();
-      return Directory('${base.path}/secpat_map_tiles');
+      return Directory('${base.path}/secpat_map_tiles/$cacheNamespace');
     } catch (_) {
       return null;
     }

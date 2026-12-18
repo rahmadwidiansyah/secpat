@@ -8,6 +8,7 @@ import 'package:secpat_mobile/app.dart';
 import 'package:secpat_mobile/core/database/app_database.dart' show AppDatabase;
 import 'package:secpat_mobile/core/security/secure_storage.dart';
 import 'package:secpat_mobile/features/auth/domain/entities/auth_result.dart';
+import 'package:secpat_mobile/features/auth/domain/entities/offline_ticket.dart';
 import 'package:secpat_mobile/features/auth/domain/entities/user.dart';
 import 'package:secpat_mobile/features/auth/domain/repositories/auth_repository.dart';
 import 'package:secpat_mobile/features/auth/domain/usecases/get_current_user_usecase.dart';
@@ -121,12 +122,20 @@ void main() {
   );
 
   testWidgets('AuthGate shows LoginScreen while unauthenticated', (tester) async {
+    when(() => repository.getOfflineTicket())
+        .thenAnswer((_) async => const NoOfflineTicket());
     await tester.pumpWidget(
       BlocProvider<AuthBloc>.value(
         value: authBloc,
         child: const MaterialApp(home: AuthGate()),
       ),
     );
+
+    authBloc.add(const OfflineTicketLoaded());
+    await tester.runAsync(() async {
+      await authBloc.stream.firstWhere((state) => state is Unauthenticated);
+    });
+    await tester.pump();
 
     expect(find.text('Aplikasi Patroli Keamanan'), findsOneWidget);
   });
@@ -242,6 +251,8 @@ void main() {
         secureStorage: _InMemorySecureStorage(),
       ),
     );
+    await tester.pump();
+    await tester.pump();
 
     expect(find.text('Aplikasi Patroli Keamanan'), findsOneWidget);
   });

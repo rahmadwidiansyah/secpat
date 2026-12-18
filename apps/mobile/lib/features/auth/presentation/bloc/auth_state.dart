@@ -17,6 +17,12 @@ class Unauthenticated extends AuthState {
   List<Object?> get props => [errorMessage];
 }
 
+/// Startup state while the cached session/offline ticket is being checked.
+/// The login form must not flash before this resolves.
+class AuthChecking extends AuthState {
+  const AuthChecking();
+}
+
 class Authenticating extends AuthState {
   const Authenticating();
 }

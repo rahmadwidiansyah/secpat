@@ -489,12 +489,49 @@ class AuthGate extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocBuilder<AuthBloc, AuthState>(
       builder: (context, state) {
+        if (state is AuthChecking) {
+          return const _AuthSplash();
+        }
         if (state is Authenticated) {
           return authenticatedBuilder?.call(context) ??
               MainShell(database: context.read<AppDatabase>());
         }
         return const LoginScreen();
       },
+    );
+  }
+}
+
+class _AuthSplash extends StatelessWidget {
+  const _AuthSplash();
+
+  @override
+  Widget build(BuildContext context) {
+    final glass = GlassColors.of(context);
+    return Scaffold(
+      backgroundColor: glass.canvas,
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Image.asset('assets/icons/tvri_logo.png', width: 120),
+            const SizedBox(height: 20),
+            SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: glass.accentText,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'Memeriksa sesi...',
+              style: TextStyle(color: glass.textSecondary, fontSize: 12),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

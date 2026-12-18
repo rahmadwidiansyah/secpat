@@ -27,7 +27,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         _getOfflineTicketUseCase = getOfflineTicketUseCase,
         _getCurrentUserUseCase = getCurrentUserUseCase,
         _refreshTokenUseCase = refreshTokenUseCase,
-        super(const Unauthenticated()) {
+        super(const AuthChecking()) {
     on<LoginRequested>(_onLoginRequested);
     on<LogoutRequested>(_onLogoutRequested);
     on<OfflineTicketLoaded>(_onOfflineTicketLoaded);

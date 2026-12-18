@@ -21,22 +21,29 @@ class SiteMapController extends ChangeNotifier {
     PatrolState? Function()? readPatrolState,
     String? Function()? readGuardUserId,
     SatelliteTileLoader? tileLoader,
+    SatelliteTileLoader? streetTileLoader,
   }) : _repository = repository,
        _readPatrolState = readPatrolState,
        _readGuardUserId = readGuardUserId,
-       _tileLoader = tileLoader;
+       _tileLoader = tileLoader,
+       _streetTileLoader = streetTileLoader;
 
   SiteMapController.forTesting(MapSnapshot snapshot)
     : _repository = null,
       _readPatrolState = null,
       _readGuardUserId = null,
       _tileLoader = null,
+      _streetTileLoader = null,
       _snapshot = snapshot;
 
   final SiteMapRepository? _repository;
   final PatrolState? Function()? _readPatrolState;
   final String? Function()? _readGuardUserId;
   final SatelliteTileLoader? _tileLoader;
+  final SatelliteTileLoader? _streetTileLoader;
+
+  SatelliteTileLoader? get _activeTileLoader =>
+      _layer == MapLayer.terrain ? (_streetTileLoader ?? _tileLoader) : _tileLoader;
 
   MapSnapshot? _snapshot;
   MapCamera _camera = mapCamera3D;
@@ -90,7 +97,7 @@ class SiteMapController extends ChangeNotifier {
   bool get satelliteUnavailable => _satelliteUnavailable;
   bool get gestureHintVisible => _gestureHintVisible;
   String get satelliteAttribution =>
-      _tileLoader?.attribution ?? '© Esri, Maxar, Earthstar Geographics';
+      _activeTileLoader?.attribution ?? '© OpenStreetMap contributors';
 
   /// Pins as currently projected. Rebuilt on demand so gestures never need a
   /// repaint to update hit targets.
@@ -230,8 +237,12 @@ class SiteMapController extends ChangeNotifier {
   void setLayer(MapLayer layer) {
     if (_layer == layer) return;
     _layer = layer;
+    _satelliteTiles = const [];
+    _contextTiles = const [];
+    _visibleTiles = const [];
+    _satelliteUnavailable = false;
     notifyListeners();
-    if (layer != MapLayer.schematic && _satelliteTiles.isEmpty) {
+    if (layer != MapLayer.schematic) {
       unawaited(loadSatelliteTiles());
     }
     _maybeLoadContext();
@@ -245,7 +256,7 @@ class SiteMapController extends ChangeNotifier {
 
   /// Downloads (or reuses cached) satellite tiles for the current layout.
   Future<void> loadSatelliteTiles() async {
-    final loader = _tileLoader;
+    final loader = _activeTileLoader;
     final snapshot = _snapshot;
     if (loader == null || snapshot == null || _satelliteLoading) return;
     if (_satelliteTiles.isNotEmpty) return;
@@ -274,7 +285,7 @@ class SiteMapController extends ChangeNotifier {
 
   /// Latar konteks kota (zoom rendah) dimuat saat kamera di-zoom out jauh.
   Future<void> loadContextTiles() async {
-    final loader = _tileLoader;
+    final loader = _activeTileLoader;
     final snapshot = _snapshot;
     if (loader == null || snapshot == null || _contextLoading) return;
     if (_contextTiles.isNotEmpty) return;
