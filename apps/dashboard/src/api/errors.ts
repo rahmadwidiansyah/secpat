@@ -4,6 +4,7 @@ const CONFLICT_MESSAGES: Record<string, string> = {
   INVALID_ASSIGNEE: 'Pilih satpam aktif.',
   ASSIGNMENT_ALREADY_EXISTS: 'Satpam sudah ditugaskan pada insiden ini.',
   INVALID_ASSIGNMENT_TRANSITION: 'Status tindak lanjut tidak dapat diubah dari state saat ini.',
+  ASSIGNMENT_NOTE_REQUIRED: 'Catatan penyelesaian wajib diisi.',
   PATROL_SESSION_NOT_IN_PROGRESS: 'Sesi patroli tidak sedang berjalan.',
   ASSIGNMENT_ROUTES_LOCKED: 'Rute dan target terkunci karena tugas sudah dimulai.',
   ASSIGNMENT_HAS_ACTIVE_WORK: 'Penugasan tidak bisa dibatalkan karena masih ada tugas atau patroli berjalan.',

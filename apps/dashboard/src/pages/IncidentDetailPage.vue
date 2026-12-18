@@ -107,10 +107,10 @@ const needsStatusReason = computed(() => {
 
 // assignment
 const assigned = ref('');
-const pendingAssignment = ref<{ id: string; status: 'completed' | 'cancelled' } | null>(null);
+const pendingAssignment = ref<{ id: string; status: 'completed' | 'cancelled'; note: string } | null>(null);
 
 function askMarkAssignment(id: string, status: 'completed' | 'cancelled') {
-  pendingAssignment.value = { id, status };
+  pendingAssignment.value = { id, status, note: '' };
 }
 
 // action
@@ -305,9 +305,13 @@ async function doAssign() {
 async function doMarkAssignment() {
   const pending = pendingAssignment.value;
   if (!inc.value || !pending) return;
+  if (pending.status === 'completed' && !pending.note.trim()) {
+    setMsg('Catatan penyelesaian wajib diisi.', true);
+    return;
+  }
   submitting.value = true;
   try {
-    await updateIncidentAssignment(inc.value.id, pending.id, pending.status);
+    await updateIncidentAssignment(inc.value.id, pending.id, pending.status, pending.note.trim() || undefined);
     setMsg('Status tindak lanjut diperbarui.');
     pendingAssignment.value = null;
     await load();
@@ -791,9 +795,20 @@ function actionTypeLabel(type: string): string {
           : 'Tandai tindak lanjut ini selesai?'"
         :danger="pendingAssignment?.status === 'cancelled'"
         :confirm-label="pendingAssignment?.status === 'cancelled' ? 'Batalkan' : 'Tandai selesai'"
+        :confirm-disabled="pendingAssignment?.status === 'completed' && !pendingAssignment?.note.trim()"
         @update:open="(open: boolean) => { if (!open) pendingAssignment = null; }"
         @confirm="doMarkAssignment"
-      />
+      >
+        <label v-if="pendingAssignment?.status === 'completed'" class="field">
+          Catatan penyelesaian
+          <textarea
+            rows="3"
+            :value="pendingAssignment?.note ?? ''"
+            placeholder="Jelaskan hasil tindak lanjut..."
+            @input="pendingAssignment && (pendingAssignment.note = ($event.target as HTMLTextAreaElement).value)"
+          />
+        </label>
+      </ConfirmDialog>
       <ConfirmDialog
         v-model:open="confirmReject"
         title="Tolak insiden"

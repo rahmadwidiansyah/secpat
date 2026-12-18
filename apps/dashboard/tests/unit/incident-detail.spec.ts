@@ -75,6 +75,12 @@ describe('IncidentDetailPage contract', () => {
     expect(errors).toContain('INVALID_STATUS_TRANSITION');
   });
 
+  it('requires a completion note for follow-up', () => {
+    expect(errors).toContain('ASSIGNMENT_NOTE_REQUIRED');
+    expect(page).toContain('Catatan penyelesaian wajib diisi.');
+    expect(page).toContain('pendingAssignment.note');
+  });
+
   it('does not keep the combined triage action', () => {
     expect(page).not.toContain('saveTriage');
     expect(page).not.toContain('Ubah triage');

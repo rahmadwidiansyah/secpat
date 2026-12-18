@@ -74,7 +74,11 @@ export async function updateIncidentAssignment(
   incident_id: string,
   assignment_id: string,
   status: string,
+  note?: string,
 ): Promise<unknown> {
-  const { data } = await api.patch(`/admin/incidents/${incident_id}/assignments/${assignment_id}`, { status });
+  const { data } = await api.patch(`/admin/incidents/${incident_id}/assignments/${assignment_id}`, {
+    status,
+    ...(note ? { note } : {}),
+  });
   return data;
 }

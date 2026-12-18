@@ -500,6 +500,7 @@ class IncidentService
         }
 
         $status = $data['status'] ?? null;
+        $note = trim((string) ($data['note'] ?? ''));
         $allowed = [
             'assigned' => ['accepted', 'in_progress', 'completed', 'cancelled'],
             'accepted' => ['in_progress', 'completed', 'cancelled'],
@@ -512,9 +513,13 @@ class IncidentService
             throw new ApiException('INVALID_ASSIGNMENT_TRANSITION', 422);
         }
 
+        if ($status === 'completed' && $note === '') {
+            throw new ApiException('ASSIGNMENT_NOTE_REQUIRED', 422);
+        }
+
         $before = $assignment->status;
 
-        $assignment = DB::transaction(function () use ($actor, $incident, $assignment, $status, $before): IncidentAssignment {
+        $assignment = DB::transaction(function () use ($actor, $incident, $assignment, $status, $before, $note): IncidentAssignment {
             $assignment->forceFill([
                 'status' => $status,
                 'completed_at' => $status === 'completed' ? now() : null,
@@ -524,6 +529,7 @@ class IncidentService
                 'incident_id' => $incident->id,
                 'actor_user_id' => $actor->id,
                 'action_type' => 'assignment_status_changed',
+                'note' => $note === '' ? null : $note,
                 'metadata' => [
                     'assignment_id' => $assignment->id,
                     'before' => $before,
