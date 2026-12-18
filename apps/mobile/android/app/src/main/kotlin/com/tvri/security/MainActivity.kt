@@ -1,4 +1,4 @@
-package com.secpat.secpat_mobile
+package com.tvri.security
 
 import android.app.Notification
 import android.app.NotificationChannel

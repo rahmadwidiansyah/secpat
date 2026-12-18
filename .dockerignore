@@ -1,11 +1,13 @@
 .git
+.github
 .gitignore
 .superpowers
 .agent
 .agents
-.agents
 docs
 apps/mobile
+SecPat-Release
+build-artifacts
 **/node_modules
 **/vendor
 **/.env
@@ -20,3 +22,6 @@ apps/server/.phpunit.cache
 apps/dashboard/coverage
 apps/dashboard/tests
 *.log
+*.jks
+*.keystore
+*.base64

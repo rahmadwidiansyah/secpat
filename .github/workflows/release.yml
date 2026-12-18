@@ -1,0 +1,253 @@
+name: Release Mono Docker & Android APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: 'Android API base URL'
+        required: true
+        default: 'https://patroli.widify.web.id'
+        type: string
+      push_image:
+        description: 'Push mono Docker image to GHCR'
+        required: true
+        default: true
+        type: boolean
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  docker-mono:
+    name: Build Mono Docker Image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      tags: ${{ steps.meta.outputs.tags }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        if: github.event_name != 'workflow_dispatch' || inputs.push_image
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=ref,event=tag
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-') }}
+
+      - name: Build and push mono Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infra/deployment/mono/Dockerfile
+          platforms: linux/amd64
+          push: ${{ github.event_name != 'workflow_dispatch' || inputs.push_image }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VITE_API_BASE_URL=/api/v1
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  android-apk:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Resolve release metadata
+        id: rel
+        shell: bash
+        env:
+          INPUT_API_URL: ${{ inputs.api_base_url }}
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            TAG="dev-${GITHUB_RUN_NUMBER}"
+          fi
+          BUILD_NAME="${TAG#v}"
+          BUILD_NAME="${BUILD_NAME%%+*}"
+          if [[ ! "${BUILD_NAME}" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
+            BUILD_NAME="0.1.0"
+          fi
+          API_URL="${INPUT_API_URL:-https://patroli.widify.web.id}"
+          API_URL="${API_URL%/}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "build_name=${BUILD_NAME}" >> "$GITHUB_OUTPUT"
+          echo "build_number=${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "api_url=${API_URL}" >> "$GITHUB_OUTPUT"
+
+      - name: Configure Android release signing
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [[ -n "$ANDROID_KEYSTORE_BASE64" ]]; then
+            if [[ -z "$ANDROID_KEYSTORE_PASSWORD" || -z "$ANDROID_KEY_ALIAS" || -z "$ANDROID_KEY_PASSWORD" ]]; then
+              echo "::error::ANDROID_KEYSTORE_BASE64 is set, but ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD is missing."
+              exit 1
+            fi
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n' | base64 --decode > apps/mobile/android/app/release-keystore.jks
+            cat > apps/mobile/android/key.properties <<EOF
+          storePassword=$ANDROID_KEYSTORE_PASSWORD
+          keyPassword=$ANDROID_KEY_PASSWORD
+          keyAlias=$ANDROID_KEY_ALIAS
+          storeFile=app/release-keystore.jks
+          EOF
+            echo "Release signing configured."
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 not set; building with debug signingConfig fallback."
+          fi
+
+      - name: Resolve FCM & Dart defines
+        id: defines
+        shell: bash
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          SECPAT_FCM_API_KEY: ${{ secrets.SECPAT_FCM_API_KEY }}
+          SECPAT_FCM_APP_ID: ${{ secrets.SECPAT_FCM_APP_ID }}
+          SECPAT_FCM_SENDER_ID: ${{ secrets.SECPAT_FCM_SENDER_ID }}
+          SECPAT_FCM_PROJECT_ID: ${{ secrets.SECPAT_FCM_PROJECT_ID }}
+          SECPAT_FCM_STORAGE_BUCKET: ${{ secrets.SECPAT_FCM_STORAGE_BUCKET }}
+          API_CERT_SHA256: ${{ secrets.API_CERT_SHA256 }}
+          SECPAT_EMERGENCY_NUMBER: ${{ secrets.SECPAT_EMERGENCY_NUMBER }}
+          API_URL: ${{ steps.rel.outputs.api_url }}
+        run: |
+          DEFINES=("--dart-define=SECPAT_API_BASE_URL=${API_URL}")
+
+          if [[ -n "$GOOGLE_SERVICES_JSON" ]]; then
+            TRIMMED="$(printf '%s' "$GOOGLE_SERVICES_JSON" | sed 's/^[[:space:]]*//')"
+            if [[ "$TRIMMED" == \{* ]]; then
+              printf '%s' "$GOOGLE_SERVICES_JSON" > /tmp/google-services.json
+            else
+              printf '%s' "$GOOGLE_SERVICES_JSON" | tr -d '\r\n' | base64 --decode > /tmp/google-services.json
+            fi
+
+            FCM_API_KEY="$(jq -r '([.client[] | select(.client_info.android_client_info.package_name == "com.tvri.security")][0] // .client[0]) | .api_key[0].current_key // empty' /tmp/google-services.json)"
+            FCM_APP_ID="$(jq -r '([.client[] | select(.client_info.android_client_info.package_name == "com.tvri.security")][0] // .client[0]) | .client_info.mobilesdk_app_id // empty' /tmp/google-services.json)"
+            FCM_SENDER_ID="$(jq -r '.project_info.project_number // empty' /tmp/google-services.json)"
+            FCM_PROJECT_ID="$(jq -r '.project_info.project_id // empty' /tmp/google-services.json)"
+            FCM_STORAGE_BUCKET="$(jq -r '.project_info.storage_bucket // empty' /tmp/google-services.json)"
+            rm -f /tmp/google-services.json
+          fi
+
+          FCM_API_KEY="${SECPAT_FCM_API_KEY:-${FCM_API_KEY:-}}"
+          FCM_APP_ID="${SECPAT_FCM_APP_ID:-${FCM_APP_ID:-}}"
+          FCM_SENDER_ID="${SECPAT_FCM_SENDER_ID:-${FCM_SENDER_ID:-}}"
+          FCM_PROJECT_ID="${SECPAT_FCM_PROJECT_ID:-${FCM_PROJECT_ID:-}}"
+          FCM_STORAGE_BUCKET="${SECPAT_FCM_STORAGE_BUCKET:-${FCM_STORAGE_BUCKET:-}}"
+
+          [[ -n "$FCM_API_KEY" ]] && DEFINES+=("--dart-define=SECPAT_FCM_API_KEY=${FCM_API_KEY}")
+          [[ -n "$FCM_APP_ID" ]] && DEFINES+=("--dart-define=SECPAT_FCM_APP_ID=${FCM_APP_ID}")
+          [[ -n "$FCM_SENDER_ID" ]] && DEFINES+=("--dart-define=SECPAT_FCM_SENDER_ID=${FCM_SENDER_ID}")
+          [[ -n "$FCM_PROJECT_ID" ]] && DEFINES+=("--dart-define=SECPAT_FCM_PROJECT_ID=${FCM_PROJECT_ID}")
+          [[ -n "$FCM_STORAGE_BUCKET" ]] && DEFINES+=("--dart-define=SECPAT_FCM_STORAGE_BUCKET=${FCM_STORAGE_BUCKET}")
+          [[ -n "$API_CERT_SHA256" ]] && DEFINES+=("--dart-define=API_CERT_SHA256=${API_CERT_SHA256}")
+          [[ -n "$SECPAT_EMERGENCY_NUMBER" ]] && DEFINES+=("--dart-define=SECPAT_EMERGENCY_NUMBER=${SECPAT_EMERGENCY_NUMBER}")
+
+          {
+            echo "flags<<EOF"
+            printf '%s\n' "${DEFINES[@]}"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Install Flutter dependencies
+        working-directory: apps/mobile
+        run: flutter pub get
+
+      - name: Build release APK
+        working-directory: apps/mobile
+        env:
+          DART_DEFINE_FLAGS: ${{ steps.defines.outputs.flags }}
+          BUILD_NAME: ${{ steps.rel.outputs.build_name }}
+          BUILD_NUMBER: ${{ steps.rel.outputs.build_number }}
+        run: |
+          mapfile -t FLAGS <<< "$DART_DEFINE_FLAGS"
+          flutter build apk --release \
+            --build-name="$BUILD_NAME" \
+            --build-number="$BUILD_NUMBER" \
+            "${FLAGS[@]}"
+
+      - name: Package APK & checksum
+        shell: bash
+        env:
+          TAG: ${{ steps.rel.outputs.tag }}
+        run: |
+          mkdir -p dist-apk
+          APK_NAME="secpat-${TAG}-android.apk"
+          cp apps/mobile/build/app/outputs/flutter-apk/app-release.apk "dist-apk/${APK_NAME}"
+          (cd dist-apk && sha256sum "${APK_NAME}" > "${APK_NAME}.sha256")
+          ls -lh dist-apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: secpat-android-apk
+          path: dist-apk/*
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: [docker-mono, android-apk]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: secpat-android-apk
+          path: dist-apk
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: dist-apk/*
+          body: |
+            ### Release ${{ github.ref_name }}
+            - **Mono Docker Image**: `ghcr.io/${{ github.repository }}:${{ github.ref_name }}`
+            - **Android APK API Base URL**: `https://patroli.widify.web.id`
+            - **Android Package ID**: `com.tvri.security`
