@@ -282,6 +282,10 @@ class IncidentService
                 && $recipient->acknowledged_at === null
                 && $incident->reporter_user_id !== $user->id,
         );
+        $incident->setAttribute(
+            'allowed_status_transitions',
+            self::TRANSITIONS[$incident->status] ?? [],
+        );
 
         return $incident;
     }
@@ -364,6 +368,20 @@ class IncidentService
         }
 
         $before = $incident->status;
+
+        if ($before !== $status
+            && ! in_array($status, self::TRANSITIONS[$before] ?? [], true)) {
+            throw new ApiException('INVALID_STATUS_TRANSITION', 422);
+        }
+
+        $requiresReason = $status === 'rejected'
+            || ($before === 'resolved' && $status === 'in_progress')
+            || ($before === 'closed' && $status === 'in_progress')
+            || ($before === 'rejected' && $status === 'submitted');
+
+        if ($requiresReason && trim((string) ($data['note'] ?? '')) === '') {
+            throw new ApiException('STATUS_REASON_REQUIRED', 422);
+        }
 
         $attributes = ['status' => $status];
         if ($status === 'resolved') {

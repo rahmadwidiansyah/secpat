@@ -137,19 +137,28 @@ class IncidentDetailTest extends ApiTestCase
         [, $supervisorToken] = $this->supervisorWithToken();
 
         $this->withToken($supervisorToken)
+            ->patchJson("/api/v1/admin/incidents/{$id}/status", ['status' => 'verified'])
+            ->assertOk();
+        $this->withToken($supervisorToken)
+            ->patchJson("/api/v1/admin/incidents/{$id}/status", ['status' => 'in_progress'])
+            ->assertOk();
+        $this->withToken($supervisorToken)
             ->patchJson("/api/v1/admin/incidents/{$id}/status", ['status' => 'resolved'])
             ->assertOk()
             ->assertJsonPath('data.status', 'resolved');
 
         $this->withToken($supervisorToken)
-            ->patchJson("/api/v1/admin/incidents/{$id}/status", ['status' => 'in_progress'])
+            ->patchJson("/api/v1/admin/incidents/{$id}/status", [
+                'status' => 'in_progress',
+                'note' => 'Dibuka kembali karena laporan tambahan.',
+            ])
             ->assertOk()
             ->assertJsonPath('data.status', 'in_progress')
             ->assertJsonPath('data.resolved_at', null)
             ->assertJsonPath('data.closed_at', null);
     }
 
-    public function test_closing_then_resolving_or_rejecting_clears_closed_timestamp(): void
+    public function test_reopening_a_closed_incident_clears_closed_timestamp(): void
     {
         [$reporter, $token] = $this->guardWithToken();
         $id = $this->withToken($token)
@@ -158,28 +167,23 @@ class IncidentDetailTest extends ApiTestCase
 
         [, $supervisorToken] = $this->supervisorWithToken();
 
-        $this->withToken($supervisorToken)
-            ->patchJson("/api/v1/admin/incidents/{$id}/status", ['status' => 'closed'])
-            ->assertOk();
+        foreach (['verified', 'in_progress', 'resolved', 'closed'] as $status) {
+            $this->withToken($supervisorToken)
+                ->patchJson("/api/v1/admin/incidents/{$id}/status", ['status' => $status])
+                ->assertOk();
+        }
 
         $this->withToken($supervisorToken)
-            ->patchJson("/api/v1/admin/incidents/{$id}/status", ['status' => 'resolved'])
-            ->assertOk()
-            ->assertJsonPath('data.closed_at', null)
-            ->assertJsonPath('data.resolved_at', fn ($value) => $value !== null);
-
-        $this->withToken($supervisorToken)
-            ->patchJson("/api/v1/admin/incidents/{$id}/status", ['status' => 'closed'])
-            ->assertOk();
-
-        $this->withToken($supervisorToken)
-            ->patchJson("/api/v1/admin/incidents/{$id}/status", ['status' => 'rejected'])
+            ->patchJson("/api/v1/admin/incidents/{$id}/status", [
+                'status' => 'in_progress',
+                'note' => 'Dibuka kembali setelah klarifikasi.',
+            ])
             ->assertOk()
             ->assertJsonPath('data.closed_at', null)
             ->assertJsonPath('data.resolved_at', null);
     }
 
-    public function test_proposed_transition_matrix_stays_documented_until_q01(): void
+    public function test_transition_matrix_matches_q01_decision(): void
     {
         $this->assertSame([
             'submitted' => ['verified', 'rejected'],
@@ -189,6 +193,72 @@ class IncidentDetailTest extends ApiTestCase
             'closed' => ['in_progress'],
             'rejected' => ['submitted'],
         ], IncidentService::TRANSITIONS);
+    }
+
+    public function test_status_transition_matrix_is_enforced(): void
+    {
+        [$reporter, $token] = $this->guardWithToken();
+        $id = $this->withToken($token)
+            ->postJson('/api/v1/incidents', ['title' => 'x', 'description' => 'y'])
+            ->assertCreated()->json('data.id');
+
+        [, $supervisorToken] = $this->supervisorWithToken();
+
+        $this->withToken($supervisorToken)
+            ->patchJson("/api/v1/admin/incidents/{$id}/status", ['status' => 'resolved'])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'INVALID_STATUS_TRANSITION');
+
+        $this->withToken($supervisorToken)
+            ->patchJson("/api/v1/admin/incidents/{$id}/status", ['status' => 'verified'])
+            ->assertOk();
+    }
+
+    public function test_reject_and_reopen_require_a_reason(): void
+    {
+        [$reporter, $token] = $this->guardWithToken();
+        $id = $this->withToken($token)
+            ->postJson('/api/v1/incidents', ['title' => 'x', 'description' => 'y'])
+            ->assertCreated()->json('data.id');
+
+        [, $supervisorToken] = $this->supervisorWithToken();
+
+        $this->withToken($supervisorToken)
+            ->patchJson("/api/v1/admin/incidents/{$id}/status", ['status' => 'rejected'])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'STATUS_REASON_REQUIRED');
+
+        $this->withToken($supervisorToken)
+            ->patchJson("/api/v1/admin/incidents/{$id}/status", [
+                'status' => 'rejected',
+                'note' => 'Laporan duplikat.',
+            ])->assertOk();
+
+        $this->withToken($supervisorToken)
+            ->patchJson("/api/v1/admin/incidents/{$id}/status", ['status' => 'submitted'])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'STATUS_REASON_REQUIRED');
+
+        $this->withToken($supervisorToken)
+            ->patchJson("/api/v1/admin/incidents/{$id}/status", [
+                'status' => 'submitted',
+                'note' => 'Laporan dibuka kembali.',
+            ])->assertOk();
+    }
+
+    public function test_detail_exposes_allowed_status_transitions(): void
+    {
+        [$reporter, $token] = $this->guardWithToken();
+        $id = $this->withToken($token)
+            ->postJson('/api/v1/incidents', ['title' => 'x', 'description' => 'y'])
+            ->assertCreated()->json('data.id');
+
+        [, $supervisorToken] = $this->supervisorWithToken();
+
+        $this->withToken($supervisorToken)
+            ->getJson("/api/v1/incidents/{$id}")
+            ->assertOk()
+            ->assertJsonPath('data.allowed_status_transitions', ['verified', 'rejected']);
     }
 
     private function storedMedia(string $uploaderId, string $filename, string $hashChar, string $status = 'stored'): MediaAsset

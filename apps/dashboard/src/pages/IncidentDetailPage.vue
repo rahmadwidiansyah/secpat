@@ -85,6 +85,26 @@ const confirmPdf = ref(false);
 const msg = ref<string | null>(null);
 const msgError = ref(false);
 
+const STATUS_LABELS: Record<IncidentStatus, string> = {
+  submitted: 'Terkirim',
+  verified: 'Diterima',
+  in_progress: 'Dalam proses',
+  resolved: 'Selesai',
+  closed: 'Ditutup',
+  rejected: 'Ditolak',
+};
+const allowedStatusOptions = computed(
+  () => inc.value?.allowed_status_transitions ?? [],
+);
+const needsStatusReason = computed(() => {
+  const before = inc.value?.status;
+  const after = status.value;
+  return after === 'rejected' ||
+    (before === 'resolved' && after === 'in_progress') ||
+    (before === 'closed' && after === 'in_progress') ||
+    (before === 'rejected' && after === 'submitted');
+});
+
 // assignment
 const assigned = ref('');
 const pendingAssignment = ref<{ id: string; status: 'completed' | 'cancelled' } | null>(null);
@@ -185,7 +205,7 @@ async function load() {
     const i = await getIncident(route.params.id as string);
     inc.value = i;
     priority.value = i.priority?.id ?? i.priority?.code ?? 'medium';
-    status.value = i.status;
+    status.value = i.allowed_status_transitions?.[0] ?? i.status;
     docs.value = await listDocuments(i.id).catch(() => []);
   } catch {
     error.value = 'Tidak bisa memuat insiden.';
@@ -208,6 +228,10 @@ function setMsg(text: string, isError = false) {
 async function saveStatus() {
   validation.value = [];
   msg.value = null;
+  if (needsStatusReason.value && !triageNote.value.trim()) {
+    validation.value = ['Alasan perubahan status wajib diisi.'];
+    return;
+  }
   if (!inc.value) return;
   submitting.value = true;
   try {
@@ -599,19 +623,18 @@ function actionTypeLabel(type: string): string {
         @update:open="(open: boolean) => { if (!open) statusOpen = false; }"
       >
         <form class="modal-form incident-modal-form" @submit.prevent="saveStatus">
+          <ValidationSummary :errors="validation" />
           <label class="field">
             Status
             <select v-model="status">
-              <option value="submitted">Terkirim</option>
-              <option value="verified">Diterima</option>
-              <option value="in_progress">Dalam proses</option>
-              <option value="resolved">Selesai</option>
-              <option value="closed">Ditutup</option>
+              <option v-for="option in allowedStatusOptions" :key="option" :value="option">
+                {{ STATUS_LABELS[option] }}
+              </option>
             </select>
           </label>
           <p class="meta">Perubahan status akan divalidasi server.</p>
           <label class="field">
-            Catatan status (opsional)
+            Catatan status {{ needsStatusReason ? '(wajib)' : '(opsional)' }}
             <textarea
               v-model="triageNote"
               rows="2"

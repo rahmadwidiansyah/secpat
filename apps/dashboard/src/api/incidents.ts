@@ -31,6 +31,7 @@ export interface Incident {
   attachments?: Array<{ id:string; media_asset_id:string; attachment_type:string; caption?:string|null; media?: IncidentMedia|null }>;
   actions?: Array<{ id:string; action_type:string; note?:string|null; actor?:{name?:string}|null; created_at:string; media?: IncidentActionMedia[] }>;
   assignments?: Array<{ id:string; assigned_to_user_id:string; status:string; assigned_at:string }>;
+  allowed_status_transitions?: IncidentStatus[];
 }
 export interface IncidentDocument { id:string; version:number; document_number:string; status:string; generated_at?:string }
 

@@ -9,6 +9,8 @@ const CONFLICT_MESSAGES: Record<string, string> = {
   ASSIGNMENT_HAS_ACTIVE_WORK: 'Penugasan tidak bisa dibatalkan karena masih ada tugas atau patroli berjalan.',
   PATROL_SESSION_IN_PROGRESS: 'Masih ada patroli berjalan. Selesaikan patroli terlebih dahulu.',
   INVALID_STATUS: 'Status insiden tidak valid.',
+  INVALID_STATUS_TRANSITION: 'Perubahan status tidak diizinkan.',
+  STATUS_REASON_REQUIRED: 'Alasan perubahan status wajib diisi.',
   PRIORITY_REASON_REQUIRED: 'Alasan perubahan prioritas wajib diisi.',
   INVALID_GUARD: 'Pilih satpam yang aktif.',
   ROUTE_INACTIVE: 'Rute tersebut tidak aktif.',

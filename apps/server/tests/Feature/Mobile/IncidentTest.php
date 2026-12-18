@@ -326,6 +326,7 @@ class IncidentTest extends MobileTestCase
 
         [, $supToken] = $this->supervisorWithToken();
 
+        $this->withToken($supToken)->patchJson("/api/v1/admin/incidents/{$id}/status", ['status' => 'verified'])->assertOk();
         $this->withToken($supToken)->patchJson("/api/v1/admin/incidents/{$id}/status", ['status' => 'in_progress'])->assertOk()->assertJsonPath('data.status', 'in_progress');
         $this->withToken($supToken)->postJson("/api/v1/admin/incidents/{$id}/assignments", ['assigned_to_user_id' => $guard->id])->assertCreated();
         $this->withToken($supToken)->postJson("/api/v1/admin/incidents/{$id}/actions", ['action_type' => 'note', 'note' => 'Sudah dicek.'])->assertCreated();
