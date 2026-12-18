@@ -142,9 +142,9 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: const Text('Matikan On Duty?'),
+          title: const Text('Matikan Siaga?'),
           content: const Text(
-            'Masih ada tugas aktif. Patroli tidak bisa dimulai sampai On Duty lagi.',
+            'Masih ada tugas aktif. Patroli tidak bisa dimulai sampai Siaga lagi.',
           ),
           actions: [
             TextButton(
@@ -153,7 +153,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
             ),
             FilledButton(
               onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Tetap Off Duty'),
+              child: const Text('Tetap Tidak siaga'),
             ),
           ],
         ),

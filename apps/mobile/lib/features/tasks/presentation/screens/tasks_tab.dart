@@ -369,10 +369,10 @@ class _TasksTabState extends State<TasksTab> {
   }
 
   _DockSpec? _dockFor() {
-    // The slider is only for On/Off Duty; starting a task is a button.
+    // The slider is only for presence (Siaga/Tidak siaga); starting a task is a button.
     if (widget.onDuty) return null;
     return _DockSpec(
-      label: 'Geser untuk On Duty',
+      label: 'Geser untuk Siaga',
       icon: Icons.power_settings_new,
       enabled: true,
       onConfirmed: () => widget.onSetOnDuty(true),
