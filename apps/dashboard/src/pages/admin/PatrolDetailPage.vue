@@ -34,7 +34,18 @@ onMounted(load);
 
 // Supervisor safety valve: the guard's device may be stuck (system error), so
 // the round can be closed from here with a mandatory reason.
-const canForceComplete = computed(() => Boolean(session.value) && session.value?.status !== 'completed');
+const canForceComplete = computed(() => session.value?.status === 'in_progress');
+const forceCompleted = computed(() => {
+  const raw = session.value?.completion_summary?.force_completed;
+  return raw && typeof raw === 'object'
+    ? raw as { reason?: string; by_user_id?: string; at?: string }
+    : null;
+});
+const summaryEntries = computed(() =>
+  Object.entries(session.value?.completion_summary ?? {}).filter(
+    ([key, value]) => key !== 'force_completed' && typeof value !== 'object',
+  ),
+);
 const forceOpen = ref(false);
 const forceReason = ref('');
 const forcing = ref(false);
@@ -59,8 +70,8 @@ async function confirmForceComplete() {
     await forceCompletePatrolSession(session.value.id, reason);
     forceOpen.value = false;
     await load();
-  } catch {
-    forceError.value = 'Gagal menandai selesai. Coba lagi.';
+  } catch (e: any) {
+    forceError.value = e?.response?.data?.message ?? 'Gagal menandai selesai. Coba lagi.';
   } finally {
     forcing.value = false;
   }
@@ -553,9 +564,16 @@ function stepEvidence(delta: number) {
               <div><dt>Selesai (server)</dt><dd class="mono">{{ formatDateTime(session.completed_at_server) }}</dd></div>
               <div><dt>Durasi</dt><dd>{{ durationLabel }}</dd></div>
               <div><dt>Mode urutan</dt><dd>{{ formatStatusLabel(session.sequence_mode_snapshot) }}</dd></div>
-              <div v-for="(value, key) in session.completion_summary ?? {}" :key="key">
+              <div v-for="([key, value]) in summaryEntries" :key="key">
                 <dt>{{ formatStatusLabel(String(key)) }}</dt>
                 <dd>{{ value }}</dd>
+              </div>
+              <div v-if="forceCompleted">
+                <dt>Dihentikan supervisor</dt>
+                <dd>
+                  {{ forceCompleted.reason }}
+                  <span class="meta mono">· {{ formatDateTime(forceCompleted.at) }}</span>
+                </dd>
               </div>
             </dl>
           </section>

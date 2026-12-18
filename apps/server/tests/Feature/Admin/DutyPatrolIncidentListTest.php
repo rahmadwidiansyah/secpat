@@ -95,12 +95,19 @@ class DutyPatrolIncidentListTest extends ApiTestCase
         $dutyId = $this->startDutyFor($guard, $assignment->id);
         $patrol = $this->inProgressPatrol($guard->id, $assignment->id, $route->id, $route->version, $dutyId);
 
+        $reason = 'Aplikasi satpam force close saat scan checkpoint terakhir.';
+
         $this->withToken($token)
             ->postJson("/api/v1/admin/patrol-sessions/{$patrol->id}/force-complete", [
-                'reason' => 'Aplikasi satpam force close saat scan checkpoint terakhir.',
+                'reason' => $reason,
             ])
             ->assertOk()
             ->assertJsonPath('data.status', 'completed');
+
+        $summary = $patrol->fresh()->completion_summary;
+        $this->assertSame($reason, $summary['force_completed']['reason']);
+        $this->assertSame($supervisor->id, $summary['force_completed']['by_user_id']);
+        $this->assertNotNull($summary['force_completed']['at']);
 
         $this->assertDatabaseHas('audit_logs', [
             'action' => 'patrol.force_completed',
@@ -141,6 +148,26 @@ class DutyPatrolIncidentListTest extends ApiTestCase
             ])
             ->assertStatus(422)
             ->assertJsonPath('code', 'PATROL_SESSION_ALREADY_COMPLETED');
+    }
+
+    public function test_force_complete_rejects_a_non_running_patrol(): void
+    {
+        [, $token] = $this->supervisorWithToken();
+
+        foreach (['incomplete', 'cancelled'] as $status) {
+            $guard = $this->guardUser();
+            ['assignment' => $assignment, 'route' => $route] = $this->publishedAssignment($guard);
+            $dutyId = $this->startDutyFor($guard, $assignment->id);
+            $patrol = $this->inProgressPatrol($guard->id, $assignment->id, $route->id, $route->version, $dutyId);
+            $patrol->forceFill(['status' => $status, 'completed_at_server' => now()])->save();
+
+            $this->withToken($token)
+                ->postJson("/api/v1/admin/patrol-sessions/{$patrol->id}/force-complete", [
+                    'reason' => 'Aplikasi satpam force close saat scan checkpoint terakhir.',
+                ])
+                ->assertStatus(422)
+                ->assertJsonPath('code', 'PATROL_SESSION_NOT_IN_PROGRESS');
+        }
     }
 
     public function test_guard_cannot_force_complete_a_patrol(): void
@@ -287,10 +314,13 @@ class DutyPatrolIncidentListTest extends ApiTestCase
         $assignment = ScheduleAssignment::create([
             'schedule_id' => $schedule->id,
             'guard_user_id' => $guard->id,
-            'route_id' => $route->id,
             'window_start_at' => $startsAt,
             'window_end_at' => $endsAt,
+        ]);
+        $assignment->routes()->create([
+            'route_id' => $route->id,
             'expected_patrol_count' => $options['expected_patrol_count'] ?? 1,
+            'sort_order' => 0,
         ]);
 
         return [

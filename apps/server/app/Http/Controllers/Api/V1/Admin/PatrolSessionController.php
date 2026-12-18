@@ -141,6 +141,10 @@ class PatrolSessionController extends Controller
             throw new ApiException('PATROL_SESSION_ALREADY_COMPLETED', 422);
         }
 
+        if ($patrolSession->status !== 'in_progress') {
+            throw new ApiException('PATROL_SESSION_NOT_IN_PROGRESS', 422);
+        }
+
         $before = ['status' => $patrolSession->status];
 
         $patrolSession->forceFill([
@@ -148,7 +152,14 @@ class PatrolSessionController extends Controller
             'completed_at_server' => now(),
             'completion_summary' => array_merge(
                 $patrolSession->completion_summary ?? [],
-                ['forced_by_supervisor' => true],
+                [
+                    'forced_by_supervisor' => true,
+                    'force_completed' => [
+                        'reason' => $data['reason'],
+                        'by_user_id' => $request->user()->id,
+                        'at' => now()->toIso8601ZuluString(),
+                    ],
+                ],
             ),
         ])->save();
 
