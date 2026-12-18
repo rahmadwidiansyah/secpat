@@ -297,7 +297,7 @@ class _TasksTabState extends State<TasksTab> {
   ) async {
     var belowTarget = false;
     if (target != null) {
-      for (final route in target.routes) {
+      for (final route in target.effectiveRoutes) {
         final entry = progress[RouteRoundProgress.key(target.assignmentId, route.routeId)];
         if ((entry?.completedRounds ?? 0) < route.expectedPatrolCount) {
           belowTarget = true;

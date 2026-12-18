@@ -125,6 +125,15 @@ class PatrolSessionsDao {
 
   /// Every local run for [guardUserId], active or completed, so the task cards
   /// can show per-route progress and which route is running.
+  Stream<List<PatrolSession>> watchPatrolSessionsForDuty(
+    String dutySessionId,
+  ) {
+    return (_db.select(_db.patrolSessions)
+          ..where((t) => t.dutySessionId.equals(dutySessionId))
+          ..orderBy([(t) => OrderingTerm.asc(t.startedAtDevice)]))
+        .watch();
+  }
+
   Stream<List<PatrolSession>> watchPatrolSessionsForGuard(
     String guardUserId,
   ) {

@@ -76,6 +76,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   String? _bootstrappedUserId;
   Stream<Map<String, RouteRoundProgress>>? _roundsStream;
   String? _roundsUserId;
+  String? _roundsDutyId;
   bool _onDuty = false;
 
   @visibleForTesting
@@ -171,15 +172,22 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
   /// Per-route progress and running state for the signed-in guard, memoised so
   /// a rebuild does not resubscribe the stream.
-  Stream<Map<String, RouteRoundProgress>>? _completedRoundsStream() {
+  Stream<Map<String, RouteRoundProgress>>? _completedRoundsStream(
+    String? dutySessionId,
+  ) {
     final userId = _currentUserId();
-    if (userId == _roundsUserId) return _roundsStream;
+    if (userId == _roundsUserId && dutySessionId == _roundsDutyId) {
+      return _roundsStream;
+    }
     _roundsUserId = userId;
+    _roundsDutyId = dutySessionId;
     final database = widget.database;
-    _roundsStream = database == null || userId == null
-        ? null
+    _roundsStream = database == null || userId == null || dutySessionId == null
+        ? Stream<Map<String, RouteRoundProgress>>.value(
+            const <String, RouteRoundProgress>{},
+          )
         : database.patrolSessionsDao
-            .watchPatrolSessionsForGuard(userId)
+            .watchPatrolSessionsForDuty(dutySessionId)
             .map((sessions) {
             final progress = <String, RouteRoundProgress>{};
             for (final session in sessions) {
@@ -546,6 +554,12 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final glass = GlassColors.of(context);
+    final dutyState = context.watch<DutyBloc>().state;
+    final activeDutyId = switch (dutyState) {
+      DutyActive(:final dutySession) => dutySession.id,
+      SchedulesLoaded(:final activeDutySession) => activeDutySession?.id,
+      _ => null,
+    };
 
     return Scaffold(
       key: _scaffoldKey,
@@ -619,7 +633,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                               onDuty: _onDuty,
                               onSetOnDuty: (online) =>
                                   unawaited(_setOnDuty(online)),
-                              routeProgress: _completedRoundsStream(),
+                              routeProgress: _completedRoundsStream(activeDutyId),
                             )
                           : const SizedBox.shrink(),
                     ],
