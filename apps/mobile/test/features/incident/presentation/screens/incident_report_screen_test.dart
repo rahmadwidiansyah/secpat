@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'dart:io';
 
 import 'package:secpat_mobile/features/auth/domain/entities/user.dart';
 import 'package:secpat_mobile/features/auth/presentation/bloc/auth_bloc.dart';
@@ -94,8 +95,10 @@ void main() {
       value: authBloc,
       child: RepositoryProvider<IncidentRepository>.value(
         value: repository,
-        child: const MaterialApp(
-          home: Scaffold(body: IncidentReportScreen()),
+        child: MaterialApp(
+          home: Scaffold(
+            body: IncidentReportScreen(captureLocation: () async => null),
+          ),
         ),
       ),
     );
@@ -181,5 +184,14 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('Pintu rusak'), findsOneWidget);
+  });
+
+  test('lokasi dicoba untuk laporan tanpa foto', () {
+    final source = File(
+      'lib/features/incident/presentation/screens/incident_report_screen.dart',
+    ).readAsStringSync();
+
+    expect(source, contains('widget.captureLocation?.call() ?? _captureLocation()'));
+    expect(source, isNot(contains('_photos.isEmpty ? null')));
   });
 }
