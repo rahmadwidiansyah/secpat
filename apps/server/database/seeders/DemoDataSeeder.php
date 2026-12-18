@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
+use App\Models\AssignmentRoute;
 use App\Models\Building;
 use App\Models\Checkpoint;
 use App\Models\CheckpointChecklistItem;
@@ -60,6 +61,7 @@ class DemoDataSeeder extends Seeder
         $checkpoints = $this->checkpoints();
         $routes = $this->routes($supervisor, $checkpoints);
         $shifts = $this->shifts();
+        $this->shiftRoutes($routes, $shifts);
         $this->schedulesAndAssignments($supervisor, $guards, $routes, $shifts);
         $this->activePatrol($guards['guard02'], $routes['R-MALAM']);
         $this->incidents($guards);
@@ -224,6 +226,27 @@ class DemoDataSeeder extends Seeder
     }
 
     /**
+     * @param  array<string, PatrolRoute>  $routes
+     * @param  array<string, Shift>  $shifts
+     */
+    private function shiftRoutes(array $routes, array $shifts): void
+    {
+        $defaults = [
+            'pagi' => [['route' => 'R-PAGI', 'target' => 2, 'order' => 0]],
+            'malam' => [['route' => 'R-MALAM', 'target' => 1, 'order' => 0]],
+        ];
+
+        foreach ($defaults as $shiftKey => $rows) {
+            foreach ($rows as $row) {
+                $shifts[$shiftKey]->routes()->firstOrCreate(
+                    ['route_id' => $routes[$row['route']]->id],
+                    ['expected_patrol_count' => $row['target'], 'sort_order' => $row['order']],
+                );
+            }
+        }
+    }
+
+    /**
      * @param  array<string, User>  $guards
      * @param  array<string, PatrolRoute>  $routes
      * @param  array<string, Shift>  $shifts
@@ -255,14 +278,17 @@ class DemoDataSeeder extends Seeder
                 ],
             );
 
-            ScheduleAssignment::firstOrCreate(
+            $assignment = ScheduleAssignment::firstOrCreate(
                 ['schedule_id' => $schedule->id, 'guard_user_id' => $guards[$plan['guard']]->id],
                 [
-                    'route_id' => $routes[$plan['route']]->id,
                     'window_start_at' => $startsAt->copy()->subMinutes(30),
                     'window_end_at' => $endsAt->copy()->addMinutes(30),
-                    'expected_patrol_count' => 1,
                 ],
+            );
+
+            $assignment->routes()->firstOrCreate(
+                ['route_id' => $routes[$plan['route']]->id],
+                ['expected_patrol_count' => 1, 'sort_order' => 0],
             );
         }
     }
@@ -294,6 +320,11 @@ class DemoDataSeeder extends Seeder
             ]);
         }
 
+        $assignmentRoute = AssignmentRoute::query()
+            ->where('assignment_id', $duty->assignment_id)
+            ->where('route_id', $route->id)
+            ->first();
+
         $session = PatrolSession::where('duty_session_id', $duty->id)
             ->where('status', 'in_progress')
             ->first()
@@ -301,6 +332,7 @@ class DemoDataSeeder extends Seeder
                 'duty_session_id' => $duty->id,
                 'guard_user_id' => $guard->id,
                 'assignment_id' => $duty->assignment_id,
+                'assignment_route_id' => $assignmentRoute?->id,
                 'route_id' => $route->id,
                 'route_version_snapshot' => $route->version,
                 'run_number' => 1,

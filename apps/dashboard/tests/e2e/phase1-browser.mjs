@@ -77,7 +77,6 @@ const pages = [
   { path: '/admin/routes', heading: 'Rute' },
   { path: '/admin/shifts', heading: 'Shift' },
   { path: '/admin/schedules', heading: 'Jadwal' },
-  { path: '/admin/assignments', heading: 'Penugasan' },
   { path: '/admin/duty', heading: 'Duty monitor' },
   { path: '/admin/patrol', heading: 'Patrol monitor' },
   { path: '/admin/face-verifications', heading: 'Review wajah' },

@@ -34,8 +34,10 @@ class TvriOperationalDemoSeeder extends Seeder
         'patrol_session_checkpoints',
         'patrol_sessions',
         'duty_sessions',
+        'assignment_routes',
         'schedule_assignments',
         'patrol_schedules',
+        'shift_routes',
         'patrol_route_checkpoints',
         'patrol_routes',
         'checkpoint_qr_codes',
@@ -154,15 +156,34 @@ class TvriOperationalDemoSeeder extends Seeder
             'updated_at' => $now,
         ]);
 
+        $assignmentId = (string) Str::uuid();
         DB::table('schedule_assignments')->insert([
-            'id' => (string) Str::uuid(),
+            'id' => $assignmentId,
             'schedule_id' => $scheduleId,
             'guard_user_id' => $guard->id,
-            'route_id' => $routeId,
             'window_start_at' => $startsAt->copy()->subMinutes(30),
             'window_end_at' => $endsAt->copy()->addMinutes(120),
-            'expected_patrol_count' => 1,
             'status' => 'assigned',
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        DB::table('assignment_routes')->insert([
+            'id' => (string) Str::uuid(),
+            'assignment_id' => $assignmentId,
+            'route_id' => $routeId,
+            'expected_patrol_count' => 1,
+            'sort_order' => 0,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        DB::table('shift_routes')->insert([
+            'id' => (string) Str::uuid(),
+            'shift_id' => $shiftId,
+            'route_id' => $routeId,
+            'expected_patrol_count' => 1,
+            'sort_order' => 0,
             'created_at' => $now,
             'updated_at' => $now,
         ]);

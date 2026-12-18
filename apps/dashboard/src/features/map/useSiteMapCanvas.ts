@@ -23,8 +23,11 @@ import {
   type SiteBuilding,
 } from './siteLayout';
 import {
+  CONTEXT_LOAD_ZOOM,
+  CONTEXT_MIN_ZOOM,
   TERRAIN_FILTER,
   TVRI_PLAN_BOUNDS,
+  loadContextSatelliteTiles as fetchContextTiles,
   loadSatelliteTiles as fetchSatelliteTiles,
   nextLayer,
   type MapLayer,
@@ -52,9 +55,48 @@ export function compareBuildingRenderItems(a: BuildingRenderItem, b: BuildingRen
  * All canvas, camera, gesture, and drawing logic for the compound map. Kept in
  * one dedicated file so map changes never touch page layout or vice versa.
  */
-export function useSiteMapCanvas() {
-  const wrap = ref<HTMLDivElement | null>(null);
-  const canvas = ref<HTMLCanvasElement | null>(null);
+export type SceneVec3 = { x: number; y: number; z: number };
+
+export type SceneOverlay =
+  | {
+      kind: 'poly';
+      pts: SceneVec3[];
+      fill?: string;
+      stroke?: string;
+      width?: number;
+    }
+  | { kind: 'line'; pts: SceneVec3[]; stroke: string; width?: number }
+  | {
+      kind: 'text';
+      text: string;
+      x: number;
+      y: number;
+      z: number;
+      color: string;
+      size: number;
+    };
+
+export type SceneFace = {
+  pts: SceneVec3[];
+  fill: string;
+  stroke?: string;
+  lineWidth?: number;
+  depthBias?: number;
+};
+
+export type SceneBuilding = {
+  id: string;
+  rotation: { x: number; y: number; rad: number } | null;
+  faces: SceneFace[];
+  overlays: SceneOverlay[];
+};
+
+/**
+ * Scene state + geometry for the compound map. Shared by the canvas painter
+ * (`useSiteMapCanvas`) and the WebGL renderer (`useSiteMapThree`) so both draw
+ * exactly the same building footprints, masses, and facade details.
+ */
+export function createMapScene() {
   const camera = ref<MapCamera>({ ...CAMERA_3D });
   const overrides = ref<Record<string, string>>({});
   const selectedId = ref<string | null>(null);
@@ -65,6 +107,9 @@ export function useSiteMapCanvas() {
   const satelliteLoading = ref(false);
   const satelliteUnavailable = ref(false);
   let satelliteTiles: SatelliteTile[] = [];
+  let contextTiles: SatelliteTile[] = [];
+  let contextLoading = false;
+  let contextAttemptAt = 0;
   let ctx: CanvasRenderingContext2D | null = null;
   let observer: ResizeObserver | null = null;
   let themeObserver: MutationObserver | null = null;
@@ -74,6 +119,8 @@ export function useSiteMapCanvas() {
   let dpr = 1;
   let palette: Palette = readPalette();
   let hits: HitArea[] = [];
+  let activeCapture: CapturedBuilding | null = null;
+  let drawHook: (() => void) | null = null;
 
   type Palette = {
     bg: string;
@@ -92,6 +139,9 @@ export function useSiteMapCanvas() {
   };
 
   type HitArea = { id: string; x: number; y: number; w: number; h: number };
+
+  type CapturedBuilding = SceneBuilding;
+
 
   type Vec3 = { x: number; y: number; z: number };
 
@@ -128,7 +178,15 @@ export function useSiteMapCanvas() {
     };
   }
 
+  function setDrawHook(hook: (() => void) | null) {
+    drawHook = hook;
+  }
+
   function requestDraw() {
+    if (drawHook) {
+      drawHook();
+      return;
+    }
     if (frame) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
@@ -136,10 +194,14 @@ export function useSiteMapCanvas() {
     });
   }
 
-  function resize() {
-    const element = wrap.value;
-    const c = canvas.value;
-    if (!element || !c) return;
+  /** Viewport for the painters/gestures when another renderer owns the canvas. */
+  function setViewport(nextWidth: number, nextHeight: number) {
+    width = nextWidth;
+    height = nextHeight;
+    requestDraw();
+  }
+
+  function resize(element: HTMLElement, c: HTMLCanvasElement) {
     dpr = window.devicePixelRatio || 1;
     width = element.clientWidth;
     height = Math.max(420, element.clientHeight);
@@ -663,6 +725,7 @@ export function useSiteMapCanvas() {
     .sort((a, b) => a.depth - b.depth);
 
     for (const { face } of sortedFaces) {
+      activeCapture?.faces.push(face);
       const projected = face.pts.map((p) => project(p.x, p.y, p.z));
       const path = pathOf(projected);
       ctx.fillStyle = face.fill;
@@ -679,12 +742,13 @@ export function useSiteMapCanvas() {
     const zSpire = 84 * s;
     const apexPt = project(cx, cy, zApex);
     const spirePt = project(cx, cy, zSpire);
-    const crownCorners = [
-      project(cx - wRoof2Top * 0.85, cy - dRoof2Top * 0.85, z6),
-      project(cx + wRoof2Top * 0.85, cy - dRoof2Top * 0.85, z6),
-      project(cx + wRoof2Top * 0.85, cy + dRoof2Top * 0.85, z6),
-      project(cx - wRoof2Top * 0.85, cy + dRoof2Top * 0.85, z6),
+    const crownWorld = [
+      { x: cx - wRoof2Top * 0.85, y: cy - dRoof2Top * 0.85, z: z6 },
+      { x: cx + wRoof2Top * 0.85, y: cy - dRoof2Top * 0.85, z: z6 },
+      { x: cx + wRoof2Top * 0.85, y: cy + dRoof2Top * 0.85, z: z6 },
+      { x: cx - wRoof2Top * 0.85, y: cy + dRoof2Top * 0.85, z: z6 },
     ];
+    const crownCorners = crownWorld.map((p) => project(p.x, p.y, p.z));
 
     // Translucent royal blue pyramid panels + crisp blue frame struts
     for (let i = 0; i < 4; i++) {
@@ -695,6 +759,13 @@ export function useSiteMapCanvas() {
       ctx.strokeStyle = C.blueBright;
       ctx.lineWidth = Math.max(1.1, 1.4 * camera.value.zoom);
       ctx.stroke(tri);
+      activeCapture?.overlays.push({
+        kind: 'poly',
+        pts: [crownWorld[i], crownWorld[next], { x: cx, y: cy, z: zApex }],
+        fill: 'rgba(29, 78, 216, 0.35)',
+        stroke: C.blueBright,
+        width: 1.4,
+      });
     }
     // Lightning rod spire
     ctx.strokeStyle = C.whiteLit;
@@ -703,9 +774,27 @@ export function useSiteMapCanvas() {
     ctx.moveTo(apexPt.x, apexPt.y);
     ctx.lineTo(spirePt.x, spirePt.y);
     ctx.stroke();
+    activeCapture?.overlays.push({
+      kind: 'line',
+      pts: [
+        { x: cx, y: cy, z: zApex },
+        { x: cx, y: cy, z: zSpire },
+      ],
+      stroke: C.whiteLit,
+      width: 1.2,
+    });
 
     // TVRI board text on the central gable (drawn flat so it stays readable).
     signText('TVRI', studioSign.x, studioSign.y, studioSign.z, C.blueDeep, 5.4);
+    activeCapture?.overlays.push({
+      kind: 'text',
+      text: 'TVRI',
+      x: studioSign.x,
+      y: studioSign.y,
+      z: studioSign.z,
+      color: C.blueDeep,
+      size: 5.4,
+    });
 
     // Selection highlight ring around roof eave when selected
     if (selected) {
@@ -1028,6 +1117,7 @@ export function useSiteMapCanvas() {
   function drawFacadeBuilding(b: SiteBuilding) {
     if (!ctx) return;
     activeRotation = b.rotation ? { x: b.x, y: b.y, rad: -b.rotation * Math.PI / 180 } : null;
+    if (activeCapture) activeCapture.rotation = activeRotation;
     const faces: Face3D[] = [];
     const masses = facadeMasses(b);
     const labels: { text: string; x: number; y: number; z: number; color: string; size: number }[] = [];
@@ -1087,6 +1177,7 @@ export function useSiteMapCanvas() {
 
     const selected = selectedId.value === b.id;
     for (const { face } of sorted) {
+      activeCapture?.faces.push(face);
       const path = pathOf(face.pts.map((p) => project(p.x, p.y, p.z)));
       ctx.fillStyle = face.fill;
       ctx.fill(path);
@@ -1120,8 +1211,30 @@ export function useSiteMapCanvas() {
         project(b.x + b.w / 2, b.y + b.d / 2, b.h),
         project(b.x - b.w / 2, b.y + b.d / 2, b.h),
       ]));
+      activeCapture?.overlays.push({
+        kind: 'line',
+        pts: [
+          { x: b.x - b.w / 2, y: b.y - b.d / 2, z: b.h },
+          { x: b.x + b.w / 2, y: b.y - b.d / 2, z: b.h },
+          { x: b.x + b.w / 2, y: b.y + b.d / 2, z: b.h },
+          { x: b.x - b.w / 2, y: b.y + b.d / 2, z: b.h },
+          { x: b.x - b.w / 2, y: b.y - b.d / 2, z: b.h },
+        ],
+        stroke: F.accent,
+        width: 1.4,
+      });
       ctx.lineWidth = Math.max(1.6, 2.0 * camera.value.zoom);
       for (const edgeY of [b.y - b.d / 2 - ov, b.y + b.d / 2 + ov]) {
+        activeCapture?.overlays.push({
+          kind: 'line',
+          pts: [
+            { x: b.x - b.w / 2 - ov, y: edgeY, z: b.h },
+            { x: b.x, y: edgeY, z: zR },
+            { x: b.x + b.w / 2 + ov, y: edgeY, z: b.h },
+          ],
+          stroke: F.accent,
+          width: 2,
+        });
         const pts = [
           project(b.x - b.w / 2 - ov, edgeY, b.h),
           project(b.x, edgeY, zR),
@@ -1137,12 +1250,19 @@ export function useSiteMapCanvas() {
 
     for (const label of labels) {
       signText(label.text, label.x, label.y, label.z, label.color, label.size);
+      activeCapture?.overlays.push({ kind: 'text', ...label });
     }
     const signY = b.y + b.d / 2 + 0.2;
     if (isGpo) {
       signText('TVRI', b.x, signY, b.h - 3.7, '#1e3a8a', 5.2);
+      activeCapture?.overlays.push({
+        kind: 'text', text: 'TVRI', x: b.x, y: signY, z: b.h - 3.7, color: '#1e3a8a', size: 5.2,
+      });
     } else if (isGor) {
       signText('GOR', b.x, signY, b.h - 3.4, '#1e3a8a', 4.8);
+      activeCapture?.overlays.push({
+        kind: 'text', text: 'GOR', x: b.x, y: signY, z: b.h - 3.4, color: '#1e3a8a', size: 4.8,
+      });
     }
     activeRotation = null;
   }
@@ -1576,38 +1696,44 @@ export function useSiteMapCanvas() {
 
     const halfW = b.w / 2;
     const halfD = b.d / 2;
-    const corners = [
-      { x: b.x - halfW, y: b.y - halfD },
-      { x: b.x + halfW, y: b.y - halfD },
-      { x: b.x + halfW, y: b.y + halfD },
-      { x: b.x - halfW, y: b.y + halfD },
+    const base: Vec3[] = [
+      { x: b.x - halfW, y: b.y - halfD, z: 0 },
+      { x: b.x + halfW, y: b.y - halfD, z: 0 },
+      { x: b.x + halfW, y: b.y + halfD, z: 0 },
+      { x: b.x - halfW, y: b.y + halfD, z: 0 },
     ];
-    const base = polygon(corners, 0);
-    const top = polygon(corners, b.h);
+    const top: Vec3[] = base.map((p) => ({ x: p.x, y: p.y, z: b.h }));
     const selected = selectedId.value === b.id;
-
-    ctx.fillStyle = palette.wall;
-    ctx.fill(pathOf(base));
+    const faces: Face3D[] = [{ pts: base, fill: palette.wall }];
 
     for (let i = 0; i < 4; i++) {
       const next = (i + 1) % 4;
-      const face = pathOf([base[i], base[next], top[next], top[i]]);
-      ctx.fillStyle = palette.wall;
-      ctx.fill(face);
-      ctx.strokeStyle = palette.grid;
-      ctx.lineWidth = 0.6;
-      ctx.stroke(face);
+      faces.push({
+        pts: [base[i], base[next], top[next], top[i]],
+        fill: palette.wall,
+        stroke: palette.grid,
+        lineWidth: 0.6,
+      });
     }
 
-    const roof = pathOf(top);
-    ctx.fillStyle =
-    b.style === 'parking' || b.style === 'court'
-    ? palette.green
-    : palette.roof;
-    ctx.fill(roof);
-    ctx.strokeStyle = selected ? palette.accent : palette.grid;
-    ctx.lineWidth = selected ? 2 : 1;
-    ctx.stroke(roof);
+    faces.push({
+      pts: top,
+      fill: b.style === 'parking' || b.style === 'court' ? palette.green : palette.roof,
+      stroke: selected ? palette.accent : palette.grid,
+      lineWidth: selected ? 2 : 1,
+    });
+
+    for (const face of faces) {
+      activeCapture?.faces.push(face);
+      const path = pathOf(face.pts.map((p) => project(p.x, p.y, p.z)));
+      ctx.fillStyle = face.fill;
+      ctx.fill(path);
+      if (face.stroke) {
+        ctx.strokeStyle = face.stroke;
+        ctx.lineWidth = face.lineWidth ?? 0.6;
+        ctx.stroke(path);
+      }
+    }
   }
 
   function drawTower() {
@@ -1759,7 +1885,7 @@ export function useSiteMapCanvas() {
     if (!ctx) return;
     const terrain = layer.value === 'terrain';
     if (terrain) ctx.filter = TERRAIN_FILTER;
-    for (const tile of satelliteTiles) {
+    for (const tile of [...contextTiles, ...satelliteTiles]) {
       const tl = project(tile.topLeft.x, tile.topLeft.y, 0);
       const tr = project(tile.topRight.x, tile.topRight.y, 0);
       const bl = project(tile.bottomLeft.x, tile.bottomLeft.y, 0);
@@ -1795,6 +1921,8 @@ export function useSiteMapCanvas() {
     const imagery = layer.value !== 'schematic' && satelliteTiles.length > 0;
     if (imagery) {
       drawSatelliteTiles();
+      // Latar konteks kota hanya dimuat saat kamera di-zoom out jauh.
+      if (camera.value.zoom <= CONTEXT_LOAD_ZOOM) void loadContextTiles();
     } else {
     // Ground grid.
     ctx.strokeStyle = palette.grid;
@@ -1911,20 +2039,12 @@ export function useSiteMapCanvas() {
     requestDraw();
   }
 
-  function onPointerUp(event: PointerEvent) {
-    if (dragging.value && moved < 4) {
-      const rect = canvas.value?.getBoundingClientRect();
-      if (rect) {
-        const x = event.clientX - rect.left;
-        const y = event.clientY - rect.top;
-        const hit = hits.find(
-          (h) => x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h,
-        );
-        selectedId.value = hit?.id ?? null;
-      }
-    }
+  /** Returns true when the pointer travelled little enough to count as a click. */
+  function onPointerUp(): boolean {
+    const clicked = dragging.value && moved < 4;
     dragging.value = false;
     requestDraw();
+    return clicked;
   }
 
   // Zoom out maksimum sama seperti mobile: berhenti di framing penuh compound.
@@ -1936,7 +2056,8 @@ export function useSiteMapCanvas() {
   }
 
   function clampCam(next: MapCamera): MapCamera {
-    return clampCamera(next, width, height, fitZoom());
+    // Zoom out boleh melewati framing compound agar latar konteks kota terlihat.
+    return clampCamera(next, width, height, Math.min(fitZoom(), CONTEXT_MIN_ZOOM));
   }
 
   function onWheel(event: WheelEvent) {
@@ -2008,6 +2129,22 @@ export function useSiteMapCanvas() {
     }
   }
 
+  /** Memuat latar konteks kota sekali; gagal jaringan dicoba lagi nanti. */
+  async function loadContextTiles() {
+    if (contextLoading || contextTiles.length > 0) return;
+    if (Date.now() - contextAttemptAt < 15000) return;
+    contextAttemptAt = Date.now();
+    contextLoading = true;
+    try {
+      contextTiles = await fetchContextTiles();
+    } catch {
+      contextTiles = [];
+    } finally {
+      contextLoading = false;
+      requestDraw();
+    }
+  }
+
   function toggleLayer() {
     layer.value = nextLayer(layer.value);
   }
@@ -2021,27 +2158,176 @@ export function useSiteMapCanvas() {
     requestDraw();
   });
 
+  function refreshPalette() {
+    palette = readPalette();
+    requestDraw();
+  }
+
+  async function loadSettings() {
+    try {
+      const settings = await getSettings();
+      overrides.value = settings.building_name_overrides ?? {};
+    } catch {
+      overrides.value = {};
+    }
+    requestDraw();
+  }
+
+  /** No-op 2D context so the painters can run headless while geometry is captured. */
+  function makeDummyContext(): CanvasRenderingContext2D {
+    const props: Record<string, unknown> = {};
+    return new Proxy(props, {
+      get(target, prop) {
+        if (prop === 'measureText') return () => ({ width: 0 });
+        if (prop in target) return target[prop as string];
+        return () => undefined;
+      },
+      set(target, prop, value) {
+        target[prop as string] = value;
+        return true;
+      },
+    }) as unknown as CanvasRenderingContext2D;
+  }
+
+  /**
+   * Rebuilds the exact 3D face geometry of every building without painting.
+   * The WebGL renderer consumes this, so both renderers share one layout.
+   */
+  function captureScene(): CapturedBuilding[] {
+    const previousCtx = ctx;
+    const previousWidth = width;
+    const previousHeight = height;
+    ctx = makeDummyContext();
+    if (!width || !height) {
+      width = 1280;
+      height = 800;
+    }
+
+    const items: BuildingRenderItem[] = [
+      ...TVRI_BUILDINGS.map((building) => ({
+        kind: 'building' as const,
+        depth: viewDepth(building.x, building.y, 0),
+        building,
+      })),
+      { kind: 'tower' as const, depth: viewDepth(TVRI_TOWER.x, TVRI_TOWER.y, 0) },
+      { kind: 'flag' as const, depth: viewDepth(TVRI_FLAG.x, TVRI_FLAG.y, 0) },
+    ].sort(compareBuildingRenderItems);
+
+    const captured: CapturedBuilding[] = [];
+    for (const item of items) {
+      if (item.kind !== 'building') continue;
+      const target: CapturedBuilding = {
+        id: item.building.id,
+        rotation: null,
+        faces: [],
+        overlays: [],
+      };
+      activeCapture = target;
+      drawBuilding(item.building);
+      activeCapture = null;
+      captured.push(target);
+    }
+
+    ctx = previousCtx;
+    width = previousWidth;
+    height = previousHeight;
+    return captured;
+  }
+
+  return {
+    camera,
+    overrides,
+    selectedId,
+    showLabels,
+    showCheckpoints,
+    layer,
+    showDesign,
+    satelliteLoading,
+    satelliteUnavailable,
+    dragging,
+    hits: () => hits,
+    // Konteks kota digambar lebih dulu agar compound menimpanya.
+    tiles: () => [...contextTiles, ...satelliteTiles],
+    loadContextTiles,
+    palette: () => palette,
+    viewport: () => ({ width, height, dpr }),
+    setDrawHook,
+    setViewport,
+    requestDraw,
+    draw,
+    resize,
+    captureScene,
+    refreshPalette,
+    loadSettings,
+    onPointerDown,
+    onPointerMove,
+    onPointerUp,
+    onWheel,
+    rotate,
+    zoom,
+    toggleProjection,
+    panBy,
+    focusBuilding,
+    reset,
+    select,
+    toggleLayer,
+    toggleDesign,
+    loadTiles,
+    fitZoom,
+    clampCam,
+  };
+}
+
+/**
+ * Canvas 2D painter for the compound map. Owns the DOM wiring; the geometry
+ * itself comes from `createMapScene` so it can be reused by the WebGL renderer.
+ */
+export function useSiteMapCanvas() {
+  const wrap = ref<HTMLDivElement | null>(null);
+  const canvas = ref<HTMLCanvasElement | null>(null);
+  const scene = createMapScene();
+  let frame = 0;
+  let observer: ResizeObserver | null = null;
+  let themeObserver: MutationObserver | null = null;
+
+  scene.setDrawHook(() => {
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      scene.draw();
+    });
+  });
+
+  function resize() {
+    if (!wrap.value || !canvas.value) return;
+    scene.resize(wrap.value, canvas.value);
+  }
+
+  function onPointerUp(event: PointerEvent) {
+    if (!scene.onPointerUp()) return;
+    const rect = canvas.value?.getBoundingClientRect();
+    if (!rect) return;
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    const hit = scene
+      .hits()
+      .find((h) => x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h);
+    scene.selectedId.value = hit?.id ?? null;
+    scene.requestDraw();
+  }
+
   onMounted(async () => {
     if (wrap.value) {
       observer = new ResizeObserver(resize);
       observer.observe(wrap.value);
     }
-    themeObserver = new MutationObserver(() => {
-      palette = readPalette();
-      requestDraw();
-    });
+    themeObserver = new MutationObserver(() => scene.refreshPalette());
     themeObserver.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ['data-theme'],
     });
     resize();
-    try {
-      const settings = await getSettings();
-      overrides.value = settings.building_name_overrides ?? {};
-      requestDraw();
-    } catch {
-      overrides.value = {};
-    }
+    await scene.loadSettings();
   });
 
   onBeforeUnmount(() => {
@@ -2050,31 +2336,31 @@ export function useSiteMapCanvas() {
     if (frame) cancelAnimationFrame(frame);
   });
 
-    return {
-      wrap,
-      canvas,
-      camera,
-      overrides,
-      selectedId,
-      showLabels,
-      showCheckpoints,
-      layer,
-      showDesign,
-      satelliteLoading,
-      satelliteUnavailable,
-      toggleLayer,
-      toggleDesign,
-      panBy,
-      focusBuilding,
-      dragging,
-      onPointerDown,
-      onPointerMove,
-      onPointerUp,
-      onWheel,
-      rotate,
-      zoom,
-      toggleProjection,
-      reset,
-      select,
-    };
+  return {
+    wrap,
+    canvas,
+    camera: scene.camera,
+    overrides: scene.overrides,
+    selectedId: scene.selectedId,
+    showLabels: scene.showLabels,
+    showCheckpoints: scene.showCheckpoints,
+    layer: scene.layer,
+    showDesign: scene.showDesign,
+    satelliteLoading: scene.satelliteLoading,
+    satelliteUnavailable: scene.satelliteUnavailable,
+    dragging: scene.dragging,
+    toggleLayer: scene.toggleLayer,
+    toggleDesign: scene.toggleDesign,
+    panBy: scene.panBy,
+    focusBuilding: scene.focusBuilding,
+    onPointerDown: scene.onPointerDown,
+    onPointerMove: scene.onPointerMove,
+    onPointerUp,
+    onWheel: scene.onWheel,
+    rotate: scene.rotate,
+    zoom: scene.zoom,
+    toggleProjection: scene.toggleProjection,
+    reset: scene.reset,
+    select: scene.select,
+  };
 }

@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  CONTEXT_MAX_TILES,
+  CONTEXT_ZOOM,
   TERRAIN_FILTER,
+  contextTileKeys,
   geoFromPlan,
   latForTileY,
   lngForTileX,
@@ -36,6 +39,34 @@ describe('satellite tile math', () => {
     expect(keys.length).toBeLessThanOrEqual(40);
     expect(keys.every((k) => k.z === 19)).toBe(true);
     expect(new Set(keys.map((k) => `${k.x}_${k.y}`)).size).toBe(keys.length);
+  });
+
+  it('kunci tile konteks mencakup Semarang, Demak, dan sekitarnya', () => {
+    const keys = contextTileKeys();
+
+    expect(keys.length).toBeGreaterThan(50);
+    expect(keys.length).toBeLessThanOrEqual(CONTEXT_MAX_TILES);
+    expect(keys.every((k) => k.z === CONTEXT_ZOOM)).toBe(true);
+    expect(new Set(keys.map((k) => `${k.x}_${k.y}`)).size).toBe(keys.length);
+
+    const n = 2 ** CONTEXT_ZOOM;
+    const xs = keys.map((k) => k.x);
+    const ys = keys.map((k) => k.y);
+    const places = [
+      { lat: -6.9932, lng: 110.4203 }, // Semarang
+      { lat: -6.8915, lng: 110.6384 }, // Demak
+      { lat: -7.1386, lng: 110.4053 }, // Ungaran
+    ];
+    for (const place of places) {
+      expect(Math.min(...xs)).toBeLessThanOrEqual(tileXForLng(place.lng, n));
+      expect(Math.max(...xs)).toBeGreaterThanOrEqual(tileXForLng(place.lng, n));
+      expect(Math.min(...ys)).toBeLessThanOrEqual(tileYForLat(place.lat, n));
+      expect(Math.max(...ys)).toBeGreaterThanOrEqual(tileYForLat(place.lat, n));
+    }
+  });
+
+  it('batas jumlah tile konteks dihormati', () => {
+    expect(contextTileKeys(CONTEXT_ZOOM, 10)).toHaveLength(10);
   });
 
   it('siklus layer skema, satelit, medan berurutan', () => {

@@ -42,6 +42,21 @@ export function planFromGeo(latitude: number, longitude: number): { x: number; y
 export const SATELLITE_ZOOM = 19;
 export const SATELLITE_MAX_TILES = 40;
 
+/** Latar konteks kota di sekitar compound, dimuat hanya saat zoom out. */
+export const CONTEXT_ZOOM = 13;
+export const CONTEXT_MAX_TILES = 260;
+/** Ambang zoom kamera untuk mulai memuat latar konteks. */
+export const CONTEXT_LOAD_ZOOM = 0.15;
+/** Batas zoom out terendah agar area konteks bisa dijangkau. */
+export const CONTEXT_MIN_ZOOM = 0.01;
+/** Area Semarang, Demak, dan sekitarnya (derajat WGS84). */
+export const CONTEXT_GEO_BOUNDS = {
+  north: -6.8,
+  south: -7.3,
+  west: 110.2,
+  east: 110.8,
+};
+
 const TILE_URL =
   'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 
@@ -69,6 +84,29 @@ export interface TileKey {
   y: number;
 }
 
+function tileKeysForGeoBounds(
+  zoom: number,
+  maxTiles: number,
+  north: number,
+  south: number,
+  west: number,
+  east: number,
+): TileKey[] {
+  const n = 2 ** zoom;
+  const minX = tileXForLng(west, n) - 1;
+  const maxX = tileXForLng(east, n) + 1;
+  const minY = tileYForLat(north, n) - 1;
+  const maxY = tileYForLat(south, n) + 1;
+
+  const keys: TileKey[] = [];
+  for (let tx = minX; tx <= maxX; tx++) {
+    for (let ty = minY; ty <= maxY; ty++) {
+      keys.push({ z: zoom, x: tx, y: ty });
+    }
+  }
+  return keys.slice(0, maxTiles);
+}
+
 /** Kunci tile yang menutupi compound pada zoom satelit, sama seperti loader mobile. */
 export function tileKeysForBounds(
   zoom = SATELLITE_ZOOM,
@@ -85,19 +123,16 @@ export function tileKeysForBounds(
   const west = Math.min(...corners.map((c) => c.longitude));
   const east = Math.max(...corners.map((c) => c.longitude));
 
-  const n = 2 ** zoom;
-  const minX = tileXForLng(west, n) - 1;
-  const maxX = tileXForLng(east, n) + 1;
-  const minY = tileYForLat(north, n) - 1;
-  const maxY = tileYForLat(south, n) + 1;
+  return tileKeysForGeoBounds(zoom, maxTiles, north, south, west, east);
+}
 
-  const keys: TileKey[] = [];
-  for (let tx = minX; tx <= maxX; tx++) {
-    for (let ty = minY; ty <= maxY; ty++) {
-      keys.push({ z: zoom, x: tx, y: ty });
-    }
-  }
-  return keys.slice(0, maxTiles);
+/** Kunci tile latar konteks kota (zoom rendah) di sekitar compound. */
+export function contextTileKeys(
+  zoom = CONTEXT_ZOOM,
+  maxTiles = CONTEXT_MAX_TILES,
+): TileKey[] {
+  const { north, south, west, east } = CONTEXT_GEO_BOUNDS;
+  return tileKeysForGeoBounds(zoom, maxTiles, north, south, west, east);
 }
 
 export interface SatelliteTile {
@@ -126,13 +161,8 @@ function loadImage(url: string): Promise<HTMLImageElement | null> {
   });
 }
 
-/**
- * Memuat tile Esri World Imagery untuk compound (sama seperti mobile).
- * Kegagalan per tile dilewati; pemanggil jatuh ke skema bila hasilnya kosong.
- */
-export async function loadSatelliteTiles(): Promise<SatelliteTile[]> {
+async function loadKeys(keys: TileKey[]): Promise<SatelliteTile[]> {
   if (typeof Image === 'undefined') return [];
-  const keys = tileKeysForBounds();
   const loaded = await Promise.all(
     keys.map(async (key) => {
       const id = `${key.z}_${key.x}_${key.y}`;
@@ -156,4 +186,17 @@ export async function loadSatelliteTiles(): Promise<SatelliteTile[]> {
     }),
   );
   return loaded.filter((tile): tile is SatelliteTile => tile !== null);
+}
+
+/**
+ * Memuat tile Esri World Imagery untuk compound (sama seperti mobile).
+ * Kegagalan per tile dilewati; pemanggil jatuh ke skema bila hasilnya kosong.
+ */
+export async function loadSatelliteTiles(): Promise<SatelliteTile[]> {
+  return loadKeys(tileKeysForBounds());
+}
+
+/** Memuat latar konteks kota (zoom rendah) untuk ditumpuk di bawah compound. */
+export async function loadContextSatelliteTiles(): Promise<SatelliteTile[]> {
+  return loadKeys(contextTileKeys());
 }
