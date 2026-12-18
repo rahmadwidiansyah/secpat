@@ -235,27 +235,47 @@ try {
     await screenshot(page, '07-reports');
   });
 
-  await step('incident assignment uses an active-guard dropdown', async () => {
+  await step('incident detail separates status and priority actions', async () => {
     await page.goto(`${BASE_URL}/incidents`);
-    await expectHeading(page, 'Incident operations');
+    await expectHeading(page, 'Insiden');
     const firstIncident = page.locator('.incident-row').first();
     await firstIncident.waitFor({ timeout: 15000 });
     await firstIncident.click();
-    await page.getByRole('heading', { name: 'Penugasan', exact: true }).waitFor({ timeout: 15000 });
-    const select = fieldControl(page, 'Satpam');
-    await select.waitFor();
-    const options = await select.locator('option').allTextContents();
-    assert.ok(options.includes('Pilih satpam'), 'missing placeholder option');
-    assert.ok(options.length >= 2, `expected at least one active guard, saw ${options.length - 1}`);
+    await expectHeading(page, 'Detail insiden');
+
+    await page.getByRole('button', { name: 'Ubah status', exact: true }).click();
+    await page.getByText('Perubahan status akan divalidasi server.').waitFor({ timeout: 15000 });
+    assert.equal(await page.getByText('Alasan perubahan prioritas').count(), 0);
+    await page.locator('.dialog').getByRole('button', { name: 'Batal', exact: true }).click();
+
+    await page.getByRole('button', { name: 'Ubah prioritas', exact: true }).click();
+    await page.getByText('Alasan perubahan prioritas').waitFor({ timeout: 15000 });
+    await page.locator('.dialog').getByRole('button', { name: 'Batal', exact: true }).click();
+
+    await page.getByRole('heading', { name: 'Tindak lanjut insiden', exact: true }).waitFor({ timeout: 15000 });
     await screenshot(page, '08-incident');
+  });
+
+  await step('force-complete only appears for a running patrol', async () => {
+    await page.goto(`${BASE_URL}/admin/patrol`);
+    const firstDetail = page.getByRole('link', { name: /Detail/i }).first();
+    if (await firstDetail.count()) {
+      await firstDetail.click();
+      await expectHeading(page, 'Detail patroli');
+      const badge = page.locator('.head-actions .badge').first();
+      const statusText = (await badge.innerText()).trim();
+      const forceButton = page.getByRole('button', { name: 'Tandai selesai', exact: true });
+      if (!/Dalam proses|in_progress/i.test(statusText)) {
+        assert.equal(await forceButton.count(), 0, `force-complete visible for ${statusText}`);
+      }
+    }
   });
 
   await step('key pages do not overflow at 1440px or 390px', async () => {
     const targets = [
       { path: '/overview', heading: 'Overview' },
       { path: '/admin/buildings', heading: 'Gedung' },
-      { path: '/admin/assignments', heading: 'Penugasan' },
-      { path: '/admin/schedules', heading: 'Jadwal' },
+          { path: '/admin/schedules', heading: 'Jadwal' },
       { path: '/admin/reports', heading: 'Laporan operasional' },
     ];
     for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
