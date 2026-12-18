@@ -129,23 +129,40 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 6,
+                        Row(
                           children: [
-                            _Chip(label: state.connectionLabel, color: glass.accentText),
-                            _Chip(label: state.dataLabel, color: glass.warning),
-                            _Chip(
-                              label: '${state.pendingCount} data menunggu',
-                              color: glass.textSecondary,
-                            ),
-                            if (state.rejectedCount > 0)
-                              _Chip(
-                                label: '${state.rejectedCount} perlu tindak lanjut',
-                                color: glass.danger,
+                            Expanded(
+                              child: _Chip(
+                                key: const ValueKey('sync-connection-chip'),
+                                label: state.connectionLabel,
+                                color: glass.accentText,
                               ),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: _Chip(
+                                key: const ValueKey('sync-data-chip'),
+                                label: state.dataLabel,
+                                color: glass.warning,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: _Chip(
+                                key: const ValueKey('sync-pending-chip'),
+                                label: '${state.pendingCount} data menunggu',
+                                color: glass.textSecondary,
+                              ),
+                            ),
                           ],
                         ),
+                        if (state.rejectedCount > 0) ...[
+                          const SizedBox(height: 6),
+                          _Chip(
+                            label: '${state.rejectedCount} perlu tindak lanjut',
+                            color: glass.danger,
+                          ),
+                        ],
                         if (state.message != null) ...[
                           const SizedBox(height: 8),
                           Text(
@@ -303,7 +320,7 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
 }
 
 class _Chip extends StatelessWidget {
-  const _Chip({required this.label, required this.color});
+  const _Chip({super.key, required this.label, required this.color});
 
   final String label;
   final Color color;
@@ -317,7 +334,14 @@ class _Chip extends StatelessWidget {
         borderRadius: BorderRadius.circular(6),
         border: Border.all(color: color.withValues(alpha: 0.35)),
       ),
-      child: Text(label, style: TextStyle(color: color, fontSize: 11)),
+      alignment: Alignment.center,
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        textAlign: TextAlign.center,
+        style: TextStyle(color: color, fontSize: 11),
+      ),
     );
   }
 }

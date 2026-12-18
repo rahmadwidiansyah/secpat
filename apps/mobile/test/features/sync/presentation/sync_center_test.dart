@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -58,5 +60,48 @@ void main() {
     expect(find.textContaining('Percobaan 1'), findsOneWidget);
     expect(find.textContaining('Hanya penerima'), findsOneWidget);
     expect(find.text('Muat ulang'), findsOneWidget);
+  });
+
+  testWidgets('badge ringkasan tidak berubah lebar saat teks status berubah',
+      (tester) async {
+    final states = StreamController<SyncState>();
+    addTearDown(states.close);
+    final bloc = _MockSyncBloc();
+    whenListen(
+      bloc,
+      states.stream,
+      initialState: const SyncState(
+        connection: SyncConnection.connected,
+        dataState: SyncDataState.syncing,
+        pendingCount: 0,
+      ),
+    );
+
+    await tester.pumpWidget(
+      BlocProvider<SyncBloc>.value(
+        value: bloc,
+        child: MaterialApp(
+          home: SyncCenterScreen(loadRejected: () async => const []),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final dataChip = find.byKey(const ValueKey('sync-data-chip'));
+    final pendingChip = find.byKey(const ValueKey('sync-pending-chip'));
+    final firstData = tester.getSize(dataChip);
+    final firstPending = tester.getSize(pendingChip);
+    expect(tester.getTopLeft(dataChip).dy, tester.getTopLeft(pendingChip).dy);
+
+    states.add(const SyncState(
+      connection: SyncConnection.connected,
+      dataState: SyncDataState.synced,
+      pendingCount: 12345,
+    ));
+    await tester.pumpAndSettle();
+
+    expect(tester.getSize(dataChip).width, firstData.width);
+    expect(tester.getSize(pendingChip).width, firstPending.width);
+    expect(tester.getTopLeft(dataChip).dy, tester.getTopLeft(pendingChip).dy);
   });
 }
