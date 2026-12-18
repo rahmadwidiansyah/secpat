@@ -25,11 +25,12 @@ class MasterSyncRequested extends SyncEvent {
 
 class SyncPendingCountChanged extends SyncEvent {
   final int pendingCount;
+  final int rejectedCount;
 
-  const SyncPendingCountChanged(this.pendingCount);
+  const SyncPendingCountChanged(this.pendingCount, {this.rejectedCount = 0});
 
   @override
-  List<Object?> get props => [pendingCount];
+  List<Object?> get props => [pendingCount, rejectedCount];
 }
 
 class SyncStateChanged extends SyncEvent {

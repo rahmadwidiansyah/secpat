@@ -35,6 +35,8 @@ abstract class SyncRepository {
 
   Future<int> getPendingCount();
 
+  Future<int> getRejectedCount() async => 0;
+
   /// Drops the exponential backoff so a user-initiated retry runs now.
   Future<void> clearRetrySchedule() async {}
 }

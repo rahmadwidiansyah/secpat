@@ -34,6 +34,7 @@ class SyncState extends Equatable {
   final DateTime? lastPulledAt;
   final SyncConnection? connection;
   final SyncDataState? dataState;
+  final int rejectedCount;
 
   const SyncState({
     this.status = SyncStatus.idle,
@@ -46,21 +47,24 @@ class SyncState extends Equatable {
     this.lastPulledAt,
     this.connection,
     this.dataState,
+    this.rejectedCount = 0,
   });
 
   SyncConnection get effectiveConnection =>
       connection ?? (status == SyncStatus.offline ? SyncConnection.disconnected : SyncConnection.connected);
 
-  SyncDataState get effectiveDataState =>
-      dataState ??
-      switch (status) {
-        SyncStatus.needsReview => SyncDataState.needsReview,
-        SyncStatus.error => SyncDataState.retrying,
-        SyncStatus.inProgress => SyncDataState.syncing,
-        SyncStatus.success => SyncDataState.synced,
-        SyncStatus.offline => SyncDataState.pending,
-        SyncStatus.idle => pendingCount > 0 ? SyncDataState.pending : SyncDataState.synced,
-      };
+  SyncDataState get effectiveDataState {
+    if (rejectedCount > 0) return SyncDataState.needsReview;
+    if (dataState != null) return dataState!;
+    return switch (status) {
+      SyncStatus.needsReview => SyncDataState.needsReview,
+      SyncStatus.error => SyncDataState.retrying,
+      SyncStatus.inProgress => SyncDataState.syncing,
+      SyncStatus.success => SyncDataState.synced,
+      SyncStatus.offline => SyncDataState.pending,
+      SyncStatus.idle => pendingCount > 0 ? SyncDataState.pending : SyncDataState.synced,
+    };
+  }
 
   String get connectionLabel => effectiveConnection.label;
   String get dataLabel => effectiveDataState.label;
@@ -76,6 +80,7 @@ class SyncState extends Equatable {
     DateTime? lastPulledAt,
     SyncConnection? connection,
     SyncDataState? dataState,
+    int? rejectedCount,
   }) {
     return SyncState(
       status: status ?? this.status,
@@ -89,6 +94,7 @@ class SyncState extends Equatable {
       lastPulledAt: lastPulledAt ?? this.lastPulledAt,
       connection: connection ?? this.connection,
       dataState: dataState ?? this.dataState,
+      rejectedCount: rejectedCount ?? this.rejectedCount,
     );
   }
 
@@ -110,6 +116,7 @@ class SyncState extends Equatable {
         lastPulledAt,
         connection,
         dataState,
+        rejectedCount,
       ];
 }
 

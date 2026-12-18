@@ -60,4 +60,22 @@ class DutySessionsDao {
       DutySessionsCompanion(syncedAt: Value(syncedAt)),
     );
   }
+
+  Future<void> markServerConfirmed(String id, DateTime serverAt) async {
+    await (_db.update(_db.dutySessions)..where((t) => t.id.equals(id))).write(
+      DutySessionsCompanion(
+        status: const Value('active'),
+        checkInServerAt: Value(serverAt),
+      ),
+    );
+  }
+
+  Future<void> markRejected(String id) async {
+    await (_db.update(_db.dutySessions)..where((t) => t.id.equals(id))).write(
+      DutySessionsCompanion(
+        status: const Value('rejected'),
+        syncedAt: Value(DateTime.now().toUtc()),
+      ),
+    );
+  }
 }

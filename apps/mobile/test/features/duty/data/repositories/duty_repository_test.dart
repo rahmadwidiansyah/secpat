@@ -340,7 +340,7 @@ void main() {
       checkInAt: checkInAt,
     );
 
-    expect(session.status, 'active');
+    expect(session.status, 'pendingServer');
     expect(session.checkInDeviceAt, checkInAt);
 
     final pending = await database.outboxDao.getPendingOutbox();

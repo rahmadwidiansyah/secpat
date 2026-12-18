@@ -663,15 +663,18 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
                 return BlocBuilder<SyncBloc, SyncState>(
                   builder: (context, syncState) {
-                    final indicator = switch (syncState.status) {
-                      SyncStatus.inProgress => SyncIndicator.syncing,
-                      SyncStatus.error => SyncIndicator.failed,
-                      SyncStatus.offline => SyncIndicator.offline,
-                      SyncStatus.needsReview => SyncIndicator.pending,
-                      _ => syncState.pendingCount > 0
-                          ? SyncIndicator.pending
-                          : SyncIndicator.synced,
-                    };
+                    final indicator =
+                        syncState.effectiveDataState == SyncDataState.needsReview
+                        ? SyncIndicator.pending
+                        : switch (syncState.status) {
+                            SyncStatus.inProgress => SyncIndicator.syncing,
+                            SyncStatus.error => SyncIndicator.failed,
+                            SyncStatus.offline => SyncIndicator.offline,
+                            SyncStatus.needsReview => SyncIndicator.pending,
+                            _ => syncState.pendingCount > 0
+                                ? SyncIndicator.pending
+                                : SyncIndicator.synced,
+                          };
                     return IdentityHeader(
                       name: user?.name ?? 'Satpam',
                       role: user?.role ?? 'guard',

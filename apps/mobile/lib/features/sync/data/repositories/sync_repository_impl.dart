@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:secpat_mobile/core/database/app_database.dart';
+import 'package:secpat_mobile/core/database/dao/duty_sessions_dao.dart';
 import 'package:secpat_mobile/core/database/dao/incidents_dao.dart';
 import 'package:secpat_mobile/core/database/dao/outbox_dao.dart';
 import 'package:secpat_mobile/core/database/dao/sync_state_dao.dart';
@@ -53,6 +54,7 @@ class SyncRepositoryImpl implements SyncRepository {
   final UrgentIncidentPuller? _urgentIncidentPuller;
   final IncidentPuller? _incidentPuller;
   final IncidentsDao? _incidentsDao;
+  final DutySessionsDao? _dutySessionsDao;
   final Future<void> Function()? _presenceHeartbeat;
   final Uuid _uuid;
 
@@ -71,6 +73,7 @@ class SyncRepositoryImpl implements SyncRepository {
     UrgentIncidentPuller? urgentIncidentPuller,
     IncidentPuller? incidentPuller,
     IncidentsDao? incidentsDao,
+    DutySessionsDao? dutySessionsDao,
     Future<void> Function()? presenceHeartbeat,
     Uuid uuid = const Uuid(),
   })  : _outboxDao = outboxDao,
@@ -82,6 +85,7 @@ class SyncRepositoryImpl implements SyncRepository {
         _urgentIncidentPuller = urgentIncidentPuller,
         _incidentPuller = incidentPuller,
         _incidentsDao = incidentsDao,
+        _dutySessionsDao = dutySessionsDao,
         _presenceHeartbeat = presenceHeartbeat,
         _uuid = uuid;
 
@@ -105,6 +109,11 @@ class SyncRepositoryImpl implements SyncRepository {
   @override
   Future<int> getPendingCount() async {
     return _outboxDao.getPendingCount();
+  }
+
+  @override
+  Future<int> getRejectedCount() async {
+    return (await _outboxDao.getRejectedOutbox()).length;
   }
 
   @override
@@ -392,6 +401,7 @@ class SyncRepositoryImpl implements SyncRepository {
           );
           dutyIdMap[localDutyId] = serverDutyId;
           await _writeIdMap('duty_id_map', dutyIdMap);
+          await _dutySessionsDao?.markServerConfirmed(localDutyId, DateTime.now().toUtc());
           await markSynced(entry);
         } catch (e) {
           final message = _errorMessage('DUTY_START_FAILED', e);
@@ -400,6 +410,7 @@ class SyncRepositoryImpl implements SyncRepository {
           if (isRetryableSyncError(e)) {
             await markRetry(entry, message);
           } else {
+            await _dutySessionsDao?.markRejected(localDutyId);
             await markRejected(entry, message);
           }
         }

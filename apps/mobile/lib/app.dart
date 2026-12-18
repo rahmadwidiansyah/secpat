@@ -277,12 +277,14 @@ class _SecPatAppState extends State<SecPatApp> {
         await incidentRepository.getIncidentHistory();
       },
       incidentsDao: database.incidentsDao,
+      dutySessionsDao: database.dutySessionsDao,
       presenceHeartbeat: presenceRepository.heartbeat,
     );
     _syncBloc = SyncBloc(
       syncPushUseCase: SyncPushUseCase(syncRepository),
       syncPullUseCase: SyncPullUseCase(syncRepository),
       getPendingCount: syncRepository.getPendingCount,
+      getRejectedCount: syncRepository.getRejectedCount,
       syncMasterData: _syncMasterDataUseCase.call,
       resetRetryBackoff: syncRepository.clearRetrySchedule,
     );

@@ -64,7 +64,7 @@ class DutyRepositoryImpl implements DutyRepository {
       assignmentId: assignmentId,
       guardUserId: guardUserId,
       deviceId: deviceId,
-      status: 'active',
+      status: 'pendingServer',
       checkInDeviceAt: checkInAt,
     );
 
