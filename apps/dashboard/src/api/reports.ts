@@ -6,12 +6,27 @@ export interface ReportMetrics {
   checkpoints_skipped: number; checkpoints_exception: number; checkpoint_visit_rate: number;
   sequence_violations: number; incidents: number; resolved_incidents: number; avg_resolution_minutes: number;
 }
+export interface AssignmentExecutionRow {
+  guard_user_id: string; guard: string; route_id: string; route: string;
+  execution_status: string; target_rounds: number; completed_rounds: number;
+  patrol_sessions: number; patrol_sessions_detail: string; force_complete_reason: string;
+}
+export interface AssignmentExecutionGroup {
+  guard_user_id?: string; guard?: string; route_id?: string; route?: string;
+  assignments: number; execution_status: string; target_rounds: number; completed_rounds: number;
+}
+export interface AssignmentExecution {
+  rows: AssignmentExecutionRow[];
+  by_guard: AssignmentExecutionGroup[];
+  by_route: AssignmentExecutionGroup[];
+}
 export interface OperationsReport {
   range: { from: string; to: string; group_by: string };
   summary: ReportMetrics;
   by_period: Array<ReportMetrics & { period: string }>;
   by_guard: Array<ReportMetrics & { guard_user_id: string; name: string | null }>;
   by_route: Array<ReportMetrics & { route_id: string; code: string | null; name: string | null }>;
+  assignment_execution: AssignmentExecution;
   incidents_by_category: Array<{ category: string; count: number }>;
   incidents_by_priority: Array<{ priority: string; count: number }>;
 }

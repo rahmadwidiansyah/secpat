@@ -142,6 +142,7 @@ class AssignmentProgressService
                     'status' => $session->status,
                     'started_at_server' => $session->started_at_server?->toIso8601ZuluString(),
                     'completed_at_server' => $session->completed_at_server?->toIso8601ZuluString(),
+                    'force_complete_reason' => $session->completion_summary['force_completed']['reason'] ?? null,
                 ])->values()->all(),
             ];
         })->values()->all();

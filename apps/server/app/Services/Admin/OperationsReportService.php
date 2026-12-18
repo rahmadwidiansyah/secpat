@@ -15,11 +15,15 @@ use Illuminate\Support\Collection;
 
 class OperationsReportService
 {
+    public function __construct(private readonly AssignmentProgressService $progress) {}
+
     public const CSV_HEADER = [
         'section', 'period', 'guard', 'route', 'schedules', 'assignments',
         'patrol_sessions', 'completed_sessions', 'completion_rate',
         'checkpoints_expected', 'checkpoints_visited', 'checkpoint_visit_rate',
         'sequence_violations', 'incidents', 'resolved_incidents', 'avg_resolution_minutes',
+        'execution_status', 'target_rounds', 'completed_rounds', 'patrol_sessions_detail',
+        'force_complete_reason',
     ];
 
     /**
@@ -35,7 +39,7 @@ class OperationsReportService
         $sessions = $this->sessions($filters, $from, $to)->get();
         $incidents = $this->incidents($filters, $from, $to)->get();
         $schedules = $this->schedules($filters, $from, $to)->get(['id', 'duty_date']);
-        $assignments = $this->assignments($filters, $from, $to)->get(['id', 'schedule_id', 'route_id', 'guard_user_id']);
+        $assignments = $this->assignments($filters, $from, $to)->get();
 
         return [
             'range' => ['from' => $from->toDateString(), 'to' => $to->toDateString(), 'group_by' => $groupBy],
@@ -43,6 +47,7 @@ class OperationsReportService
             'by_period' => $this->byPeriod($sessions, $incidents, $schedules, $assignments, $groupBy),
             'by_guard' => $this->byGuard($sessions, $incidents, $assignments),
             'by_route' => $this->byRoute($sessions, $incidents, $assignments),
+            'assignment_execution' => $this->assignmentExecution($assignments),
             'incidents_by_category' => $this->incidentBreakdown($incidents, fn (Incident $i) => $i->category?->name ?? 'Tanpa kategori', 'category'),
             'incidents_by_priority' => $this->incidentBreakdown($incidents, fn (Incident $i) => $i->priority?->code ?? 'Tanpa prioritas', 'priority'),
         ];
@@ -64,6 +69,9 @@ class OperationsReportService
         }
         foreach ($report['by_route'] as $row) {
             $lines[] = $this->csvRow('route', '', '', (string) ($row['code'] ?? $row['route_id']), $row);
+        }
+        foreach ($report['assignment_execution']['rows'] as $row) {
+            $lines[] = $this->csvRow('assignment_execution', '', (string) $row['guard'], (string) $row['route'], $row);
         }
 
         return implode("\n", array_map(
@@ -110,7 +118,7 @@ class OperationsReportService
         // Schedules have no building, so a building filter does not apply here.
         return PatrolSchedule::query()
             ->whereBetween('duty_date', [$from->toDateString(), $to->toDateString()])
-            ->when($filters['route_id'] ?? null, fn (Builder $query, string $id) => $query->whereHas('assignments', fn (Builder $assignment) => $assignment->where('route_id', $id)))
+            ->when($filters['route_id'] ?? null, fn (Builder $query, string $id) => $query->whereHas('assignments.routes', fn (Builder $route) => $route->where('route_id', $id)))
             ->when($filters['guard_user_id'] ?? null, fn (Builder $query, string $id) => $query->whereHas('assignments', fn (Builder $assignment) => $assignment->where('guard_user_id', $id)));
     }
 
@@ -121,9 +129,9 @@ class OperationsReportService
     {
         return ScheduleAssignment::query()
             ->whereHas('schedule', fn (Builder $query) => $query->whereBetween('duty_date', [$from->toDateString(), $to->toDateString()]))
-            ->when($filters['route_id'] ?? null, fn (Builder $query, string $id) => $query->where('route_id', $id))
+            ->when($filters['route_id'] ?? null, fn (Builder $query, string $id) => $query->whereHas('routes', fn (Builder $route) => $route->where('route_id', $id)))
             ->when($filters['guard_user_id'] ?? null, fn (Builder $query, string $id) => $query->where('guard_user_id', $id))
-            ->with('schedule:id,duty_date');
+            ->with(['schedule:id,duty_date', 'guardUser:id,name', 'routes.route:id,code,name', 'dutySession', 'patrolSessions']);
     }
 
     /**
@@ -237,13 +245,13 @@ class OperationsReportService
     private function byRoute(Collection $sessions, Collection $incidents, Collection $assignments): array
     {
         $ids = $sessions->pluck('route_id')
-            ->merge($assignments->pluck('route_id'))
+            ->merge($assignments->flatMap(fn (ScheduleAssignment $assignment) => $assignment->routes->pluck('route_id')))
             ->merge($incidents->map(fn (Incident $incident) => $incident->patrolSession?->route_id))
             ->filter()->unique()->values();
         $routes = PatrolRoute::whereIn('id', $ids)->get(['id', 'code', 'name'])->keyBy('id');
 
         return $ids->map(function (string $id) use ($sessions, $incidents, $assignments, $routes): array {
-            $routeAssignments = $assignments->where('route_id', $id);
+            $routeAssignments = $assignments->filter(fn (ScheduleAssignment $assignment) => $assignment->routes->contains('route_id', $id));
             $row = $this->metrics(
                 $sessions->where('route_id', $id)->values(),
                 $incidents->filter(fn (Incident $incident) => $incident->patrolSession?->route_id === $id)->values(),
@@ -257,6 +265,60 @@ class OperationsReportService
                 'name' => $routes[$id]->name ?? null,
             ] + $row;
         })->all();
+    }
+
+    /**
+     * @param  Collection<int, ScheduleAssignment>  $assignments
+     * @return array<string, mixed>
+     */
+    private function assignmentExecution(Collection $assignments): array
+    {
+        $rows = $assignments->flatMap(function (ScheduleAssignment $assignment): array {
+            $decorated = $this->progress->decorateAssignment($assignment);
+            $guard = $decorated['guard_user']['name'] ?? $assignment->guard_user_id;
+
+            return collect($decorated['routes'] ?? [])->map(function (array $route) use ($decorated, $guard): array {
+                $sessions = collect($route['patrol_sessions'] ?? []);
+                $forced = $sessions
+                    ->map(fn (array $session) => $session['force_complete_reason'] ?? null)
+                    ->filter()
+                    ->values()
+                    ->all();
+
+                return [
+                    'guard_user_id' => $decorated['guard_user_id'],
+                    'guard' => $guard,
+                    'route_id' => $route['route_id'],
+                    'route' => trim(($route['route_code'] ?? '-').' '.($route['route_name'] ?? '')),
+                    'execution_status' => $decorated['execution_status'],
+                    'target_rounds' => $route['target'] ?? 0,
+                    'completed_rounds' => $route['completed_runs'] ?? 0,
+                    'patrol_sessions' => $sessions->count(),
+                    'patrol_sessions_detail' => $sessions->pluck('id')->implode(' '),
+                    'force_complete_reason' => implode(' | ', $forced),
+                ];
+            })->all();
+        })->values();
+
+        return [
+            'rows' => $rows->all(),
+            'by_guard' => $rows->groupBy('guard_user_id')->map(fn (Collection $group) => [
+                'guard_user_id' => $group->first()['guard_user_id'],
+                'guard' => $group->first()['guard'],
+                'assignments' => $group->count(),
+                'execution_status' => $group->pluck('execution_status')->unique()->implode(', '),
+                'target_rounds' => $group->sum('target_rounds'),
+                'completed_rounds' => $group->sum('completed_rounds'),
+            ])->values()->all(),
+            'by_route' => $rows->groupBy('route_id')->map(fn (Collection $group) => [
+                'route_id' => $group->first()['route_id'],
+                'route' => $group->first()['route'],
+                'assignments' => $group->count(),
+                'execution_status' => $group->pluck('execution_status')->unique()->implode(', '),
+                'target_rounds' => $group->sum('target_rounds'),
+                'completed_rounds' => $group->sum('completed_rounds'),
+            ])->values()->all(),
+        ];
     }
 
     /**
@@ -278,11 +340,13 @@ class OperationsReportService
     {
         return [
             $section, $period, $guard, $route,
-            $metrics['schedules'], $metrics['assignments'], $metrics['patrol_sessions'],
-            $metrics['completed_sessions'], $metrics['completion_rate'],
-            $metrics['checkpoints_expected'], $metrics['checkpoints_visited'],
-            $metrics['checkpoint_visit_rate'], $metrics['sequence_violations'],
-            $metrics['incidents'], $metrics['resolved_incidents'], $metrics['avg_resolution_minutes'],
+            $metrics['schedules'] ?? 0, $metrics['assignments'] ?? 0, $metrics['patrol_sessions'] ?? 0,
+            $metrics['completed_sessions'] ?? 0, $metrics['completion_rate'] ?? 0,
+            $metrics['checkpoints_expected'] ?? 0, $metrics['checkpoints_visited'] ?? 0,
+            $metrics['checkpoint_visit_rate'] ?? 0, $metrics['sequence_violations'] ?? 0,
+            $metrics['incidents'] ?? 0, $metrics['resolved_incidents'] ?? 0, $metrics['avg_resolution_minutes'] ?? 0,
+            $metrics['execution_status'] ?? '', $metrics['target_rounds'] ?? '', $metrics['completed_rounds'] ?? '',
+            $metrics['patrol_sessions_detail'] ?? '', $metrics['force_complete_reason'] ?? '',
         ];
     }
 

@@ -192,6 +192,38 @@ async function exportCsv() {
         </article>
       </section>
 
+      <section class="card report-section" aria-labelledby="execution-title">
+        <h2 id="execution-title">Eksekusi penugasan</h2>
+        <p class="meta">Target putaran, capaian, status turunan server, dan alasan force-complete bila ada.</p>
+        <EmptyState v-if="!report.assignment_execution?.rows?.length" title="Kosong" message="Tidak ada penugasan pada rentang ini." />
+        <div v-else class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Satpam</th>
+                <th>Rute</th>
+                <th>Status</th>
+                <th>Target</th>
+                <th>Selesai</th>
+                <th>Sesi</th>
+                <th>Force-complete</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in report.assignment_execution.rows" :key="`${row.guard_user_id}-${row.route_id}`">
+                <td><strong>{{ row.guard }}</strong></td>
+                <td class="mono">{{ row.route }}</td>
+                <td><span class="badge badge-blue">{{ row.execution_status }}</span></td>
+                <td class="mono">{{ row.target_rounds }}</td>
+                <td class="mono">{{ row.completed_rounds }}</td>
+                <td class="mono">{{ row.patrol_sessions }}</td>
+                <td>{{ row.force_complete_reason || '-' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
       <section class="card report-section" aria-labelledby="period-title">
         <h2 id="period-title">Per periode</h2>
         <EmptyState v-if="!report.by_period.length" title="Kosong" message="Tidak ada data pada rentang ini." />
