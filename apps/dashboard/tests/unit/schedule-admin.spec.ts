@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 
 const page = readFileSync(resolve(process.cwd(), 'src/pages/admin/ScheduleAdmin.vue'), 'utf8');
 const api = readFileSync(resolve(process.cwd(), 'src/api/admin.ts'), 'utf8');
+const styles = readFileSync(resolve(process.cwd(), 'src/styles.css'), 'utf8');
 
 describe('ScheduleAdmin contract', () => {
   it('offers the full schedule workflow with inline assignments', () => {
@@ -76,8 +77,15 @@ describe('ScheduleAdmin contract', () => {
     expect(page).toContain("['notice', messageError ? 'error' : '']");
   });
 
-  it('syncs derived filters, lock state, and publish confirmation with the URL', () => {
-    for (const token of [
+  it('reports individual batch outcomes and becomes a full sheet on narrow screens', () => {
+    for (const token of ['outcome', 'exists', 'Gagal menambah petugas']) {
+      expect(page).toContain(token);
+    }
+    expect(api).toContain('assignment_id');
+    expect(styles).toContain('@media (max-width: 768px)');
+  });
+
+  it('syncs derived filters, lock state, and publish confirmation with the URL', () => {    for (const token of [
       'useRoute',
       'useRouter',
       'executionFilter',

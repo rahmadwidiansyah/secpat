@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { api } from '../../src/api/client';
-import { publishSchedule, resetGuardPassword, createGuard, updateGuard, createSchedule, updateSchedule, cancelSchedule, createAssignment, updateAssignment, cancelAssignment, purgeAssignment, purgeSchedule } from '../../src/api/admin';
+import { publishSchedule, resetGuardPassword, createGuard, updateGuard, createSchedule, updateSchedule, cancelSchedule, createAssignment, updateAssignment, cancelAssignment, purgeAssignment, purgeSchedule, bulkCreateAssignments } from '../../src/api/admin';
 import { changePriority } from '../../src/api/incidents';
 
 describe('admin workflow API contracts', () => {
@@ -80,16 +80,50 @@ describe('schedule and assignment API helpers', () => {
     const patch = vi.spyOn(api, 'patch').mockResolvedValue({ data: { data: { id: 'a1' } } } as never);
     const del = vi.spyOn(api, 'delete').mockResolvedValue({ data: {} } as never);
 
-    await createAssignment({ schedule_id: 's1', guard_user_id: 'g1', route_id: 'r1', expected_patrol_count: 1 });
-    await updateAssignment('a1', { route_id: 'r2' });
+    await createAssignment({
+      schedule_id: 's1',
+      guard_user_id: 'g1',
+      routes: [{ route_id: 'r1', expected_patrol_count: 1 }],
+    });
+    await updateAssignment('a1', {
+      routes: [{ route_id: 'r2', expected_patrol_count: 2, sort_order: 0 }],
+    });
     await cancelAssignment('a1');
 
-    expect(post).toHaveBeenCalledWith('/admin/assignments', { schedule_id: 's1', guard_user_id: 'g1', route_id: 'r1', expected_patrol_count: 1 });
-    expect(patch).toHaveBeenCalledWith('/admin/assignments/a1', { route_id: 'r2' });
+    expect(post).toHaveBeenCalledWith('/admin/assignments', {
+      schedule_id: 's1',
+      guard_user_id: 'g1',
+      routes: [{ route_id: 'r1', expected_patrol_count: 1 }],
+    });
+    expect(patch).toHaveBeenCalledWith('/admin/assignments/a1', {
+      routes: [{ route_id: 'r2', expected_patrol_count: 2, sort_order: 0 }],
+    });
     expect(del).toHaveBeenCalledWith('/admin/assignments/a1');
     post.mockRestore();
     patch.mockRestore();
     del.mockRestore();
+  });
+
+  it('reconciles a lost assignment response before retrying', async () => {
+    const post = vi.spyOn(api, 'post')
+      .mockResolvedValueOnce({ data: { data: { id: 'a1' } } } as never)
+      .mockRejectedValueOnce(new Error('timeout') as never);
+    const get = vi.spyOn(api, 'get').mockResolvedValue({
+      data: { data: [{ id: 'a2', guard_user_id: 'g2' }] },
+    } as never);
+
+    const result = await bulkCreateAssignments(
+      's1',
+      ['g1', 'g2'],
+      [{ route_id: 'r1', expected_patrol_count: 1 }],
+    );
+
+    expect(result).toEqual([
+      { guard_user_id: 'g1', outcome: 'created', assignment_id: 'a1' },
+      { guard_user_id: 'g2', outcome: 'exists', assignment_id: 'a2' },
+    ]);
+    post.mockRestore();
+    get.mockRestore();
   });
 
   it('purges cancelled records permanently', async () => {

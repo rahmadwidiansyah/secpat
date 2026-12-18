@@ -27,18 +27,22 @@ export type SchedulePayload = {
   starts_at?: string | null; ends_at?: string | null;
   early_start_minutes?: number; late_grace_minutes?: number;
   notes?: string | null; status?: 'draft' | 'published';
+  guard_user_ids?: string[];
 };
 export type ScheduleUpdatePayload = {
   starts_at?: string; ends_at?: string;
   early_start_minutes?: number; late_grace_minutes?: number;
   notes?: string | null; status?: 'draft' | 'published' | 'cancelled';
 };
+export type AssignmentRouteInput = {
+  route_id: string; expected_patrol_count: number; sort_order?: number;
+};
 export type AssignmentPayload = {
-  schedule_id: string; guard_user_id: string; route_id: string; expected_patrol_count?: number;
+  schedule_id: string; guard_user_id: string; routes: AssignmentRouteInput[];
 };
 export type AssignmentUpdatePayload = {
-  route_id?: string; expected_patrol_count?: number;
-  status?: 'assigned' | 'accepted' | 'cancelled' | 'completed';
+  routes?: AssignmentRouteInput[];
+  status?: 'cancelled';
 };
 
 export async function createSchedule(body: SchedulePayload): Promise<any> { return create('/admin/schedules', body); }
@@ -51,29 +55,57 @@ export async function cancelAssignment(id: string): Promise<void> { await remove
 export async function purgeAssignment(id: string): Promise<void> { await api.delete(`/admin/assignments/${id}/purge`); }
 export async function purgeSchedule(id: string): Promise<void> { await api.delete(`/admin/schedules/${id}/purge`); }
 
+export type AssignmentBatchOutcome = {
+  guard_user_id: string;
+  outcome: 'created' | 'exists' | 'failed';
+  assignment_id?: string;
+  message?: string;
+};
+
 /** Tugaskan banyak satpam ke satu jadwal sekaligus. Mengirim POST satu per satu
- *  karena backend belum punya endpoint bulk. Gagal sebagian dikumpulkan dan dikembalikan. */
+ *  karena backend belum punya endpoint bulk. Setelah error yang mungkin terjadi
+ *  setelah server menyimpan, daftar penugasan jadwal dibaca ulang sebelum retry. */
 export async function bulkCreateAssignments(
   schedule_id: string,
   guard_user_ids: string[],
-  route_id: string,
-  expected_patrol_count: number,
-): Promise<{ succeeded: string[]; failed: Array<{ guard_user_id: string; message: string }> }> {
-  const succeeded: string[] = [];
-  const failed: Array<{ guard_user_id: string; message: string }> = [];
-  await Promise.all(
-    guard_user_ids.map(async (guard_user_id) => {
+  routes: AssignmentRouteInput[],
+): Promise<AssignmentBatchOutcome[]> {
+  return Promise.all(
+    guard_user_ids.map(async (guard_user_id): Promise<AssignmentBatchOutcome> => {
       try {
-        await createAssignment({ schedule_id, guard_user_id, route_id, expected_patrol_count });
-        succeeded.push(guard_user_id);
+        const assignment = await createAssignment({ schedule_id, guard_user_id, routes });
+        return {
+          guard_user_id,
+          outcome: 'created',
+          assignment_id: assignment?.id,
+        };
       } catch (err: any) {
         const message: string =
           err?.response?.data?.message ?? err?.message ?? 'Gagal.';
-        failed.push({ guard_user_id, message });
+        const status = err?.response?.status;
+        const code = err?.response?.data?.code;
+        const uncertain = status == null || status >= 500 || code === 'GUARD_ALREADY_ASSIGNED';
+
+        if (uncertain) {
+          try {
+            const rows = await list('/admin/assignments', { schedule_id });
+            const existing = rows.find((row: any) => row.guard_user_id === guard_user_id);
+            if (existing) {
+              return {
+                guard_user_id,
+                outcome: 'exists',
+                assignment_id: existing.id,
+              };
+            }
+          } catch {
+            // Rekonsiliasi gagal: laporkan kegagalan asli, jangan retry buta.
+          }
+        }
+
+        return { guard_user_id, outcome: 'failed', message };
       }
     }),
   );
-  return { succeeded, failed };
 }
 
 /** Ambil daftar penugasan untuk satu jadwal, dipakai oleh expand row ScheduleAdmin. */

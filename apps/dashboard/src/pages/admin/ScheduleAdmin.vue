@@ -595,25 +595,27 @@ async function saveAssignment() {
     if (modal.mode === 'create') {
       const guardIds = [...assignmentForm.value.guard_user_ids];
       const result = await admin.bulkCreateAssignments(modal.schedule.id, guardIds, routePayload);
-      if (result.failed.length) {
-        const failedDetail = result.failed
+      const created = result.filter((item) => item.outcome === 'created');
+      const exists = result.filter((item) => item.outcome === 'exists');
+      const failed = result.filter((item) => item.outcome === 'failed');
+
+      if (created.length || exists.length) {
+        await load();
+      }
+
+      if (failed.length) {
+        const failedDetail = failed
           .map((failure) => {
             const name = guards.value.find((guard) => guard.id === failure.guard_user_id)?.name ?? 'Satpam';
-            return `${name}: ${failure.message}`;
+            return `${name}: ${failure.message ?? 'Gagal.'}`;
           })
           .join('; ');
-        if (result.succeeded.length) {
-          message.value = `${result.succeeded.length} petugas ditambahkan. Gagal: ${failedDetail}.`;
-          messageError.value = true;
-          closeAssignmentModal();
-          await load();
-        } else {
-          assignmentError.value = `Gagal menambah petugas. ${failedDetail}.`;
-        }
+        assignmentError.value =
+          `Gagal menambah petugas. ${created.length} dibuat · ${exists.length} sudah ada · ${failed.length} gagal. ${failedDetail}`;
       } else {
-        message.value = `${result.succeeded.length} petugas ditambahkan.`;
+        message.value =
+          `${created.length} petugas ditambahkan${exists.length ? ` · ${exists.length} sudah ada` : ''}.`;
         closeAssignmentModal();
-        await load();
       }
     } else if (modal.assignment) {
       await admin.updateAssignment(modal.assignment.id, { routes: routePayload });

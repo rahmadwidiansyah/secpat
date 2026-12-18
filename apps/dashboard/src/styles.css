@@ -1185,6 +1185,21 @@ main.auth form .primary { width: 100%; min-height: 40px; margin-top: 4px; }
   .panel-grid { grid-template-columns: 1fr; }
 }
 
+@media (max-width: 768px) {
+  .modal-overlay {
+    padding: 0;
+    align-items: stretch;
+  }
+  .modal-box,
+  .dialog {
+    max-width: none;
+    max-height: 100vh;
+    height: 100vh;
+    border-radius: 0;
+    padding: 18px;
+  }
+}
+
 @media (max-width: 640px) {
   main { padding: 0 16px 32px; }
   .topbar { margin: 0 -16px 18px; padding: 12px 16px; gap: 10px; }
