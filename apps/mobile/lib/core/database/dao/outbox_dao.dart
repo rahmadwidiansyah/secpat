@@ -85,6 +85,21 @@ class OutboxDao {
         .get();
   }
 
+  Future<void> archiveOutbox(String id, String reason) async {
+    await (_db.update(_db.outbox)..where((t) => t.id.equals(id))).write(
+      OutboxCompanion(
+        archivedAt: Value(DateTime.now().toUtc()),
+        archiveReason: Value(reason),
+      ),
+    );
+  }
+
+  Future<List<OutboxData>> getArchivedOutbox() {
+    return (_db.select(_db.outbox)
+          ..where((t) => t.archivedAt.isNotNull()))
+        .get();
+  }
+
   /// Whether a pending entry of one of [eventTypes] mentions [fragment]
   /// (e.g. a session id) in its payload.
   Future<bool> hasPendingEventFor(

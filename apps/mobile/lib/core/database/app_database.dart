@@ -357,6 +357,8 @@ class Outbox extends Table {
   IntColumn get attempts => integer().withDefault(const Constant(0))();
   TextColumn get lastError => text().named('last_error').nullable()();
   TextColumn get errorCode => text().named('error_code').nullable()();
+  DateTimeColumn get archivedAt => dateTime().named('archived_at').nullable()();
+  TextColumn get archiveReason => text().named('archive_reason').nullable()();
   DateTimeColumn get createdAt => dateTime().named('created_at')();
   DateTimeColumn get sentAt => dateTime().named('sent_at').nullable()();
   // New columns for v2
@@ -555,7 +557,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 10;
 
   @override
   MigrationStrategy get migration {
@@ -708,6 +710,19 @@ class AppDatabase extends _$AppDatabase {
               .toSet();
           if (tables.contains('outbox')) {
             await m.addColumn(outbox, outbox.errorCode);
+          }
+        }
+
+        if (from < 10) {
+          final tables = (await customSelect(
+            "SELECT name FROM sqlite_master WHERE type = 'table'",
+          ).get())
+              .map((row) => row.data['name']?.toString())
+              .whereType<String>()
+              .toSet();
+          if (tables.contains('outbox')) {
+            await m.addColumn(outbox, outbox.archivedAt);
+            await m.addColumn(outbox, outbox.archiveReason);
           }
         }
       },

@@ -102,6 +102,26 @@ void main() {
     expect(File(path).existsSync(), isFalse);
   });
 
+  test('arsip mempertahankan metadata, status asli, dan media', () async {
+    final path = await seedMedia();
+    await seedOutbox('o1');
+    await seedUpload('u1', 'o1');
+    await db.outboxDao.markOutboxRejected('o1', 'Hanya penerima', errorCode: 'NOT_A_RECIPIENT');
+
+    await db.outboxDao.archiveOutbox('o1', 'Bukti sudah ditinjau');
+
+    final row = await db.outboxDao.getOutboxEntry('o1');
+    expect(row!.status, 'rejected');
+    expect(row.lastError, 'Hanya penerima');
+    expect(row.errorCode, 'NOT_A_RECIPIENT');
+    expect(row.archivedAt, isNotNull);
+    expect(row.archiveReason, 'Bukti sudah ditinjau');
+    expect(await db.outboxDao.getArchivedOutbox(), hasLength(1));
+    expect(await db.mediaAssetsDao.mediaReferenceCount('media-1'), 1);
+    expect(await db.mediaAssetsDao.deleteMediaFileIfUnreferenced('media-1'), isFalse);
+    expect(File(path).existsSync(), isTrue);
+  });
+
   test('rejected outbox records increment attempts', () async {
     await seedOutbox('o1');
     await db.outboxDao.markOutboxRejected(
