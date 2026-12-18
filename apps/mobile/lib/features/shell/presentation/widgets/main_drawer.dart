@@ -120,7 +120,7 @@ class MainDrawer extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'On Duty',
+                          'Siaga',
                           style: TextStyle(
                             color: glass.textPrimary,
                             fontSize: 13,
@@ -130,7 +130,7 @@ class MainDrawer extends StatelessWidget {
                         Text(
                           onDuty
                               ? 'Online - bisa menerima tugas & SOS'
-                              : 'Off Duty - hanya lihat jadwal',
+                              : 'Tidak siaga - hanya lihat jadwal',
                           style: TextStyle(
                             color: glass.textMuted,
                             fontSize: 10.5,

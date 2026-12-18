@@ -80,7 +80,7 @@ class PresenceRepository {
       if (!confirmed) {
         return const PresenceResult(
           online: false,
-          error: 'Server belum mengonfirmasi status On Duty.',
+          error: 'Server belum mengonfirmasi status Siaga.',
         );
       }
       await _database.syncStateDao.setSyncState(_stateKey, '1');
@@ -95,13 +95,13 @@ class PresenceRepository {
             'Anda di luar area kantor. Mendekat dulu atau minta supervisor mematikan cek lokasi.',
           'LOCATION_REQUIRED' =>
             'Lokasi tidak terdeteksi. Aktifkan GPS lalu coba lagi.',
-          _ => 'Butuh koneksi internet untuk On Duty.',
+          _ => 'Butuh koneksi internet untuk Siaga.',
         },
       );
     } catch (_) {
       return const PresenceResult(
         online: false,
-        error: 'Butuh koneksi internet untuk On Duty.',
+        error: 'Butuh koneksi internet untuk Siaga.',
       );
     }
   }

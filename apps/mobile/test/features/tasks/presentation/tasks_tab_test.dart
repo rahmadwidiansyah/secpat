@@ -328,12 +328,12 @@ void main() {
     await tester.pumpWidget(wrap(tab()));
     await tester.pump();
 
-    // Tanpa On Duty hanya jadwal yang terlihat; label status ada di kartu.
+    // Tanpa Siaga hanya jadwal yang terlihat; label status ada di kartu.
     expect(find.text('Terlewat'), findsOneWidget);
     expect(find.byType(SlideActionDock), findsNothing);
   });
 
-  testWidgets('saat on duty tidak ada slider', (tester) async {
+  testWidgets('saat siaga tidak ada slider', (tester) async {
     final now = DateTime.now().toUtc();
     whenListen(
       dutyBloc,
@@ -360,7 +360,7 @@ void main() {
     expect(find.text('2/2 putaran · target tercapai'), findsOneWidget);
   });
 
-  testWidgets('saat off duty, slider menawarkan On Duty dan mulai nonaktif',
+  testWidgets('saat tidak siaga, slider menawarkan Siaga dan mulai nonaktif',
       (tester) async {
     final now = DateTime.now().toUtc();
     whenListen(
@@ -383,7 +383,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('Geser untuk On Duty'), findsOneWidget);
+    expect(find.text('Geser untuk Siaga'), findsOneWidget);
     expect(find.text('Geser untuk mulai tugas'), findsNothing);
     final button = tester.widget<FilledButton>(find.byType(FilledButton));
     expect(button.onPressed, isNull);

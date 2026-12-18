@@ -4,7 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../features/incident/data/repositories/sos_repository.dart';
 import 'emergency_call_helper.dart';
 
-/// Confirms, then sends an SOS that buzzes every guard who is On Duty.
+/// Confirms, then sends an SOS that buzzes every guard who is Siaga.
 /// If the alert cannot be delivered, the emergency call stays available.
 Future<void> showSosAction(BuildContext context) async {
   final repository = context.read<SosRepository>();
@@ -14,7 +14,7 @@ Future<void> showSosAction(BuildContext context) async {
     builder: (dialogContext) => AlertDialog(
       title: const Text('Kirim SOS'),
       content: const Text(
-        'Alarm SOS akan dikirim ke satpam lain yang sedang On Duty.',
+        'Alarm SOS akan dikirim ke satpam lain yang sedang Siaga.',
       ),
       actions: [
         TextButton(
