@@ -219,9 +219,9 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
-    expect(find.text('Batal'), findsOneWidget);
+    expect(find.text('Batal'), findsNothing);
     expect(find.text('Kirim SOS'), findsWidgets);
-    expect(find.text('Telepon 110'), findsOneWidget);
+    expect(find.text('Telepon 110'), findsNothing);
   });
 
   testWidgets('bottom nav tidak ada lagi', (tester) async {
