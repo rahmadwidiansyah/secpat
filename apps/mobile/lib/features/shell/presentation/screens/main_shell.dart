@@ -42,8 +42,6 @@ import '../../../duty/presentation/screens/duty_home_screen.dart';
 import '../../../sync/presentation/bloc/sync_bloc.dart';
 import '../../../sync/presentation/screens/sync_center_screen.dart';
 import '../../../tasks/domain/route_round_progress.dart';
-import '../../../tasks/domain/task_history.dart';
-import '../../../tasks/presentation/screens/task_history_screen.dart';
 import '../../../tasks/presentation/screens/tasks_tab.dart';
 import 'profile_screen.dart';
 import '../widgets/identity_header.dart';
@@ -264,7 +262,10 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
   Future<void> _openPage(String title) async {
     if (title == 'Jadwal & Tugas') {
-      await _openScheduleTasksPage();
+      setState(() {
+        _selectedIndex = 1;
+        _tasksBuilt = true;
+      });
       return;
     }
     if (title == 'Status Sinkronisasi') {
@@ -405,141 +406,6 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
   /// Full schedule & task page behind the drawer entry. The home tab keeps
   /// showing today only; here every assignment and worked round is listed.
-  Future<void> _openScheduleTasksPage() async {
-    final database = widget.database;
-    final userId = _currentUserId();
-    if (database == null || userId == null) {
-      _openComingSoon('Jadwal & Tugas');
-      return;
-    }
-
-    final rows = await database.schedulesDao.getAssignmentsForGuard(userId);
-    final sessions = await database.patrolSessionsDao
-        .getPatrolSessionsForGuardSince(userId, DateTime.utc(2000));
-
-    final eventsBySession = <String, List<PatrolEvent>>{};
-    final roundsByRoute = <String, int>{};
-    for (final session in sessions) {
-      final events = await database.patrolEventsDao
-          .getPatrolEventsBySession(session.id);
-      eventsBySession[session.id] = events;
-      if (session.status == 'completed') {
-        final key = RouteRoundProgress.key(
-          session.assignmentId,
-          session.routeId,
-        );
-        roundsByRoute[key] = (roundsByRoute[key] ?? 0) + 1;
-      }
-    }
-
-    final routeNames = <String, String>{};
-    for (final row in rows) {
-      for (final route in row.routes) {
-        routeNames[route.assignmentRoute.routeId] =
-            route.assignmentRoute.routeName;
-      }
-    }
-
-    final schedules = [
-      for (final row in rows)
-        ScheduleTaskEntry(
-          assignmentId: row.assignment.id,
-          routeName: row.routes.isEmpty
-              ? (row.route?.name ?? row.assignment.routeId)
-              : row.routes
-                  .map((route) => route.assignmentRoute.routeName)
-                  .join(', '),
-          shiftName: row.shift?.name ?? row.schedule.shiftId,
-          windowStartAt: row.assignment.windowStartAt,
-          windowEndAt: row.assignment.windowEndAt,
-          status: row.assignment.status,
-          expectedRounds: row.routes.isEmpty
-              ? row.assignment.expectedPatrolCount
-              : row.routes.fold(
-                  0,
-                  (total, route) =>
-                      total + route.assignmentRoute.expectedPatrolCount,
-                ),
-          completedRounds: row.routes.isEmpty
-              ? (roundsByRoute[RouteRoundProgress.key(
-                    row.assignment.id,
-                    row.assignment.routeId,
-                  )] ??
-                  0)
-              : row.routes.fold(
-                  0,
-                  (total, route) =>
-                      total +
-                      (roundsByRoute[RouteRoundProgress.key(
-                            row.assignment.id,
-                            route.assignmentRoute.routeId,
-                          )] ??
-                          0),
-                ),
-          routes: [
-            for (final route in row.routes)
-              ScheduleRouteTask(
-                routeId: route.assignmentRoute.routeId,
-                routeName: route.assignmentRoute.routeName,
-                expectedRounds: route.assignmentRoute.expectedPatrolCount,
-                completedRounds: roundsByRoute[RouteRoundProgress.key(
-                          row.assignment.id,
-                          route.assignmentRoute.routeId,
-                        )] ??
-                    0,
-              ),
-          ],
-        ),
-    ];
-
-    final rounds = [
-      for (final session in sessions.reversed)
-        RoundHistoryEntry(
-          sessionId: session.id,
-          routeName: routeNames[session.routeId] ?? 'Rute patroli',
-          startedAt: session.startedAtDevice,
-          completedAt: session.completedAtDevice,
-          status: session.status,
-          checkpointCount: eventsBySession[session.id]?.length ?? 0,
-          photoCount: eventsBySession[session.id]
-                  ?.where((event) => event.photoPath != null)
-                  .length ??
-              0,
-        ),
-    ];
-
-    Future<List<RoundCheckpointEntry>> loadCheckpoints(
-      String sessionId,
-    ) async {
-      final events = eventsBySession[sessionId] ?? const <PatrolEvent>[];
-      final checkpoints = <String, Checkpoint?>{};
-      final entries = <RoundCheckpointEntry>[];
-      for (final event in events) {
-        final checkpoint = checkpoints[event.checkpointId] ??=
-            await database.checkpointsDao.getCheckpoint(event.checkpointId);
-        entries.add(
-          RoundCheckpointEntry(
-            checkpointName: checkpoint?.name ?? event.checkpointId,
-            checkpointCode: checkpoint?.code ?? '-',
-            occurredAt: event.occurredAtDevice,
-            photoPath: event.photoPath,
-            selfiePath: event.selfiePath,
-          ),
-        );
-      }
-      return entries;
-    }
-
-    if (!mounted) return;
-    _push(
-      TaskHistoryScreen(
-        schedules: schedules,
-        rounds: rounds,
-        loadRoundCheckpoints: loadCheckpoints,
-      ),
-    );
-  }
-
   patrol_entity.PatrolSession _toEntitySession(PatrolSession row) =>
       patrol_entity.PatrolSession(
         id: row.id,
