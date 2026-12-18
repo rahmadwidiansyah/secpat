@@ -65,4 +65,31 @@ void main() {
     expect(tiles.first.image.width, 1);
     expect(tiles.first.topLeft, isNot(tiles.first.topRight));
   });
+
+  test('latar konteks kota dimuat terpisah dan berada di luar compound', () async {
+    final adapter = _FakeTileAdapter(base64Decode(_pngBase64));
+    final dio = Dio()..httpClientAdapter = adapter;
+    final loader = SatelliteTileLoader(
+      dio: dio,
+      maxTiles: 2,
+      contextMaxTiles: 4,
+    );
+
+    final compound = await loader.load(_layout());
+    final context = await loader.loadContext(_layout());
+
+    expect(compound, isNotEmpty);
+    expect(context, isNotEmpty);
+    expect(context.length, lessThanOrEqualTo(4));
+
+    final compoundCorners = compound.map((t) => t.topLeft).toSet();
+    expect(context.any((t) => !compoundCorners.contains(t.topLeft)), isTrue);
+    // Tile konteks memakai zoom lebih rendah, jadi menutupi area yang jauh
+    // lebih luas daripada compound kecil di _layout().
+    expect(
+      context.any((t) => t.planBounds.center.distance > 500),
+      isTrue,
+    );
+    expect(loader.tiles.length, compound.length + context.length);
+  });
 }

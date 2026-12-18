@@ -58,6 +58,13 @@ class _FakePatrolLocalDataSource implements PatrolLocalDataSource {
   Future<domain_ps.PatrolSession?> getPatrolSession(String id) => throw UnimplementedError();
 
   @override
+  Future<int> countPatrolSessionsForDutyRoute(
+    String dutySessionId,
+    String routeId,
+  ) =>
+      Future.value(0);
+
+  @override
   Stream<domain_ps.PatrolSession?> watchActivePatrolSession(String guardUserId) => throw UnimplementedError();
 
   @override

@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -56,4 +57,19 @@ Future<void> showPhotoPreview(
       ),
     ),
   );
+}
+
+/// Same full-screen preview, but for a photo already stored on disk.
+Future<void> showPhotoFilePreview(
+  BuildContext context, {
+  required String path,
+  String title = 'Pratinjau foto',
+}) async {
+  try {
+    final bytes = await File(path).readAsBytes();
+    if (!context.mounted) return;
+    await showPhotoPreview(context, bytes: bytes, title: title);
+  } catch (_) {
+    // A temporary file may be gone; a missing preview must never block.
+  }
 }

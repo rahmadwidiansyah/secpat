@@ -122,6 +122,53 @@ void main() {
       final button = tester.widget<OutlinedButton>(find.byType(OutlinedButton));
       expect(button.onPressed, isNull);
     });
+
+  testWidgets('busy kembali false setelah foto berhasil diproses',
+      (tester) async {
+    final busy = <bool>[];
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: IncidentPhotoSection(
+          onPhotosChanged: (photos) => lastChanged = photos,
+          onBusyChanged: busy.add,
+          capturePhoto: (context) async => _tinyJpeg(),
+          getGps: () async =>
+              const IncidentGpsInfo(latitude: -6.2, longitude: 106.8),
+          takePhoto: _FakeTakePhoto(_capturedMedia()),
+        ),
+      ),
+    ));
+
+    await tester.tap(find.text('Ambil Foto'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(busy.first, isTrue);
+    expect(busy.last, isFalse,
+        reason: 'form tidak boleh terkunci setelah foto selesai');
+  });
+
+  testWidgets('batal ambil foto juga membuka kembali form', (tester) async {
+    final busy = <bool>[];
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: IncidentPhotoSection(
+          onPhotosChanged: (photos) => lastChanged = photos,
+          onBusyChanged: busy.add,
+          capturePhoto: (context) async => null,
+          getGps: () async => null,
+          takePhoto: _FakeTakePhoto(_capturedMedia()),
+        ),
+      ),
+    ));
+
+    await tester.tap(find.text('Ambil Foto'));
+    await tester.pump();
+
+    expect(busy.first, isTrue);
+    expect(busy.last, isFalse,
+        reason: 'membatalkan kamera tidak boleh mengunci form');
+  });
   });
 
   group('EmergencyCallHelper', () {

@@ -48,7 +48,7 @@ List<AppNotification> deriveNotifications({
       AppNotification(
         id: id,
         title: 'Jadwal patroli siap',
-        body: '${schedule.routeName} · ${schedule.shiftName}',
+        body: '${schedule.routeLabel} · ${schedule.shiftName}',
         at: schedule.checkInOpensAt,
         isRead: readIds.contains(id),
       ),

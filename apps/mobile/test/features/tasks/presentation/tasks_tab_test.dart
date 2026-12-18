@@ -14,6 +14,7 @@ import 'package:secpat_mobile/features/patrol/domain/entities/patrol_event.dart'
 import 'package:secpat_mobile/features/patrol/domain/entities/patrol_session.dart';
 import 'package:secpat_mobile/features/patrol/domain/entities/route_checkpoint.dart';
 import 'package:secpat_mobile/features/patrol/presentation/bloc/patrol_state.dart';
+import 'package:secpat_mobile/features/tasks/domain/route_round_progress.dart';
 import 'package:secpat_mobile/features/tasks/presentation/screens/tasks_tab.dart';
 import 'package:secpat_mobile/features/tasks/presentation/widgets/checkpoint_timeline.dart';
 import 'package:secpat_mobile/features/tasks/presentation/widgets/slide_action_dock.dart';
@@ -26,6 +27,7 @@ DutyAssignment _assignment({
   required String id,
   required DateTime starts,
   required DateTime ends,
+  List<AssignmentRoute>? routes,
 }) =>
     DutyAssignment(
       assignmentId: id,
@@ -46,6 +48,14 @@ DutyAssignment _assignment({
       scheduleStatus: 'active',
       earlyStartMinutes: 30,
       lateGraceMinutes: 15,
+      routes: routes ??
+          [
+            AssignmentRoute(
+              routeId: 'route-1',
+              routeName: 'Rute $id',
+              expectedPatrolCount: 2,
+            ),
+          ],
     );
 
 void main() {
@@ -80,21 +90,21 @@ void main() {
 
   Widget tab({
     ValueChanged<DutyAssignment>? onCheckIn,
-    ValueChanged<DutyAssignment>? onStartRound,
+    StartRouteCallback? onStartRound,
     VoidCallback? onCompleteRound,
-    Stream<Map<String, int>>? rounds,
+    Stream<Map<String, RouteRoundProgress>>? progress,
     bool onDuty = true,
     ValueChanged<bool>? onSetOnDuty,
   }) =>
       TasksTab(
         onScan: (_) {},
         onCheckIn: onCheckIn ?? (_) {},
-        onStartRound: onStartRound ?? (_) {},
+        onStartRound: onStartRound ?? (_, __) {},
         onCompleteRound: onCompleteRound ?? () {},
         onCheckOut: () {},
         onDuty: onDuty,
         onSetOnDuty: onSetOnDuty ?? (_) {},
-        completedRoundsByAssignment: rounds,
+        routeProgress: progress,
       );
 
   testWidgets('kartu Siap menampilkan tombol mulai dan kartu Terlewat tidak',
@@ -124,10 +134,10 @@ void main() {
 
     expect(find.text('Siap'), findsOneWidget);
     expect(find.text('Terlewat'), findsOneWidget);
-    expect(find.text('Mulai'), findsOneWidget);
+    expect(find.text('Mulai tugas'), findsOneWidget);
   });
 
-  testWidgets('kartu dengan putaran selesai menawarkan patroli ulang',
+  testWidgets('kartu menampilkan progres putaran per rute',
       (tester) async {
     final now = DateTime.now().toUtc();
     whenListen(
@@ -144,15 +154,18 @@ void main() {
       ),
     );
     await tester.pumpWidget(
-      wrap(tab(rounds: Stream.value(const {'ready': 1}))),
+      wrap(tab(progress: Stream.value(const {
+        'ready|route-1': RouteRoundProgress(completedRounds: 1),
+      }))),
     );
     await tester.pump();
 
-    expect(find.text('Patroli Ulang'), findsOneWidget);
-    expect(find.text('1 dari 2 putaran selesai'), findsOneWidget);
+    expect(find.text('1/2 putaran'), findsOneWidget);
+    expect(find.text('Mulai tugas'), findsOneWidget);
   });
 
-  testWidgets('target putaran tercapai menampilkan selesai', (tester) async {
+  testWidgets('target putaran tercapai ditandai selesai tanpa ulangi',
+      (tester) async {
     final now = DateTime.now().toUtc();
     whenListen(
       dutyBloc,
@@ -176,16 +189,18 @@ void main() {
       ),
     );
     await tester.pumpWidget(
-      wrap(tab(rounds: Stream.value(const {'ready': 2}))),
+      wrap(tab(progress: Stream.value(const {
+        'ready|route-1': RouteRoundProgress(completedRounds: 2),
+      }))),
     );
     await tester.pump();
 
-    expect(find.text('Semua Putaran Selesai'), findsOneWidget);
-    final button = tester.widget<FilledButton>(find.byType(FilledButton));
-    expect(button.onPressed, isNull);
+    expect(find.text('Selesai'), findsOneWidget);
+    expect(find.text('Ulangi'), findsNothing);
+    expect(find.text('Mulai patroli'), findsNothing);
   });
 
-  testWidgets('kartu dengan target tercapai menampilkan selesai nonaktif',
+  testWidgets('kartu dengan target tercapai tetap bisa dipilih',
       (tester) async {
     final now = DateTime.now().toUtc();
     whenListen(
@@ -203,13 +218,15 @@ void main() {
     );
 
     await tester.pumpWidget(
-      wrap(tab(rounds: Stream.value(const {'ready': 2}))),
+      wrap(tab(progress: Stream.value(const {
+        'ready|route-1': RouteRoundProgress(completedRounds: 2),
+      }))),
     );
     await tester.pump();
 
-    expect(find.text('Selesai'), findsOneWidget);
+    expect(find.text('2/2 putaran · target tercapai'), findsOneWidget);
     final button = tester.widget<FilledButton>(find.byType(FilledButton));
-    expect(button.onPressed, isNull);
+    expect(button.onPressed, isNotNull);
   });
 
   testWidgets('tombol mulai patroli memakai assignment aktif dan konfirmasi',
@@ -237,20 +254,30 @@ void main() {
     );
 
     DutyAssignment? started;
-    await tester.pumpWidget(wrap(tab(onStartRound: (a) => started = a)));
+    AssignmentRoute? startedRoute;
+    await tester.pumpWidget(
+      wrap(tab(onStartRound: (a, route) {
+        started = a;
+        startedRoute = route;
+      })),
+    );
     await tester.pump();
 
-    expect(find.text('Mulai Patroli'), findsOneWidget);
-    await tester.tap(find.text('Mulai Patroli'));
+    expect(find.text('Mulai patroli'), findsOneWidget);
+    await tester.tap(find.text('Mulai patroli'));
     await tester.pump();
 
     expect(find.text('Mulai patroli?'), findsOneWidget);
     expect(started, isNull);
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Mulai'));
+    await tester.tap(find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.widgetWithText(FilledButton, 'Mulai patroli'),
+    ));
     await tester.pump();
 
     expect(started?.assignmentId, 'ready');
+    expect(startedRoute?.routeId, 'route-1');
   });
 
   testWidgets('tidak ada dock aktif saat jadwal terlewat', (tester) async {
@@ -294,12 +321,14 @@ void main() {
     );
 
     await tester.pumpWidget(
-      wrap(tab(rounds: Stream.value(const {'ready': 2}))),
+      wrap(tab(progress: Stream.value(const {
+        'ready|route-1': RouteRoundProgress(completedRounds: 2),
+      }))),
     );
     await tester.pump();
 
     expect(find.byType(SlideActionDock), findsNothing);
-    expect(find.text('Selesai'), findsOneWidget);
+    expect(find.text('2/2 putaran · target tercapai'), findsOneWidget);
   });
 
   testWidgets('saat off duty, slider menawarkan On Duty dan mulai nonaktif',
@@ -358,7 +387,7 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(find.text('Mulai'));
+    await tester.tap(find.text('Mulai tugas'));
     await tester.pump();
 
     expect(checkedIn?.assignmentId, 'ready');
@@ -493,5 +522,71 @@ void main() {
     await tester.pump();
 
     expect(find.text('Tidak ada jadwal patroli hari ini.'), findsOneWidget);
+  });
+
+  testWidgets('rute lain nonaktif saat satu rute berjalan',
+      (tester) async {
+    final now = DateTime.now().toUtc();
+    whenListen(
+      dutyBloc,
+      const Stream<DutyState>.empty(),
+      initialState: SchedulesLoaded(
+        schedules: [
+          _assignment(
+            id: 'ready',
+            starts: now.subtract(const Duration(hours: 1)),
+            ends: now.add(const Duration(hours: 4)),
+            routes: const [
+              AssignmentRoute(
+                routeId: 'route-1',
+                routeName: 'Rute Satu',
+                expectedPatrolCount: 2,
+              ),
+              AssignmentRoute(
+                routeId: 'route-2',
+                routeName: 'Rute Dua',
+                expectedPatrolCount: 1,
+              ),
+            ],
+          ),
+        ],
+        activeDutySession: DutySession(
+          id: 'ds-1',
+          assignmentId: 'ready',
+          guardUserId: 'guard-1',
+          deviceId: 'dev-1',
+          status: 'active',
+          checkInDeviceAt: now,
+        ),
+      ),
+    );
+    whenListen(
+      patrolBloc,
+      const Stream<PatrolState>.empty(),
+      initialState: PatrolActive(
+        patrolSession: const PatrolSession(
+          id: 'ps-1',
+          dutySessionId: 'ds-1',
+          guardUserId: 'guard-1',
+          assignmentId: 'ready',
+          routeId: 'route-1',
+          routeVersionSnapshot: 1,
+          runNumber: 1,
+          sequenceModeSnapshot: 'fixed',
+          status: 'active',
+        ),
+        routeCheckpoints: const [],
+        completedEvents: const [],
+      ),
+    );
+
+    await tester.pumpWidget(wrap(tab()));
+    await tester.pump();
+
+    expect(find.text('Berjalan'), findsOneWidget);
+    final otherRoute = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Mulai patroli'),
+    );
+    expect(otherRoute.onPressed, isNull);
   });
 }

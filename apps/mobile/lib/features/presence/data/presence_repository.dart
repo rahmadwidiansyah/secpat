@@ -33,6 +33,23 @@ class PresenceRepository {
     return raw == '1';
   }
 
+  /// Reads the server's view of this guard's presence so the header badge
+  /// does not stay stale after the app resumes. Falls back to the locally
+  /// stored state when offline.
+  Future<bool> refresh() async {
+    try {
+      final response = await _apiClient.get<Map<String, dynamic>>(
+        '/api/v1/presence',
+      );
+      final data = response.data?['data'];
+      final online = data is Map && data['online'] == true;
+      await _database.syncStateDao.setSyncState(_stateKey, online ? '1' : '0');
+      return online;
+    } catch (_) {
+      return isOnDuty();
+    }
+  }
+
   Future<PresenceResult> setOnDuty(bool online) async {
     if (!online) {
       try {

@@ -2,6 +2,24 @@
 /// screens stay free of database dependencies and can be tested with fakes.
 library;
 
+/// One route inside a schedule entry, with its own target and progress.
+class ScheduleRouteTask {
+  const ScheduleRouteTask({
+    required this.routeId,
+    required this.routeName,
+    required this.expectedRounds,
+    required this.completedRounds,
+  });
+
+  final String routeId;
+  final String routeName;
+  final int expectedRounds;
+  final int completedRounds;
+
+  bool get targetReached =>
+      expectedRounds > 0 && completedRounds >= expectedRounds;
+}
+
 /// One schedule assignment in the full task list.
 class ScheduleTaskEntry {
   const ScheduleTaskEntry({
@@ -13,6 +31,7 @@ class ScheduleTaskEntry {
     required this.status,
     required this.expectedRounds,
     required this.completedRounds,
+    this.routes = const [],
   });
 
   final String assignmentId;
@@ -25,6 +44,9 @@ class ScheduleTaskEntry {
   final String status;
   final int expectedRounds;
   final int completedRounds;
+
+  /// Per-route targets; empty for older cached rows.
+  final List<ScheduleRouteTask> routes;
 
   bool get targetReached =>
       expectedRounds > 0 && completedRounds >= expectedRounds;

@@ -104,16 +104,18 @@ class _IncidentPhotoSectionState extends State<IncidentPhotoSection> {
             fileSize: captured.sizeBytes,
           ),
         ];
-        _busy = false;
       });
       widget.onPhotosChanged(_photos);
     } catch (_) {
       if (mounted) {
-        _setBusy(false);
         setState(() {
           _error = 'Gagal mengambil foto. Coba lagi.';
         });
       }
+    } finally {
+      // Always release the form: a cancelled camera or a thrown error used to
+      // leave the parent's busy flag stuck, disabling "Simpan Laporan".
+      if (mounted) _setBusy(false);
     }
   }
 

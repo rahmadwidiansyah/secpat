@@ -41,7 +41,7 @@ class IdentityHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final glass = GlassColors.of(context);
-    final isOnDuty = dutyLabel.startsWith('Bertugas');
+    final isOnDuty = dutyLabel == 'On';
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 8, 4),

@@ -4,6 +4,22 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/glass_card.dart';
 import '../../../../core/widgets/page_header.dart';
 
+/// One route's target inside the today's-target summary.
+class TargetRouteProgress {
+  const TargetRouteProgress({
+    required this.routeName,
+    required this.expectedRounds,
+    required this.completedRounds,
+  });
+
+  final String routeName;
+  final int expectedRounds;
+  final int completedRounds;
+
+  bool get targetReached =>
+      expectedRounds > 0 && completedRounds >= expectedRounds;
+}
+
 /// "Target & Pencapaian" for today. Shows only values the app can prove from
 /// local data; discipline points are omitted until the server provides them.
 class TargetsScreen extends StatelessWidget {
@@ -14,6 +30,7 @@ class TargetsScreen extends StatelessWidget {
     required this.requiredCheckpoints,
     required this.doneCheckpoints,
     this.assignmentName,
+    this.routes = const [],
   });
 
   final int expectedRounds;
@@ -21,6 +38,9 @@ class TargetsScreen extends StatelessWidget {
   final int requiredCheckpoints;
   final int doneCheckpoints;
   final String? assignmentName;
+
+  /// Per-route targets; empty falls back to the aggregate numbers.
+  final List<TargetRouteProgress> routes;
 
   bool get _hasAssignment => assignmentName != null || expectedRounds > 0;
 
@@ -84,6 +104,36 @@ class TargetsScreen extends StatelessWidget {
                               backgroundColor: glass.input,
                             ),
                           ),
+                          if (routes.isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            for (final route in routes)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 3),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        route.routeName,
+                                        style: TextStyle(
+                                          color: glass.textSecondary,
+                                          fontSize: 11.5,
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      '${route.completedRounds}/${route.expectedRounds} putaran'
+                                      '${route.targetReached ? ' · target tercapai' : ''}',
+                                      style: TextStyle(
+                                        color: route.targetReached
+                                            ? glass.success
+                                            : glass.textMuted,
+                                        fontSize: 10.5,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
                         ],
                       ),
                     ),

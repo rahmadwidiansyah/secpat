@@ -46,6 +46,21 @@ class SatelliteTile {
   }
 }
 
+/// Kotak koordinat geografis sederhana untuk area satelit.
+class GeoBounds {
+  final double north;
+  final double south;
+  final double west;
+  final double east;
+
+  const GeoBounds({
+    required this.north,
+    required this.south,
+    required this.west,
+    required this.east,
+  });
+}
+
 /// Loads cached raster tiles for the compound so the map can run in satellite
 /// mode without a new map dependency.
 ///
@@ -57,29 +72,75 @@ class SatelliteTileLoader {
     Dio? dio,
     this.zoom = 19,
     this.maxTiles = 40,
+    this.contextZoom = 12,
+    this.contextMaxTiles = 120,
     this.urlTemplate =
         'https://server.arcgisonline.com/ArcGIS/rest/services/'
         'World_Imagery/MapServer/tile/{z}/{y}/{x}',
     this.attribution = '© Esri, Maxar, Earthstar Geographics',
   }) : _dio = dio ?? Dio();
 
+  /// Area Semarang, Demak, dan sekitarnya untuk latar konteks kota.
+  static const GeoBounds semarangDemakBounds = GeoBounds(
+    north: -6.8,
+    south: -7.3,
+    west: 110.2,
+    east: 110.8,
+  );
+
   final Dio _dio;
   final int zoom;
   final int maxTiles;
+  final int contextZoom;
+  final int contextMaxTiles;
   final String urlTemplate;
   final String attribution;
 
   final Map<String, ui.Image> _memory = {};
   final Map<String, List<Offset>> _planCorners = {};
+  List<String> _compoundKeys = const [];
+  List<String> _contextKeys = const [];
 
-  bool get hasTiles => _memory.isNotEmpty;
+  bool get hasTiles => _tilesFor(_compoundKeys).isNotEmpty;
+
+  /// Compound plus city context, context first so it paints underneath.
+  List<SatelliteTile> get tiles =>
+      _tilesFor([..._contextKeys, ..._compoundKeys]);
 
   Future<List<SatelliteTile>> load(SiteLayout layout) async {
-    if (hasTiles) return tiles;
+    final loaded = _tilesFor(_compoundKeys);
+    if (loaded.isNotEmpty) return loaded;
 
+    final keys = _keysForLayout(layout, zoom: zoom, maxTiles: maxTiles);
+    if (keys.isEmpty) return const [];
+    _compoundKeys = keys;
+    await _loadKeys(keys, layout);
+    return _tilesFor(keys);
+  }
+
+  /// Low-zoom city backdrop, loaded on demand when the camera zooms out.
+  Future<List<SatelliteTile>> loadContext(SiteLayout layout) async {
+    final loaded = _tilesFor(_contextKeys);
+    if (loaded.isNotEmpty) return loaded;
+
+    final keys = _keysForGeoBounds(
+      zoom: contextZoom,
+      maxTiles: contextMaxTiles,
+      bounds: semarangDemakBounds,
+    );
+    if (keys.isEmpty) return const [];
+    _contextKeys = keys;
+    await _loadKeys(keys, layout);
+    return _tilesFor(keys);
+  }
+
+  List<String> _keysForLayout(
+    SiteLayout layout, {
+    required int zoom,
+    required int maxTiles,
+  }) {
     final geo = layout.geo;
     if (geo == null) return const [];
-
     final bounds = layout.bounds;
     final corners = [
       geo.geoFromPlan(Offset(bounds.minX, bounds.minY)),
@@ -89,16 +150,28 @@ class SatelliteTileLoader {
     ];
     final lats = corners.map((c) => c.latitude);
     final lngs = corners.map((c) => c.longitude);
-    final north = lats.reduce(math.max);
-    final south = lats.reduce(math.min);
-    final west = lngs.reduce(math.min);
-    final east = lngs.reduce(math.max);
+    return _keysForGeoBounds(
+      zoom: zoom,
+      maxTiles: maxTiles,
+      bounds: GeoBounds(
+        north: lats.reduce(math.max),
+        south: lats.reduce(math.min),
+        west: lngs.reduce(math.min),
+        east: lngs.reduce(math.max),
+      ),
+    );
+  }
 
+  List<String> _keysForGeoBounds({
+    required int zoom,
+    required int maxTiles,
+    required GeoBounds bounds,
+  }) {
     final n = math.pow(2, zoom).toDouble();
-    final minX = _tileX(west, n) - 1;
-    final maxX = _tileX(east, n) + 1;
-    final minY = _tileY(north, n) - 1;
-    final maxY = _tileY(south, n) + 1;
+    final minX = _tileX(bounds.west, n) - 1;
+    final maxX = _tileX(bounds.east, n) + 1;
+    final minY = _tileY(bounds.north, n) - 1;
+    final maxY = _tileY(bounds.south, n) + 1;
 
     final keys = <String>[];
     for (var tx = minX; tx <= maxX; tx++) {
@@ -109,23 +182,21 @@ class SatelliteTileLoader {
     if (keys.length > maxTiles) {
       keys.removeRange(maxTiles, keys.length);
     }
+    return keys;
+  }
 
+  Future<void> _loadKeys(List<String> keys, SiteLayout layout) async {
     final directory = await _cacheDirectory();
     await Future.wait(
       keys.map((key) => _loadTile(key, directory, layout)),
       eagerError: false,
     );
-
-    final ordered = [..._planCorners.entries]..sort((a, b) => a.key.compareTo(b.key));
-    return [
-      for (final entry in ordered)
-        if (_memory[entry.key] != null) _tile(entry.key, entry.value),
-    ];
   }
 
-  List<SatelliteTile> get tiles => [
-    for (final entry in _planCorners.entries)
-      if (_memory[entry.key] != null) _tile(entry.key, entry.value),
+  List<SatelliteTile> _tilesFor(List<String> keys) => [
+    for (final key in keys)
+      if (_memory[key] != null && _planCorners[key] != null)
+        _tile(key, _planCorners[key]!),
   ];
 
   SatelliteTile _tile(String key, List<Offset> corners) => SatelliteTile(
