@@ -20,17 +20,8 @@ void main() {
     _incident('resolved', 'resolved'),
   ];
 
-  test('Diproses tidak memuat acknowledged atau verified secara default', () {
+  test('Diproses memuat verified dan in_progress, bukan acknowledged', () {
     final result = applyIncidentFilter(items, IncidentFilter.inProgress);
-    expect(result.map((i) => i.id), ['in-progress']);
-  });
-
-  test('verified hanya masuk Diproses setelah keputusan Q-09', () {
-    final result = applyIncidentFilter(
-      items,
-      IncidentFilter.inProgress,
-      includeVerifiedInProgress: true,
-    );
     expect(result.map((i) => i.id), ['verified', 'in-progress']);
   });
 
