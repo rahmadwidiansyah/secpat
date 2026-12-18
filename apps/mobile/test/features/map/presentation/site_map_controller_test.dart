@@ -108,4 +108,27 @@ void main() {
 
     expect(controller.camera.zoom, lessThan(1));
   });
+
+  test('gesture gabungan menerapkan zoom, rotasi, tilt, dan pan sekali', () {
+    final controller = SiteMapController.forTesting(_snapshot());
+    controller.updateViewport(const Size(400, 700));
+    controller.setZoom(1);
+    controller.setYaw(0);
+    final panX = controller.camera.panX;
+    final panY = controller.camera.panY;
+
+    controller.applyGesture(
+      zoom: 2,
+      yaw: 0.3,
+      tiltDelta: -0.5,
+      pan: const Offset(10, 20),
+    );
+
+    expect(controller.camera.zoom, 2);
+    expect(controller.camera.yaw, 0.3);
+    expect(controller.camera.is3D, isTrue);
+    expect(controller.camera.pitch, lessThan(1.2));
+    expect(controller.camera.panX, isNot(panX));
+    expect(controller.camera.panY, isNot(panY));
+  });
 }

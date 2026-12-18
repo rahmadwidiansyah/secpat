@@ -4,9 +4,9 @@ import '../../../../core/theme/app_theme.dart';
 import '../site_map_controller.dart';
 import '../site_map_painter.dart';
 
-/// The painted map plus its gestures: one finger pans, two fingers pinch to
-/// zoom, and a tap selects a pin. Tilt and rotation stay on the toolbar so a
-/// stray drag can never flip or spin the map away.
+/// The painted map plus its gestures: one finger pans; two fingers pinch to
+/// zoom, twist to rotate, and swipe vertically to tilt between 2D and 3D. A tap
+/// selects a pin.
 class SiteMapView extends StatefulWidget {
   const SiteMapView({super.key, required this.controller});
 
@@ -18,19 +18,25 @@ class SiteMapView extends StatefulWidget {
 
 class _SiteMapViewState extends State<SiteMapView> {
   double _startZoom = 1;
+  double _startYaw = 0;
 
   void _onScaleStart(ScaleStartDetails details) {
     _startZoom = widget.controller.camera.zoom;
+    _startYaw = widget.controller.camera.yaw;
   }
 
   void _onScaleUpdate(ScaleUpdateDetails details) {
     final controller = widget.controller;
     if (details.pointerCount >= 2) {
-      if (details.scale > 0) {
-        controller.setZoom(_startZoom * details.scale);
-      }
+      final dy = details.focalPointDelta.dy;
+      controller.applyGesture(
+        zoom: details.scale > 0 ? _startZoom * details.scale : null,
+        yaw: _startYaw + details.rotation,
+        tiltDelta: dy.abs() > 0.5 ? -dy * 0.0025 : null,
+        pan: Offset(details.focalPointDelta.dx, 0),
+      );
     } else {
-      controller.panBy(details.focalPointDelta);
+      controller.applyGesture(pan: details.focalPointDelta);
     }
   }
 

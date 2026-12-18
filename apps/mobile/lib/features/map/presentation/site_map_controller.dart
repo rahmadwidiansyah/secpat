@@ -302,6 +302,34 @@ class SiteMapController extends ChangeNotifier {
     }
   }
 
+  /// Applies one gesture frame in a single camera update so pinch, twist, and
+  /// tilt do not each rebuild the map separately.
+  void applyGesture({
+    double? zoom,
+    double? yaw,
+    double? tiltDelta,
+    Offset? pan,
+  }) {
+    _userAdjusted = true;
+    _gestureHintVisible = false;
+    var next = _camera;
+    if (zoom != null) next = next.copyWith(zoom: zoom);
+    if (yaw != null) next = next.copyWith(yaw: yaw);
+    if (tiltDelta != null) {
+      final pitch = (next.pitch + tiltDelta).clamp(0.62, 1.54);
+      next = next.copyWith(pitch: pitch, is3D: pitch < 1.2);
+    }
+    if (pan != null) {
+      next = next.copyWith(
+        panX: next.panX + pan.dx,
+        panY: next.panY + pan.dy,
+      );
+    }
+    _camera = _clampCamera(next);
+    _maybeLoadContext();
+    notifyListeners();
+  }
+
   void resetCamera() {
     _userAdjusted = false;
     _camera = _camera.is3D ? mapCamera3D : mapCamera2D;
