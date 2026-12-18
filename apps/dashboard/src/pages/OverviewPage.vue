@@ -15,6 +15,7 @@ import {
   UserCheck,
 } from '@lucide/vue';
 import { getOverview } from '../api/overview';
+import { OVERVIEW_REFRESH_MS } from '../lib/refreshCadence';
 import { formatDateTime } from '../lib/datetime';
 import { formatStatusLabel, statusBadgeClass } from '../lib/status';
 import PageTopbar from '../components/layout/PageTopbar.vue';
@@ -34,7 +35,7 @@ const localDate = computed(() => {
 const { data, isLoading, isError, isFetching, refetch } = useQuery({
   queryKey: ['overview', localDate],
   queryFn: () => getOverview(localDate.value),
-  refetchInterval: 30000,
+  refetchInterval: OVERVIEW_REFRESH_MS,
   refetchIntervalInBackground: false,
   staleTime: 10000,
 });

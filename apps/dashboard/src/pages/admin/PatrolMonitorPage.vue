@@ -7,6 +7,7 @@ import { listPatrolSessions, type PatrolFilters, type PatrolSessionRow } from '.
 import { formatDateTime } from '../../lib/datetime';
 import { formatStatusLabel, statusBadgeClass } from '../../lib/status';
 import PageTopbar from '../../components/layout/PageTopbar.vue';
+import { OPERATIONAL_MONITOR_REFRESH_MS } from '../../lib/refreshCadence';
 import EmptyState from '../../components/state/EmptyState.vue';
 import ErrorState from '../../components/state/ErrorState.vue';
 import LoadingState from '../../components/state/LoadingState.vue';
@@ -66,7 +67,7 @@ onMounted(async () => {
   // still clear the timer.
   refreshTimer = setInterval(() => {
     if (!disposed && document.visibilityState === 'visible') load(true);
-  }, 15000);
+  }, OPERATIONAL_MONITOR_REFRESH_MS);
   await load();
   const [guardList, routeList] = await Promise.allSettled([
     admin.list('/admin/guards', { per_page: 100 }),
