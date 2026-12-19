@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 
 describe('AppShell nested route rendering contract', () => {
   const source = readFileSync(resolve(process.cwd(), 'src/layouts/AppShell.vue'), 'utf8');
+  const styles = readFileSync(resolve(process.cwd(), 'src/styles.css'), 'utf8');
 
   it('renders child routes through RouterView instead of an empty slot', () => {
     expect(source).toMatch(/import \{[^}]*RouterView[^}]*\} from 'vue-router'/);
@@ -25,5 +26,22 @@ describe('AppShell nested route rendering contract', () => {
     expect(source).toContain('id="primary-sidebar"');
     expect(source).toContain("event.key === 'Escape'");
     expect(source).toContain("event.key !== 'Tab'");
+  });
+
+  it('groups configuration links under one aligned hierarchy with an accessible toggle', () => {
+    expect(source).toContain('aria-controls="config-nav"');
+    expect(source).toContain('id="config-nav"');
+    expect(source).toContain('class="nav-subgroup"');
+    expect(source).toContain('class="nav-sublist"');
+    expect(source).not.toContain('nav-item-sub');
+    expect(source).not.toContain("transition: 'transform 0.2s'");
+  });
+
+  it('uses the unified sidebar styles for active items and the theme switch', () => {
+    expect(styles).toContain('--nav-active-bg');
+    expect(styles).toContain('--nav-active-border');
+    expect(styles).toContain('.nav-label-toggle.is-active');
+    expect(styles).not.toContain('inset 2px 0 0 var(--text-primary)');
+    expect(styles).toContain('[data-theme="dark"] .switch-dot');
   });
 });

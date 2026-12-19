@@ -19,7 +19,6 @@ import {
   ScanFace,
   Settings,
   ShieldAlert,
-  Sun,
   Smartphone,
   UserCheck,
 } from '@lucide/vue';
@@ -205,61 +204,83 @@ async function doLogout() {
           <button
             type="button"
             class="nav-label nav-label-toggle"
+            :class="{ 'is-active': isConfigActive }"
             :aria-expanded="configOpen"
+            aria-controls="config-nav"
             @click="configOpen = !configOpen"
           >
-            Konfigurasi
+            <span>Konfigurasi</span>
             <ChevronDown
               class="icon-xs nav-chevron"
-              :style="{ transform: configOpen ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.2s' }"
+              :class="{ 'is-open': configOpen }"
               aria-hidden="true"
             />
           </button>
 
-          <template v-if="configOpen">
-            <span class="nav-sublabel">Jadwal &amp; penugasan</span>
-            <RouterLink class="nav-item" data-short="SHF" to="/admin/shifts">
-              <Compass class="icon-sm" aria-hidden="true" /> Shift
-            </RouterLink>
-            <RouterLink class="nav-item nav-item-sub" data-short="JAD" to="/admin/schedules">
-              <Calendar class="icon-sm" aria-hidden="true" /> Jadwal
-            </RouterLink>
+          <div v-show="configOpen" id="config-nav" class="nav-config">
+            <div class="nav-subgroup">
+              <span class="nav-sublabel">Jadwal &amp; penugasan</span>
+              <div class="nav-sublist">
+                <RouterLink class="nav-item" data-short="SHF" to="/admin/shifts">
+                  <Compass class="icon-sm" aria-hidden="true" /> Shift
+                </RouterLink>
+                <RouterLink class="nav-item" data-short="JAD" to="/admin/schedules">
+                  <Calendar class="icon-sm" aria-hidden="true" /> Jadwal
+                </RouterLink>
+              </div>
+            </div>
 
-            <span class="nav-sublabel">Rute &amp; titik</span>
-            <RouterLink class="nav-item" data-short="RUT" to="/admin/routes">
-              <Route class="icon-sm" aria-hidden="true" /> Rute
-            </RouterLink>
-            <RouterLink class="nav-item nav-item-sub" data-short="CHK" to="/admin/checkpoints">
-              <MapPin class="icon-sm" aria-hidden="true" /> Checkpoint
-            </RouterLink>
-            <RouterLink class="nav-item nav-item-sub" data-short="QR" to="/admin/qr-codes">
-              <QrCode class="icon-sm" aria-hidden="true" /> QR Code
-            </RouterLink>
+            <div class="nav-subgroup">
+              <span class="nav-sublabel">Rute &amp; titik</span>
+              <div class="nav-sublist">
+                <RouterLink class="nav-item" data-short="RUT" to="/admin/routes">
+                  <Route class="icon-sm" aria-hidden="true" /> Rute
+                </RouterLink>
+                <RouterLink class="nav-item" data-short="CHK" to="/admin/checkpoints">
+                  <MapPin class="icon-sm" aria-hidden="true" /> Checkpoint
+                </RouterLink>
+                <RouterLink class="nav-item" data-short="QR" to="/admin/qr-codes">
+                  <QrCode class="icon-sm" aria-hidden="true" /> QR Code
+                </RouterLink>
+              </div>
+            </div>
 
-            <span class="nav-sublabel">Lokasi</span>
-            <RouterLink class="nav-item" data-short="GED" to="/admin/buildings">
-              <Map class="icon-sm" aria-hidden="true" /> Gedung
-            </RouterLink>
-            <RouterLink class="nav-item nav-item-sub" data-short="DIR" to="/admin/directory">
-              <Building class="icon-sm" aria-hidden="true" /> Direktori
-            </RouterLink>
-            <RouterLink class="nav-item nav-item-sub" data-short="ZON" to="/admin/zones">
-              <Layers class="icon-sm" aria-hidden="true" /> Zona
-            </RouterLink>
+            <div class="nav-subgroup">
+              <span class="nav-sublabel">Lokasi</span>
+              <div class="nav-sublist">
+                <RouterLink class="nav-item" data-short="GED" to="/admin/buildings">
+                  <Map class="icon-sm" aria-hidden="true" /> Gedung
+                </RouterLink>
+                <RouterLink class="nav-item" data-short="DIR" to="/admin/directory">
+                  <Building class="icon-sm" aria-hidden="true" /> Direktori
+                </RouterLink>
+                <RouterLink class="nav-item" data-short="ZON" to="/admin/zones">
+                  <Layers class="icon-sm" aria-hidden="true" /> Zona
+                </RouterLink>
+              </div>
+            </div>
 
-            <span class="nav-sublabel">SDM &amp; perangkat</span>
-            <RouterLink class="nav-item" data-short="SPD" to="/admin/guards">
-              <UserCheck class="icon-sm" aria-hidden="true" /> Satpam
-            </RouterLink>
-            <RouterLink class="nav-item nav-item-sub" data-short="DEV" to="/admin/devices">
-              <Smartphone class="icon-sm" aria-hidden="true" /> Perangkat
-            </RouterLink>
+            <div class="nav-subgroup">
+              <span class="nav-sublabel">SDM &amp; perangkat</span>
+              <div class="nav-sublist">
+                <RouterLink class="nav-item" data-short="SPD" to="/admin/guards">
+                  <UserCheck class="icon-sm" aria-hidden="true" /> Satpam
+                </RouterLink>
+                <RouterLink class="nav-item" data-short="DEV" to="/admin/devices">
+                  <Smartphone class="icon-sm" aria-hidden="true" /> Perangkat
+                </RouterLink>
+              </div>
+            </div>
 
-            <span class="nav-sublabel">Sistem</span>
-            <RouterLink class="nav-item" data-short="SET" to="/admin/settings">
-              <Settings class="icon-sm" aria-hidden="true" /> Pengaturan
-            </RouterLink>
-          </template>
+            <div class="nav-subgroup">
+              <span class="nav-sublabel">Sistem</span>
+              <div class="nav-sublist">
+                <RouterLink class="nav-item" data-short="SET" to="/admin/settings">
+                  <Settings class="icon-sm" aria-hidden="true" /> Pengaturan
+                </RouterLink>
+              </div>
+            </div>
+          </div>
         </div>
 
         <!-- Group 3: Laporan & audit -->
@@ -286,11 +307,10 @@ async function doLogout() {
           @click="toggleTheme"
         >
           <span class="theme-label">
-            <Moon v-if="isDark" class="icon-xs" aria-hidden="true" />
-            <Sun v-else class="icon-xs" aria-hidden="true" />
-            {{ isDark ? 'Mode Gelap' : 'Mode Terang' }}
+            <Moon class="icon-xs" aria-hidden="true" />
+            Mode gelap
           </span>
-          <span class="switch-pill"><span class="switch-dot" /></span>
+          <span class="switch-pill" aria-hidden="true"><span class="switch-dot" /></span>
         </button>
 
         <div class="user-chip">
@@ -312,24 +332,3 @@ async function doLogout() {
     </div>
   </div>
 </template>
-
-<style scoped>
-.nav-label-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  min-height: 34px;
-  background: none;
-  border: none;
-  padding: 8px 10px;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  font: inherit;
-  color: inherit;
-}
-.nav-label-toggle:hover {
-  background: var(--glass-input);
-  color: var(--text-primary);
-}
-</style>
