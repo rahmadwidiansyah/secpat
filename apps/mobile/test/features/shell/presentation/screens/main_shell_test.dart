@@ -4,7 +4,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
-import 'package:secpat_mobile/core/database/app_database.dart' hide SyncState, User;
+import 'package:secpat_mobile/core/database/app_database.dart' hide Incident, SyncState, User;
+import 'package:secpat_mobile/core/notifications/incident_deep_links.dart';
 import 'package:secpat_mobile/features/auth/domain/entities/user.dart';
 import 'package:secpat_mobile/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:secpat_mobile/features/auth/presentation/bloc/auth_state.dart';
@@ -13,7 +14,10 @@ import 'package:secpat_mobile/features/duty/presentation/bloc/duty_event.dart';
 import 'package:secpat_mobile/features/duty/presentation/bloc/duty_state.dart';
 import 'package:secpat_mobile/features/incident/presentation/bloc/incident_bloc.dart';
 import 'package:secpat_mobile/features/incident/data/repositories/sos_repository.dart';
+import 'package:secpat_mobile/features/incident/data/models/incident_detail.dart';
+import 'package:secpat_mobile/features/incident/domain/entities/incident.dart';
 import 'package:secpat_mobile/features/incident/domain/repositories/incident_repository.dart';
+import 'package:secpat_mobile/features/incident/presentation/widgets/incident_detail_sheet.dart';
 import 'package:secpat_mobile/features/map/presentation/screens/map_tab.dart';
 import 'package:secpat_mobile/features/patrol/presentation/bloc/patrol_bloc.dart';
 import 'package:secpat_mobile/features/patrol/presentation/bloc/patrol_event.dart';
@@ -117,7 +121,7 @@ void main() {
         )).thenAnswer((_) async => []);
   });
 
-  Widget harness({AppDatabase? database}) {
+  Widget harness({AppDatabase? database, IncidentDeepLinks? deepLinks}) {
     return MultiBlocProvider(
       providers: [
         BlocProvider<AuthBloc>.value(value: authBloc),
@@ -132,7 +136,9 @@ void main() {
           RepositoryProvider<PresenceRepository>.value(value: presenceRepository),
           RepositoryProvider<SosRepository>.value(value: sosRepository),
         ],
-        child: MaterialApp(home: MainShell(database: database)),
+        child: MaterialApp(
+          home: MainShell(database: database, deepLinks: deepLinks),
+        ),
       ),
     );
   }
@@ -312,5 +318,35 @@ void main() {
     await tester.pump();
 
     expect(find.text('1/2'), findsOneWidget);
+  });
+
+  testWidgets('deep-link notifikasi membuka detail insiden by id',
+      (tester) async {
+    final links = IncidentDeepLinks();
+    addTearDown(links.dispose);
+    when(() => incidentRepository.getIncidentDetail('inc-99')).thenAnswer(
+      (_) async => IncidentDetail(
+        incident: Incident(
+          id: 'inc-99',
+          title: 'Pagar timur rusak',
+          description: 'Laporan uji',
+          status: 'submitted',
+          reporterUserId: 'guard-1',
+          idempotencyKey: 'idem-99',
+        ),
+        isUrgent: true,
+      ),
+    );
+
+    await tester.pumpWidget(harness(deepLinks: links));
+    await tester.pump();
+
+    links.open('inc-99');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    verify(() => incidentRepository.getIncidentDetail('inc-99')).called(1);
+    expect(find.byType(IncidentDetailSheet), findsOneWidget);
+    expect(find.text('Pagar timur rusak'), findsWidgets);
   });
 }

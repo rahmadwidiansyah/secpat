@@ -273,8 +273,8 @@ class _GestureHint extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              'Geser 1 jari: pindah · Cubit 2 jari: zoom · '
-              'Tombol kanan: 2D–3D dan rotasi',
+              'Geser 1 jari: pindah · Cubit/putar 2 jari: zoom & rotasi · '
+              'Geser vertikal 2 jari: 2D–3D',
               style: TextStyle(color: glass.textMuted, fontSize: 10.5),
             ),
           ),

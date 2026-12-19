@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/database/app_database.dart' hide AssignmentRoute, SyncState;
+import '../../../../core/notifications/incident_deep_links.dart';
 import '../../../../core/security/secure_storage.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../auth/presentation/bloc/auth_bloc.dart';
@@ -52,11 +53,15 @@ import '../widgets/shell_top_tabs.dart';
 import '../widgets/sync_banner.dart';
 
 class MainShell extends StatefulWidget {
-  const MainShell({super.key, this.database});
+  const MainShell({super.key, this.database, this.deepLinks});
 
   /// Optional so widget tests can mount the shell without a database; the map
   /// then renders an empty schematic.
   final AppDatabase? database;
+
+  /// Notification taps carry an incident id; the shell consumes it once it is
+  /// mounted and authenticated.
+  final IncidentDeepLinks? deepLinks;
 
   @override
   State<MainShell> createState() => _MainShellState();
@@ -71,6 +76,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   StreamSubscription<DutyState>? _dutySub;
   StreamSubscription<Map<String, dynamic>>? _positionSub;
   StreamSubscription<SyncState>? _syncSub;
+  StreamSubscription<String>? _deepLinkSub;
   SyncStatus? _lastSyncStatus;
 
   int _selectedIndex = 1;
@@ -89,6 +95,18 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    final deepLinks = widget.deepLinks;
+    if (deepLinks != null) {
+      _deepLinkSub = deepLinks.stream.listen(
+        (incidentId) => unawaited(_openIncidentDetailById(incidentId)),
+      );
+      final pending = deepLinks.takePending();
+      if (pending != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) unawaited(_openIncidentDetailById(pending));
+        });
+      }
+    }
     final database = widget.database;
     if (database == null) {
       _mapController = SiteMapController.forTesting(
@@ -279,6 +297,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     _dutySub?.cancel();
     _positionSub?.cancel();
     _syncSub?.cancel();
+    _deepLinkSub?.cancel();
     _mapController.dispose();
     super.dispose();
   }
@@ -653,10 +672,20 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _openIncidentDetail(MapPlacement placement) async {
+  Future<void> _openIncidentDetail(MapPlacement placement) {
+    return _openIncidentDetailById(
+      placement.id,
+      onRetry: () => _openIncidentDetail(placement),
+    );
+  }
+
+  Future<void> _openIncidentDetailById(
+    String incidentId, {
+    VoidCallback? onRetry,
+  }) async {
     final repository = context.read<IncidentRepository>();
     try {
-      final detail = await repository.getIncidentDetail(placement.id);
+      final detail = await repository.getIncidentDetail(incidentId);
       if (!mounted) return;
       await showModalBottomSheet<void>(
         context: context,
@@ -666,7 +695,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
           detail: detail,
           onClose: () => Navigator.of(sheetContext).maybePop(),
           onAcknowledge: () async {
-            await repository.acknowledgeIncident(placement.id);
+            await repository.acknowledgeIncident(incidentId);
             if (!mounted) return;
             Navigator.of(sheetContext).maybePop();
             context.read<IncidentBloc>().add(const RefreshUrgentIncidents());
@@ -679,7 +708,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       if (!mounted) return;
       showIncidentDetailError(
         context,
-        onRetry: () => _openIncidentDetail(placement),
+        onRetry: onRetry ?? () => _openIncidentDetailById(incidentId),
       );
     }
   }

@@ -8,6 +8,7 @@ import 'package:secpat_mobile/core/background/sync_worker.dart';
 import 'package:secpat_mobile/core/crypto/qr_key_material.dart';
 import 'package:secpat_mobile/core/notifications/fcm_route.dart';
 import 'package:secpat_mobile/core/notifications/fcm_service.dart';
+import 'package:secpat_mobile/core/notifications/incident_deep_links.dart';
 import 'package:secpat_mobile/core/notifications/urgent_alarm.dart';
 import 'package:secpat_mobile/core/database/app_database.dart' hide SyncState;
 import 'package:secpat_mobile/core/network/api_client.dart';
@@ -116,6 +117,7 @@ class _SecPatAppState extends State<SecPatApp> {
   PatrolState? _lastPatrolState;
   FcmService? _fcmService;
   final UrgentAlarm _urgentAlarm = UrgentAlarm();
+  final IncidentDeepLinks _incidentDeepLinks = IncidentDeepLinks();
   ConnectivitySyncBinder? _connectivitySyncBinder;
   Timer? _syncDebounce;
   Timer? _foregroundSyncTimer;
@@ -301,6 +303,9 @@ class _SecPatAppState extends State<SecPatApp> {
         _requestMasterSync();
         _startForegroundSync();
         unawaited(registerSyncWorkManager());
+        // Token yang gagal diunggah sebelum login dicoba ulang setelah sesi
+        // aktif sehingga HP ini tetap terdaftar untuk push insiden.
+        unawaited(_fcmService?.retryUpload());
       } else if (state is Unauthenticated) {
         _syncDebounce?.cancel();
         _foregroundSyncTimer?.cancel();
@@ -346,11 +351,11 @@ class _SecPatAppState extends State<SecPatApp> {
       onRoute: (route, data) {
         if (route == FcmRoute.openIncident) {
           _urgentAlarm.stop();
+          final incidentId = (data['incident_id'] ?? '').toString().trim();
+          if (incidentId.isNotEmpty) _incidentDeepLinks.open(incidentId);
         } else if (route == FcmRoute.pullUrgent) {
           _urgentAlarm.start();
         }
-        // Deep-link ke detail insiden dimiliki shell; di sini cukup segarkan
-        // inbox agar insiden yang dibuka dari notifikasi sudah tersedia.
         _incidentBloc.add(const RefreshUrgentIncidents());
       },
       uploadToken: (token) async {
@@ -435,6 +440,7 @@ class _SecPatAppState extends State<SecPatApp> {
     _incidentSyncSubscription?.cancel();
     _urgentAlarm.stop();
     unawaited(_fcmService?.dispose());
+    unawaited(_incidentDeepLinks.dispose());
     _connectivitySyncBinder?.stop();
     _authBloc.close();
     _dutyBloc.close();
@@ -472,7 +478,12 @@ class _SecPatAppState extends State<SecPatApp> {
             theme: buildAppTheme(Brightness.light),
             darkTheme: buildAppTheme(Brightness.dark),
             themeMode: _themeMode,
-            home: const AuthGate(),
+            home: AuthGate(
+              authenticatedBuilder: (_) => MainShell(
+                database: widget.database,
+                deepLinks: _incidentDeepLinks,
+              ),
+            ),
           ),
         ),
       ),

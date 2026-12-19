@@ -302,27 +302,56 @@ class SiteMapController extends ChangeNotifier {
     }
   }
 
-  /// Applies one gesture frame in a single camera update so pinch, twist, and
-  /// tilt do not each rebuild the map separately.
+  /// Plan point currently drawn under a viewport-local [point]. Gesture
+  /// handlers capture this at gesture start so zoom/rotate/tilt stay anchored
+  /// under the fingers rather than drifting around the center.
+  Offset? planAtScreen(Offset point) {
+    final size = _viewport;
+    if (size == null) return null;
+    return planForScreen(screen: point, camera: _camera, size: size);
+  }
+
+  /// Applies one gesture frame in a single camera update so pinch, twist,
+  /// pan, and tilt do not each rebuild the map separately.
+  ///
+  /// When [anchorPlan] and [anchorScreen] are given, the plan point that was
+  /// under the fingers at gesture start is projected onto the current finger
+  /// position [anchorScreen], keeping the map attached to the gesture.
   void applyGesture({
     double? zoom,
     double? yaw,
+    double? pitch,
     double? tiltDelta,
     Offset? pan,
+    Offset? anchorPlan,
+    Offset? anchorScreen,
   }) {
     _userAdjusted = true;
     _gestureHintVisible = false;
     var next = _camera;
     if (zoom != null) next = next.copyWith(zoom: zoom);
     if (yaw != null) next = next.copyWith(yaw: yaw);
-    if (tiltDelta != null) {
-      final pitch = (next.pitch + tiltDelta).clamp(0.62, 1.54);
-      next = next.copyWith(pitch: pitch, is3D: pitch < 1.2);
+    if (pitch != null) {
+      final clampedPitch = pitch.clamp(0.62, 1.54);
+      next = next.copyWith(pitch: clampedPitch, is3D: clampedPitch < 1.2);
+    } else if (tiltDelta != null) {
+      final clampedPitch = (next.pitch + tiltDelta).clamp(0.62, 1.54);
+      next = next.copyWith(pitch: clampedPitch, is3D: clampedPitch < 1.2);
     }
     if (pan != null) {
       next = next.copyWith(
         panX: next.panX + pan.dx,
         panY: next.panY + pan.dy,
+      );
+    }
+    next = _clampCamera(next);
+    final size = _viewport;
+    if (anchorPlan != null && anchorScreen != null && size != null) {
+      next = cameraAnchoredAt(
+        camera: next,
+        plan: anchorPlan,
+        screen: anchorScreen,
+        size: size,
       );
     }
     _camera = _clampCamera(next);
@@ -373,19 +402,18 @@ class SiteMapController extends ChangeNotifier {
   /// Centers the camera on an arbitrary plan point; used by "my location" and
   /// by visual tests that need a known target.
   void focusPlan(Offset plan, {double? zoom}) {
-    final cosYaw = math.cos(_camera.yaw);
-    final sinYaw = math.sin(_camera.yaw);
-    final rx = plan.dx * cosYaw - plan.dy * sinYaw;
-    final ry = plan.dx * sinYaw + plan.dy * cosYaw;
     final targetZoom = zoom ?? math.max(_camera.zoom, 1.8);
 
     _userAdjusted = true;
     // Fokus eksplisit boleh memusatkan titik di luar batas pan gesture,
     // selain itu titik jauh (mis. ujung kompleks) tidak pernah bisa di tengah.
     final clamped = _clampCamera(_camera.copyWith(zoom: targetZoom));
-    _camera = clamped.copyWith(
-      panX: -rx * clamped.zoom,
-      panY: -ry * math.sin(clamped.pitch) * clamped.zoom,
+    final size = _viewport ?? Size.zero;
+    _camera = cameraAnchoredAt(
+      camera: clamped,
+      plan: plan,
+      screen: size.center(Offset.zero),
+      size: size,
     );
     notifyListeners();
   }

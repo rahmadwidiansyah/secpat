@@ -131,4 +131,70 @@ void main() {
     expect(controller.camera.panX, isNot(panX));
     expect(controller.camera.panY, isNot(panY));
   });
+
+  test('gesture ber-anchor mempertahankan titik di bawah jari saat zoom dan rotasi',
+      () {
+    final controller = SiteMapController.forTesting(_snapshot());
+    const size = Size(400, 700);
+    controller.updateViewport(size);
+    controller.setZoom(1);
+    controller.setYaw(0);
+    const focal = Offset(280, 230);
+    final anchor = controller.planAtScreen(focal)!;
+
+    controller.applyGesture(
+      zoom: 1.8,
+      yaw: 0.35,
+      anchorPlan: anchor,
+      anchorScreen: focal,
+    );
+
+    final projected = projectPoint(
+      plan: anchor,
+      camera: controller.camera,
+      size: size,
+    );
+    expect(projected.dx, closeTo(focal.dx, 0.5));
+    expect(projected.dy, closeTo(focal.dy, 0.5));
+    expect(controller.camera.zoom, 1.8);
+    expect(controller.camera.yaw, 0.35);
+  });
+
+  test('gesture tilt ber-anchor menjaga titik fokus dan mengubah pitch', () {
+    final controller = SiteMapController.forTesting(_snapshot());
+    const size = Size(400, 700);
+    controller.updateViewport(size);
+    controller.setZoom(1);
+    controller.setYaw(0);
+    const focal = Offset(260, 280);
+    final anchor = controller.planAtScreen(focal)!;
+    final pitchBefore = controller.camera.pitch;
+
+    controller.applyGesture(
+      pitch: pitchBefore + 0.3,
+      anchorPlan: anchor,
+      anchorScreen: focal,
+    );
+
+    final projected = projectPoint(
+      plan: anchor,
+      camera: controller.camera,
+      size: size,
+    );
+    expect(projected.dx, closeTo(focal.dx, 0.5));
+    expect(projected.dy, closeTo(focal.dy, 0.5));
+    expect(controller.camera.pitch, closeTo(pitchBefore + 0.3, 1e-6));
+    expect(controller.camera.is3D, isTrue);
+  });
+
+  test('panBy memakai batas pan yang melebar saat zoom tinggi', () {
+    final controller = SiteMapController.forTesting(_snapshot());
+    controller.updateViewport(const Size(400, 700));
+    controller.setZoom(2);
+    controller.applyGesture(pan: Offset.zero);
+
+    controller.panBy(const Offset(300, 0));
+
+    expect(controller.camera.panX, closeTo(300, 1e-6));
+  });
 }

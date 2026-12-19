@@ -158,4 +158,52 @@ void main() {
 
     expect(hitTest(hits, const Offset(115, 100)), isNull);
   });
+
+  test('planForScreen kebalikan projectPoint di bidang tanah', () {
+    const points = [Offset.zero, Offset(42, -17), Offset(-130, 88)];
+    for (final camera in [
+      cam,
+      cam.copyWith(yaw: 0.35, zoom: 2.4, panX: -60, panY: 45),
+      mapCamera3D.copyWith(panX: 25, panY: -12),
+    ]) {
+      for (final plan in points) {
+        final screen = projectPoint(plan: plan, camera: camera, size: size);
+        final back = planForScreen(screen: screen, camera: camera, size: size);
+        expect(back.dx, closeTo(plan.dx, 1e-6));
+        expect(back.dy, closeTo(plan.dy, 1e-6));
+      }
+    }
+  });
+
+  test('cameraAnchoredAt menjaga titik plan tetap di bawah jari', () {
+    const focal = Offset(310, 180);
+    final anchor = planForScreen(screen: focal, camera: cam, size: size);
+    final next = cameraAnchoredAt(
+      camera: cam.copyWith(zoom: 2, yaw: 0.4, pitch: 1.0),
+      plan: anchor,
+      screen: focal,
+      size: size,
+    );
+    final projected = projectPoint(plan: anchor, camera: next, size: size);
+
+    expect(projected.dx, closeTo(focal.dx, 1e-6));
+    expect(projected.dy, closeTo(focal.dy, 1e-6));
+  });
+
+  test('clamp pan melebar mengikuti zoom agar peta bisa digeser saat diperbesar',
+      () {
+    final zoomedIn = clampCamera(
+      cam.copyWith(zoom: 4, panX: 9999, panY: -9999),
+      size: size,
+    );
+    expect(zoomedIn.panX, 800);
+    expect(zoomedIn.panY, -1200);
+
+    final zoomedOut = clampCamera(
+      cam.copyWith(zoom: 0.5, panX: 9999, panY: -9999),
+      size: size,
+    );
+    expect(zoomedOut.panX, 200);
+    expect(zoomedOut.panY, -300);
+  });
 }
