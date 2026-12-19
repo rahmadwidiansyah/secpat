@@ -26,7 +26,7 @@ class GuardController extends Controller
         ]);
 
         $guards = User::query()
-            ->where('role', UserRole::Guard)
+            ->whereIn('role', [UserRole::Guard, UserRole::Supervisor])
             ->with(['guardProfile', 'devices'])
             ->when($data['q'] ?? null, function ($query, string $q) {
                 $query->where(function ($query) use ($q) {
@@ -55,16 +55,19 @@ class GuardController extends Controller
             'hired_at' => ['nullable', 'date'],
             'notes' => ['nullable', 'string'],
             'status' => ['nullable', Rule::enum(UserStatus::class)],
+            'role' => ['nullable', Rule::enum(UserRole::class)],
         ]);
 
-        $result = DB::transaction(function () use ($data) {
+        $role = isset($data['role']) ? UserRole::from($data['role']) : UserRole::Guard;
+
+        $result = DB::transaction(function () use ($data, $role) {
             $user = User::create([
                 'name' => $data['name'],
                 'username' => $data['username'],
                 'email' => $data['email'] ?? null,
                 'phone' => $data['phone'] ?? null,
                 'password' => $data['password'],
-                'role' => UserRole::Guard,
+                'role' => $role,
                 'status' => $data['status'] ?? UserStatus::Active,
             ]);
 
@@ -78,6 +81,7 @@ class GuardController extends Controller
             AuditLogger::log('guard.created', $user, [], [
                 'username' => $user->username,
                 'employee_number' => $guard->employee_number,
+                'role' => $user->role->value,
                 'status' => $user->status,
             ]);
 
@@ -128,7 +132,7 @@ class GuardController extends Controller
             }
         });
 
-        AuditLogger::log('guard.updated', $guard, $before, $guard->only(['name', 'username', 'email', 'phone', 'status']));
+        AuditLogger::log('guard.updated', $guard, $before, $guard->only(['name', 'username', 'email', 'phone', 'status', 'role']));
 
         return response()->json(['data' => $guard->fresh(['guardProfile', 'devices'])]);
     }
@@ -171,7 +175,7 @@ class GuardController extends Controller
 
     private function ensureGuard(User $user): void
     {
-        abort_unless($user->role === UserRole::Guard, 404, 'GUARD_NOT_FOUND');
+        abort_unless($user->canAccessMobileApp(), 404, 'GUARD_NOT_FOUND');
     }
 
     private function revokeAccess(User $user): void

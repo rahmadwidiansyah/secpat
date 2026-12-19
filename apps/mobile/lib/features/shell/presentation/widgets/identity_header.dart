@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/role_label.dart';
 import '../../../incident/presentation/widgets/authenticated_media_image.dart';
 
 /// What the sync affordance should communicate at a glance.
@@ -109,7 +110,7 @@ class IdentityHeader extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
-                      role,
+                      accountRoleLabel(role),
                       style: TextStyle(color: glass.textMuted, fontSize: 10.5),
                     ),
                     _HeaderBadge(

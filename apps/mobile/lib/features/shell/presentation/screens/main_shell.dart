@@ -755,7 +755,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         builder: (context, authState) {
           final user = authState is Authenticated ? authState.user : null;
           return MainDrawer(
-            name: user?.name ?? 'Satpam',
+            name: user?.name ?? 'Security',
             role: user?.role ?? 'guard',
             onClose: () => _scaffoldKey.currentState?.closeDrawer(),
             onOpenLegacy: _openLegacy,
@@ -880,7 +880,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                                 : SyncIndicator.synced,
                           };
                     return IdentityHeader(
-                      name: user?.name ?? 'Satpam',
+                      name: user?.name ?? 'Security',
                       role: user?.role ?? 'guard',
                       userId: user?.id,
                       presenceOnline: _onDuty,

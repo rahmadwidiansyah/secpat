@@ -142,13 +142,14 @@ class FaceVerificationTest extends MobileTestCase
             ->assertJsonPath('code', 'DEVICE_NOT_BOUND');
     }
 
-    public function test_face_verification_requires_guard_role(): void
+    public function test_admin_face_verification_requires_a_bound_device(): void
     {
         [, $supToken] = $this->supervisorWithToken();
 
         $this->withToken($supToken)
             ->postJson('/api/v1/face-verifications', ['purpose' => 'random_selfie', 'result' => 'passed'])
-            ->assertStatus(403);
+            ->assertStatus(403)
+            ->assertJsonPath('code', 'DEVICE_NOT_BOUND');
     }
 
     public function test_owner_or_supervisor_can_view_other_cannot(): void

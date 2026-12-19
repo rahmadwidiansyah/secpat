@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Enums\AssignmentStatus;
 use App\Enums\ScheduleStatus;
-use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Http\Controllers\Controller;
 use App\Models\PatrolSchedule;
@@ -97,7 +96,7 @@ class ScheduleController extends Controller
 
             foreach ($guardIds as $guardId) {
                 $guard = User::find($guardId);
-                if ($guard === null || $guard->role !== UserRole::Guard || $guard->status !== UserStatus::Active) {
+                if ($guard === null || ! $guard->canAccessMobileApp() || $guard->status !== UserStatus::Active) {
                     throw ValidationException::withMessages([
                         'guard_user_ids' => ['Satpam yang dipilih harus aktif.'],
                     ]);

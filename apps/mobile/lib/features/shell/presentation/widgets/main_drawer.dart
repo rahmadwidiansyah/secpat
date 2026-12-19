@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/role_label.dart';
 import '../../../../core/emergency/sos_action.dart';
 import '../../../presence/presentation/presence_control_style.dart';
 
@@ -97,7 +98,7 @@ class MainDrawer extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          role,
+                          accountRoleLabel(role),
                           style: TextStyle(color: glass.textMuted, fontSize: 11),
                         ),
                       ],

@@ -69,7 +69,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         Route::get('checkpoints', [MasterDataController::class, 'checkpoints']);
         Route::get('routes/{route}', [MasterDataController::class, 'route']);
 
-        Route::middleware('role:guard')->group(function () {
+        Route::middleware('role:guard,supervisor')->group(function () {
             Route::get('presence', [PresenceController::class, 'show']);
             Route::post('presence', [PresenceController::class, 'update']);
             Route::post('sos', [SosController::class, 'store']);

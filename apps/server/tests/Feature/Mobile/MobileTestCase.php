@@ -149,4 +149,28 @@ abstract class MobileTestCase extends ApiTestCase
             'checkpoints' => $checkpoints,
         ];
     }
+
+    /**
+     * @return array{0: User, 1: Device, 2: string}
+     */
+    protected function adminWithDevice(): array
+    {
+        $user = $this->supervisor();
+
+        $device = Device::create([
+            'user_id' => $user->id,
+            'device_uuid' => (string) Str::uuid(),
+            'device_name' => 'Admin Android',
+            'platform' => 'android',
+            'status' => 'active',
+            'registered_at' => now(),
+            'last_seen_at' => now(),
+        ]);
+
+        $token = $this->tokenFor($user, ['role:supervisor', 'device:'.$device->id]);
+
+        $this->setPresence($user, 'online', $device);
+
+        return [$user, $device, $token];
+    }
 }

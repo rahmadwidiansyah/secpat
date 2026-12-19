@@ -18,7 +18,7 @@ async function submit() {
     await auth.login(username.value, password.value);
     await router.push('/overview');
   } catch {
-    err.value = 'Login gagal. Periksa username dan password.';
+    err.value = auth.error ?? 'Login gagal. Periksa username dan password.';
   } finally {
     submitting.value = false;
   }
@@ -30,11 +30,11 @@ async function submit() {
     <div class="auth-container">
       <div class="auth-badge" aria-hidden="true">SP</div>
       <h1>Masuk TVRI Security</h1>
-      <p class="auth-subtitle">Supervisor menggunakan sesi Sanctum. Tidak ada token disimpan di localStorage.</p>
+      <p class="auth-subtitle">Hanya akun Admin yang dapat mengakses dashboard web. Akun Security menggunakan aplikasi Android. Sesi Sanctum tanpa token di localStorage.</p>
       <form class="login-card" @submit.prevent="submit">
         <label>
-          Username
-          <input v-model="username" required autocomplete="username" placeholder="supervisor" />
+          Username atau email
+          <input v-model="username" required autocomplete="username" placeholder="Masukkan username atau email" />
         </label>
         <label>
           Password

@@ -67,4 +67,30 @@ void main() {
     expect(find.text('Sedang bertugas'), findsNothing);
     expect(find.text('Belum mulai tugas'), findsNothing);
   });
+
+  testWidgets('role guard ditampilkan sebagai Security', (tester) async {
+    await tester.pumpWidget(wrap(header(presenceOnline: true)));
+
+    expect(find.text('Security'), findsOneWidget);
+    expect(find.text('guard'), findsNothing);
+  });
+
+  testWidgets('role supervisor ditampilkan sebagai Admin', (tester) async {
+    await tester.pumpWidget(
+      wrap(
+        IdentityHeader(
+          name: 'Admin Satu',
+          role: 'supervisor',
+          presenceOnline: true,
+          checkpointLabel: '0/0',
+          urgentCount: 0,
+          onOpenDrawer: () {},
+          onSyncTap: () {},
+        ),
+      ),
+    );
+
+    expect(find.text('Admin'), findsOneWidget);
+    expect(find.text('supervisor'), findsNothing);
+  });
 }

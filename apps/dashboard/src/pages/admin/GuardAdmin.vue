@@ -64,7 +64,8 @@ const statusFilter = ref('');
 const activeCount = computed(() => rows.value.filter((g) => g.status === 'active').length);
 const inactiveCount = computed(() => rows.value.filter((g) => g.status === 'inactive').length);
 const suspendedCount = computed(() => rows.value.filter((g) => g.status === 'suspended').length);
-const supervisorCount = computed(() => rows.value.filter((g) => g.role === 'supervisor').length);
+const adminCount = computed(() => rows.value.filter((g) => g.role === 'supervisor').length);
+const securityCount = computed(() => rows.value.filter((g) => g.role === 'guard').length);
 
 const filteredRows = computed(() => {
   const q = query.value.trim().toLowerCase();
@@ -91,7 +92,7 @@ async function load() {
   try {
     rows.value = await admin.list('/admin/guards');
   } catch {
-    error.value = 'Tidak bisa memuat satpam.';
+    error.value = 'Tidak bisa memuat akun.';
   } finally {
     loading.value = false;
   }
@@ -164,7 +165,7 @@ async function saveGuard() {
     hired_at: form.value.hired_at || null,
     status: form.value.status as admin.GuardPayload['status'],
   };
-  if (!isCreate) payload.role = form.value.role as admin.GuardPayload['role'];
+  payload.role = form.value.role as admin.GuardPayload['role'];
   if (isCreate) {
     payload.password = form.value.password;
     payload.password_confirmation = form.value.password_confirmation;
@@ -173,12 +174,12 @@ async function saveGuard() {
   try {
     if (editor.value) await admin.updateGuard(editor.value.id, payload);
     else await admin.createGuard(payload);
-    message.value = editor.value ? 'Data satpam diperbarui.' : 'Satpam ditambahkan.';
+    message.value = editor.value ? 'Akun diperbarui.' : 'Akun ditambahkan.';
     closeEditor();
     await load();
   } catch (cause: any) {
     const errors = cause?.response?.data?.errors;
-    message.value = Object.values(errors ?? {}).flat().join(' ') || cause?.response?.data?.message || 'Gagal menyimpan satpam.';
+    message.value = Object.values(errors ?? {}).flat().join(' ') || cause?.response?.data?.message || 'Gagal menyimpan akun.';
     messageError.value = true;
   } finally {
     submitting.value = false;
@@ -220,11 +221,11 @@ async function deactivate() {
   messageError.value = false;
   try {
     await admin.updateGuard(deactivateTarget.value.id, { status: 'inactive' });
-    message.value = 'Satpam dinonaktifkan; akses dan sesi perangkat dicabut.';
+    message.value = 'Akun dinonaktifkan; akses dan sesi perangkat dicabut.';
     deactivateTarget.value = null;
     await load();
   } catch (cause: any) {
-    message.value = cause?.response?.data?.message ?? 'Gagal menonaktifkan satpam.';
+    message.value = cause?.response?.data?.message ?? 'Gagal menonaktifkan akun.';
     messageError.value = true;
   } finally {
     submitting.value = false;
@@ -234,39 +235,39 @@ async function deactivate() {
 
 <template>
   <main>
-    <PageTopbar title="Satpam" subtitle="Kelola akun satpam, status aktif, dan kredensial">
+    <PageTopbar title="Akun" subtitle="Kelola akun Admin dan Security, status aktif, dan kredensial">
       <template #actions>
         <button type="button" class="primary" @click="startCreate">
-          <Plus class="icon-xs" aria-hidden="true" /> Tambah Satpam
+          <Plus class="icon-xs" aria-hidden="true" /> Tambah Akun
         </button>
       </template>
     </PageTopbar>
 
     <p v-if="message" role="alert" :class="['notice', messageError ? 'error' : 'success']">{{ message }}</p>
 
-    <section class="guard-stats" aria-label="Ringkasan satpam">
+    <section class="guard-stats" aria-label="Ringkasan akun">
       <div class="stat-card card">
         <span class="stat-value">{{ rows.length }}</span>
-        <span class="stat-label">Total personel</span>
+        <span class="stat-label">Total akun</span>
       </div>
       <div class="stat-card card">
         <span class="stat-value">{{ activeCount }}</span>
         <span class="stat-label">Aktif</span>
       </div>
       <div class="stat-card card">
-        <span class="stat-value">{{ suspendedCount }}</span>
-        <span class="stat-label">Ditangguhkan</span>
+        <span class="stat-value">{{ adminCount }}</span>
+        <span class="stat-label">Admin</span>
       </div>
       <div class="stat-card card">
-        <span class="stat-value">{{ supervisorCount }}</span>
-        <span class="stat-label">Supervisor</span>
+        <span class="stat-value">{{ securityCount }}</span>
+        <span class="stat-label">Security</span>
       </div>
     </section>
 
     <div class="card filter-bar">
       <label class="filter-field">
-        Status satpam
-        <select v-model="statusFilter" class="status-select" aria-label="Filter status satpam">
+        Status akun
+        <select v-model="statusFilter" class="status-select" aria-label="Filter status akun">
           <option value="">Semua status ({{ rows.length }})</option>
           <option value="active">Aktif ({{ activeCount }})</option>
           <option value="inactive">Nonaktif ({{ inactiveCount }})</option>
@@ -274,10 +275,10 @@ async function deactivate() {
         </select>
       </label>
       <label class="filter-field search-field">
-        Cari satpam
+        Cari akun
         <span class="search-input">
           <Search class="icon-sm" aria-hidden="true" />
-          <input v-model="query" type="search" placeholder="Nama, username, nomor pegawai…" aria-label="Cari satpam" />
+          <input v-model="query" type="search" placeholder="Nama, username, nomor pegawai…" aria-label="Cari akun" />
         </span>
       </label>
       <button type="button" class="secondary" @click="clearFilters">Atur ulang</button>
@@ -288,7 +289,7 @@ async function deactivate() {
     <EmptyState
       v-else-if="!filteredRows.length"
       title="Kosong"
-      :message="query || statusFilter ? 'Tidak ada satpam yang cocok dengan filter ini.' : 'Belum ada satpam.'"
+      :message="query || statusFilter ? 'Tidak ada akun yang cocok dengan filter ini.' : 'Belum ada akun.'"
     />
     <div v-else class="guard-list card">
       <div v-for="guard in filteredRows" :key="guard.id" class="triage-item guard-item">
@@ -300,7 +301,7 @@ async function deactivate() {
             <span class="triage-guard">
               <span class="mono">{{ guard.username }}</span>
               <template v-if="guard.guard_profile?.employee_number"> · {{ guard.guard_profile.employee_number }}</template>
-              <template v-if="guard.role === 'supervisor'"> · Supervisor</template>
+              <template v-if="guard.role"> · {{ guard.role === 'supervisor' ? 'Admin' : 'Security' }}</template>
             </span>
             <span v-if="guard.email || guard.phone" class="meta">
               {{ [guard.email, guard.phone].filter(Boolean).join(' · ') }}
@@ -337,7 +338,7 @@ async function deactivate() {
 
     <ModalDialog
       :open="editor !== false"
-      :title="editor ? `Edit satpam · ${editor.name}` : 'Tambah satpam'"
+      :title="editor ? `Edit akun · ${editor.name}` : 'Tambah akun'"
       size="lg"
       @update:open="(open: boolean) => { if (!open) closeEditor(); }"
     >
@@ -365,11 +366,11 @@ async function deactivate() {
             <label class="form-field">Tanggal mulai kerja<input v-model="form.hired_at" type="date" /></label>
           </div>
           <div class="form-grid-2">
-            <label v-if="editor" class="form-field">
-              Role
+            <label class="form-field">
+              Role akun
               <select v-model="form.role">
-                <option value="guard">Satpam</option>
-                <option value="supervisor">Supervisor</option>
+                <option value="guard">Security</option>
+                <option value="supervisor">Admin</option>
               </select>
             </label>
             <label class="form-field">
@@ -414,7 +415,7 @@ async function deactivate() {
 
     <ConfirmDialog
       :open="!!deactivateTarget"
-      title="Nonaktifkan satpam"
+      title="Nonaktifkan akun"
       :message="`Akses dan sesi perangkat ${deactivateTarget?.name ?? ''} akan dicabut.`"
       danger
       confirm-label="Nonaktifkan"

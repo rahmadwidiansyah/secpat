@@ -19,6 +19,7 @@ import { OVERVIEW_REFRESH_MS } from '../lib/refreshCadence';
 import { formatDateTime } from '../lib/datetime';
 import { formatStatusLabel, statusBadgeClass } from '../lib/status';
 import PageTopbar from '../components/layout/PageTopbar.vue';
+import ApkDownloadLink from '../components/layout/ApkDownloadLink.vue';
 import EmptyState from '../components/state/EmptyState.vue';
 import ErrorState from '../components/state/ErrorState.vue';
 import LoadingState from '../components/state/LoadingState.vue';
@@ -304,6 +305,11 @@ function scheduleFilter(status: string) {
         </div>
       </div>
     </template>
+
+    <footer class="dashboard-footer">
+      <span class="meta">Aplikasi Android TVRI Security untuk Admin dan Security.</span>
+      <ApkDownloadLink />
+    </footer>
   </main>
 </template>
 
@@ -325,6 +331,18 @@ function scheduleFilter(status: string) {
   grid-template-columns: minmax(0, 1fr) 340px;
   gap: 12px;
   align-items: start;
+}
+.dashboard-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--glass-border-color);
+  background: var(--glass-card);
 }
 .overview-main {
   display: grid;

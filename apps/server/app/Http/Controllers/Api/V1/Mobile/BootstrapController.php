@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Api\V1\Mobile;
 
-use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\BuildingFloor;
 use App\Models\BuildingRoom;
@@ -24,7 +23,7 @@ class BootstrapController extends Controller
         // the dump is then replayed by the next pull instead of being skipped.
         $initialChangeCursor = (int) DB::table('sync_changes')->max('cursor');
 
-        $assignments = $user->role === UserRole::Guard
+        $assignments = $user->canAccessMobileApp()
             ? ScheduleAssignment::query()
                 ->with(['schedule.shift:id,code,name,starts_at,ends_at', 'routes.route:id,code,name,sequence_mode,version'])
                 ->where('guard_user_id', $user->id)

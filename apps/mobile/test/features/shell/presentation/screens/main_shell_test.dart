@@ -178,6 +178,8 @@ void main() {
     expect(find.text('Profil & Verifikasi Wajah'), findsOneWidget);
     expect(find.text('Jadwal & Tugas'), findsOneWidget);
     expect(find.text('Panggil Posko (SOS)'), findsOneWidget);
+    expect(find.text('Security'), findsWidgets);
+    expect(find.text('guard'), findsNothing);
   });
 
   testWidgets('Jadwal & Tugas membuka daftar per tanggal',

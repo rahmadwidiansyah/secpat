@@ -55,7 +55,7 @@ class AuthController extends Controller
         $device = null;
         $replacedDeviceIds = [];
 
-        if ($user->role === UserRole::Guard && isset($data['device'])) {
+        if ($user->canAccessMobileApp() && isset($data['device'])) {
             $binding = DB::transaction(fn () => $binder->bind($user, $data['device']));
             $device = $binding->device;
             $replacedDeviceIds = $binding->replacedDeviceIds;
@@ -111,6 +111,13 @@ class AuthController extends Controller
             return response()->json([
                 'message' => 'Account is not active.',
                 'code' => 'ACCOUNT_INACTIVE',
+            ], 403);
+        }
+
+        if (! $user->canAccessWebAdmin()) {
+            return response()->json([
+                'message' => 'Hanya akun Admin yang dapat mengakses dashboard web.',
+                'code' => 'WEB_ADMIN_ONLY',
             ], 403);
         }
 

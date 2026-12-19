@@ -6,7 +6,7 @@ const page = readFileSync(resolve(process.cwd(), 'src/pages/admin/GuardAdmin.vue
 
 describe('GuardAdmin contract', () => {
   it('provides create and edit fields without password on edit', () => {
-    expect(page).toContain('Tambah Satpam');
+    expect(page).toContain('Tambah Akun');
     expect(page).toContain('employee_number');
     expect(page).toContain('hired_at');
     expect(page).toContain('!editor');

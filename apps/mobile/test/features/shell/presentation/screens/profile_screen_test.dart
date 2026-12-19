@@ -72,4 +72,66 @@ void main() {
 
     expect(find.byType(GlassSwitch), findsNothing);
   });
+
+  testWidgets('role guard ditampilkan sebagai Security', (tester) async {
+    final authBloc = _MockAuthBloc();
+    whenListen(
+      authBloc,
+      const Stream<AuthState>.empty(),
+      initialState: const Authenticated(
+        user: User(
+          id: 'guard-2',
+          name: 'Security Satu',
+          username: 'security1',
+          role: 'guard',
+          status: 'active',
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(
+      BlocProvider<AuthBloc>.value(
+        value: authBloc,
+        child: MaterialApp(
+          theme: buildAppTheme(Brightness.light),
+          home: const Scaffold(body: ProfileScreen()),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Security'), findsOneWidget);
+    expect(find.text('Satpam'), findsNothing);
+  });
+
+  testWidgets('role supervisor ditampilkan sebagai Admin', (tester) async {
+    final authBloc = _MockAuthBloc();
+    whenListen(
+      authBloc,
+      const Stream<AuthState>.empty(),
+      initialState: const Authenticated(
+        user: User(
+          id: 'admin-1',
+          name: 'Admin Satu',
+          username: 'admin1',
+          role: 'supervisor',
+          status: 'active',
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(
+      BlocProvider<AuthBloc>.value(
+        value: authBloc,
+        child: MaterialApp(
+          theme: buildAppTheme(Brightness.light),
+          home: const Scaffold(body: ProfileScreen()),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Admin'), findsOneWidget);
+    expect(find.text('Supervisor'), findsNothing);
+  });
 }

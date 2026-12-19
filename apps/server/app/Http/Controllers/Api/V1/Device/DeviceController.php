@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Api\V1\Device;
 
 use App\Enums\DeviceStatus;
-use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\Device;
 use App\Services\DeviceBinder;
@@ -18,9 +17,9 @@ class DeviceController extends Controller
     {
         $user = $request->user();
 
-        if ($user->role !== UserRole::Guard) {
+        if (! $user->canAccessMobileApp()) {
             return response()->json([
-                'message' => 'Only guard accounts can bind a mobile device.',
+                'message' => 'Only Security and Admin accounts can bind a mobile device.',
                 'code' => 'DEVICE_BINDING_NOT_ALLOWED',
             ], 403);
         }

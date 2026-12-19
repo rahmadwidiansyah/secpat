@@ -51,6 +51,16 @@ class User extends Authenticatable
         return $this->role === UserRole::Guard;
     }
 
+    public function canAccessWebAdmin(): bool
+    {
+        return $this->isSupervisor();
+    }
+
+    public function canAccessMobileApp(): bool
+    {
+        return in_array($this->role, [UserRole::Guard, UserRole::Supervisor], true);
+    }
+
     public function isActive(): bool
     {
         return $this->status === UserStatus::Active;

@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Api\V1\Mobile;
 
-use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\PatrolSession;
 use App\Models\ScheduleAssignment;
@@ -16,7 +15,7 @@ class ScheduleController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        abort_unless($request->user()->role === UserRole::Guard, 403, 'GUARD_ONLY');
+        abort_unless($request->user()->canAccessMobileApp(), 403, 'GUARD_ONLY');
 
         $data = $request->validate([
             'from' => ['nullable', 'date'],

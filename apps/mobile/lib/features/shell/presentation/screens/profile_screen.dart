@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:secpat_mobile/core/theme/app_theme.dart';
 import 'package:secpat_mobile/core/theme/app_tokens.dart';
 import 'package:secpat_mobile/core/theme/theme_mode_scope.dart';
+import 'package:secpat_mobile/core/utils/role_label.dart';
 import 'package:secpat_mobile/core/widgets/glass_card.dart';
 import 'package:secpat_mobile/core/widgets/primitives.dart';
 import 'package:secpat_mobile/features/auth/domain/entities/user.dart';
@@ -204,7 +205,7 @@ class _UserHeader extends StatelessWidget {
         if (user != null) ...[
           const SizedBox(height: 8),
           AppBadge(
-            _roleLabel(user!.role),
+            accountRoleLabel(user!.role),
             tone: BadgeTone.neutral,
             icon: Icons.badge_outlined,
           ),
@@ -213,10 +214,3 @@ class _UserHeader extends StatelessWidget {
     );
   }
 }
-
-String _roleLabel(String role) => switch (role) {
-  'guard' => 'Satpam',
-  'supervisor' => 'Supervisor',
-  'admin' => 'Admin',
-  _ => role,
-};

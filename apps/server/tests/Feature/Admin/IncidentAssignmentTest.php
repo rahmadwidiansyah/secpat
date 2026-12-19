@@ -98,7 +98,7 @@ class IncidentAssignmentTest extends ApiTestCase
             ->assertNotFound();
     }
 
-    public function test_assign_rejects_non_guard_inactive_and_duplicate(): void
+    public function test_assign_accepts_admin_and_rejects_inactive_and_duplicate(): void
     {
         [$reporter, $reporterToken] = $this->guardWithToken();
         $incidentId = $this->withToken($reporterToken)
@@ -106,11 +106,12 @@ class IncidentAssignmentTest extends ApiTestCase
             ->assertCreated()->json('data.id');
 
         [$supervisor, $supervisorToken] = $this->supervisorWithToken();
+        $admin = $this->supervisor();
 
         $this->withToken($supervisorToken)
             ->postJson("/api/v1/admin/incidents/{$incidentId}/assignments", [
-                'assigned_to_user_id' => $supervisor->id,
-            ])->assertStatus(422);
+                'assigned_to_user_id' => $admin->id,
+            ])->assertCreated()->assertJsonPath('data.assigned_to_user_id', $admin->id);
 
         $inactive = $this->guardUser(['status' => 'inactive']);
         $this->withToken($supervisorToken)

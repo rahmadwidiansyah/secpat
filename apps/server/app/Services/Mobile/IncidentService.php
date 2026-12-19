@@ -3,7 +3,6 @@
 namespace App\Services\Mobile;
 
 use App\Enums\DeviceStatus;
-use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Exceptions\ApiException;
 use App\Jobs\DispatchUrgentIncidentPush;
@@ -468,7 +467,7 @@ class IncidentService
 
         $assignee = User::find($assignedTo);
         if ($assignee === null
-            || $assignee->role !== UserRole::Guard
+            || ! $assignee->canAccessMobileApp()
             || $assignee->status !== UserStatus::Active) {
             throw new ApiException('INVALID_ASSIGNEE', 422);
         }

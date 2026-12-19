@@ -25,6 +25,7 @@ import {
 import { useAuthStore } from '../stores/auth';
 import { useSidebar } from '../composables/useSidebar';
 import { NAV_SECTIONS } from '../lib/navigation';
+import ApkDownloadLink from '../components/layout/ApkDownloadLink.vue';
 
 const auth = useAuthStore();
 const router = useRouter();
@@ -174,7 +175,7 @@ async function doLogout() {
         <span class="brand-mark brand-badge" aria-hidden="true">SP</span>
         <div>
           <strong>TVRI Security</strong>
-          <small>Supervisor</small>
+          <small>Admin</small>
         </div>
       </div>
 
@@ -264,7 +265,7 @@ async function doLogout() {
               <span class="nav-sublabel">SDM &amp; perangkat</span>
               <div class="nav-sublist">
                 <RouterLink class="nav-item" data-short="SPD" to="/admin/guards">
-                  <UserCheck class="icon-sm" aria-hidden="true" /> Satpam
+                  <UserCheck class="icon-sm" aria-hidden="true" /> Akun
                 </RouterLink>
                 <RouterLink class="nav-item" data-short="DEV" to="/admin/devices">
                   <Smartphone class="icon-sm" aria-hidden="true" /> Perangkat
@@ -316,10 +317,12 @@ async function doLogout() {
         <div class="user-chip">
           <span class="avatar" aria-hidden="true">{{ initials }}</span>
           <div>
-            <strong>{{ auth.user?.name ?? 'Supervisor' }}</strong>
+            <strong>{{ auth.user?.name ?? 'Admin' }}</strong>
             <small>{{ auth.user?.username ?? 'Sesi aktif' }}</small>
           </div>
         </div>
+
+        <ApkDownloadLink compact />
 
         <button type="button" class="logout" @click="doLogout">
           <LogOut class="icon-xs" aria-hidden="true" /> Keluar
