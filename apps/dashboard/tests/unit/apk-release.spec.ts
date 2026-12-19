@@ -59,7 +59,7 @@ describe('ApkDownloadLink', () => {
 
     expect(html).toContain('Unduh APK Android');
     expect(html).toContain(FALLBACK_APK_RELEASE.url);
-    expect(html).toContain('v0.1.1');
+    expect(html).toContain('v0.1.5');
   });
 
   it('is linked from the bottom of the admin dashboard', () => {
