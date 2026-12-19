@@ -41,6 +41,11 @@ COPY --chown=www-data:www-data apps/server/ ./
 COPY --from=vendor --chown=www-data:www-data /app/vendor ./vendor
 COPY --from=dashboard-build /app/dist /usr/share/nginx/html
 
+# Seeders ship in the runtime image for manual execution, e.g.
+#   su-exec www-data php artisan db:seed --class=TvriSiteSeeder --force
+RUN test -f database/seeders/TvriSiteSeeder.php \
+ && test -f database/seeders/TvriOperationalDemoSeeder.php
+
 RUN mkdir -p \
       storage/app/private \
       storage/framework/cache \

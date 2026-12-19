@@ -30,13 +30,11 @@ class TvriSiteSeeder extends Seeder
                 [
                     'code' => 'L1', 'number' => 1, 'name' => 'Lantai 1',
                     'rooms' => [
-                        ['code' => 'LOBBY', 'name' => 'Lobby', 'type' => 'lobby'],
-                        ['code' => 'RAPAT', 'name' => 'Ruang Rapat', 'type' => 'meeting'],
-                        ['code' => 'SDM', 'name' => 'Ruang SDM', 'type' => 'office'],
+                        ['code' => 'LOBBY', 'name' => 'Lobby', 'type' => 'lobby', 'aliases' => ['Lobby GPO']],
+                        ['code' => 'RAPAT', 'name' => 'Rapat GPO', 'type' => 'meeting', 'aliases' => ['Ruang Rapat', 'Rapat GPO']],
+                        ['code' => 'SDM', 'name' => 'Ruang SDM', 'type' => 'office', 'aliases' => ['SDM']],
                         ['code' => 'TOILET', 'name' => 'Toilet', 'type' => 'toilet'],
                         ['code' => 'TANGGA', 'name' => 'Tangga Naik', 'type' => 'stairs'],
-                        ['code' => 'RUANG-1', 'name' => 'Ruang Belum Bernama 1', 'type' => 'office', 'status' => 'draft'],
-                        ['code' => 'RUANG-2', 'name' => 'Ruang Belum Bernama 2', 'type' => 'office', 'status' => 'draft'],
                     ],
                 ],
                 [
@@ -46,8 +44,8 @@ class TvriSiteSeeder extends Seeder
                         ['code' => 'DAPUR', 'name' => 'Dapur', 'type' => 'kitchen'],
                         ['code' => 'KEUANGAN', 'name' => 'Keuangan', 'type' => 'office'],
                         ['code' => 'SEKRETARIAT', 'name' => 'Sekretariat', 'type' => 'office'],
-                        ['code' => 'TU', 'name' => 'Tata Usaha', 'type' => 'office'],
-                        ['code' => 'KEPSTA', 'name' => 'Ruang Kepala Stasiun', 'type' => 'office'],
+                        ['code' => 'TU', 'name' => 'Tata Usaha', 'type' => 'office', 'aliases' => ['TU', 'Tata Usaha']],
+                        ['code' => 'KEPSTA', 'name' => 'R. Kepsta', 'type' => 'office', 'aliases' => ['Ruang Kepala Stasiun', 'Ruang Kepsta', 'Kepsta', 'Kepala Stasiun']],
                         ['code' => 'KASUBAG-TU', 'name' => 'Ruang Kepala Sub Bagian Tata Usaha', 'type' => 'office', 'parent' => 'TU'],
                     ],
                 ],
@@ -60,11 +58,17 @@ class TvriSiteSeeder extends Seeder
                 [
                     'code' => 'L1', 'number' => 1, 'name' => 'Lantai 1',
                     'rooms' => [
-                        ['code' => 'LOBBY', 'name' => 'Lobby Studio', 'type' => 'lobby'],
+                        ['code' => 'LOBBY', 'name' => 'Lobby Studio', 'type' => 'lobby', 'aliases' => ['Lobby']],
                         ['code' => 'STUDIO-1', 'name' => 'Studio 1', 'type' => 'studio'],
-                        ['code' => 'STUDIO-2', 'name' => 'Studio 2', 'type' => 'studio'],
+                        ['code' => 'STUDIO-2', 'name' => 'Studio 2 (Berita)', 'type' => 'studio', 'aliases' => ['Studio 2']],
+                        ['code' => 'BERITA', 'name' => 'Ruang Berita', 'type' => 'office', 'aliases' => ['Berita']],
+                        ['code' => 'PROGRAM-PROMO', 'name' => 'Program dan Promo', 'type' => 'office'],
+                        ['code' => 'KMB', 'name' => 'KMB', 'type' => 'office'],
+                        ['code' => 'STL', 'name' => 'STL', 'type' => 'office'],
+                        ['code' => 'VIP', 'name' => 'VIP', 'type' => 'office'],
+                        ['code' => 'DRIVER', 'name' => 'Driver', 'type' => 'office'],
                         ['code' => 'MCR', 'name' => 'MCR', 'type' => 'studio'],
-                        ['code' => 'BERITA', 'name' => 'Ruang Berita', 'type' => 'office'],
+                        ['code' => 'TEKNIK-BAWAH', 'name' => 'Teknik Bawah', 'type' => 'office'],
                         ['code' => 'TOILET', 'name' => 'Toilet', 'type' => 'toilet'],
                         ['code' => 'TANGGA', 'name' => 'Tangga Naik', 'type' => 'stairs'],
                     ],
@@ -73,7 +77,10 @@ class TvriSiteSeeder extends Seeder
                     'code' => 'L2', 'number' => 2, 'name' => 'Lantai 2',
                     'rooms' => [
                         ['code' => 'MASTER', 'name' => 'Master Control', 'type' => 'studio'],
-                        ['code' => 'TEKNIK', 'name' => 'Ruang Teknik', 'type' => 'office'],
+                        ['code' => 'TEKNIK-ATAS', 'name' => 'Teknik Atas', 'type' => 'office'],
+                        ['code' => 'BMN', 'name' => 'BMN', 'type' => 'office'],
+                        ['code' => 'PU', 'name' => 'PU', 'type' => 'office'],
+                        ['code' => 'KEPUSTAKAAN', 'name' => 'Kepustakaan', 'type' => 'archive'],
                         ['code' => 'ARSIP', 'name' => 'Ruang Arsip', 'type' => 'archive'],
                         ['code' => 'TOILET', 'name' => 'Toilet', 'type' => 'toilet'],
                         ['code' => 'KORIDOR', 'name' => 'Koridor', 'type' => 'corridor'],
@@ -362,8 +369,12 @@ class TvriSiteSeeder extends Seeder
                         BuildingRoom::updateOrCreate(
                             ['floor_id' => $floor->id, 'room_code' => $roomData['code']],
                             [
+                                'parent_room_id' => null,
                                 'name' => $roomData['name'],
-                                'aliases' => [$roomData['name'], $roomData['code']],
+                                'aliases' => array_values(array_unique(array_merge(
+                                    [$roomData['name'], $roomData['code']],
+                                    $roomData['aliases'] ?? [],
+                                ))),
                                 'room_type' => $roomData['type'],
                                 'function_description' => 'Data master dari desain peta kompleks.',
                                 'length_m' => $geometry['w'],
@@ -377,6 +388,11 @@ class TvriSiteSeeder extends Seeder
                             ],
                         );
                     }
+
+                    BuildingRoom::query()
+                        ->where('floor_id', $floor->id)
+                        ->whereNotIn('room_code', array_column($floorData['rooms'], 'code'))
+                        ->update(['is_active' => false]);
 
                     foreach ($floorData['rooms'] as $roomData) {
                         $parentCode = $roomData['parent'] ?? null;

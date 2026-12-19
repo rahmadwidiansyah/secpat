@@ -13,6 +13,8 @@ x-logging: &default-logging
 #   docker compose -f infra/docker/compose.production.yaml up -d
 #   docker compose -f infra/docker/compose.production.yaml exec app \
 #     su-exec www-data php artisan migrate --force
+#   docker compose -f infra/docker/compose.production.yaml exec app \
+#     su-exec www-data php artisan db:seed --class=TvriSiteSeeder --force
 
 services:
   postgres:
