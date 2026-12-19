@@ -31,7 +31,7 @@ class FcmPushSender implements PushSender
                         // Android app; the payload only selects them.
                         'notification' => $message->urgent
                             ? [
-                                'channel_id' => 'secpat_urgent',
+                                'channel_id' => 'secpat_urgent_v2',
                                 'sound' => 'urgent_bib',
                                 'notification_priority' => 'PRIORITY_MAX',
                                 'visibility' => 'PUBLIC',

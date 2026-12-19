@@ -44,7 +44,7 @@ class FcmPushSenderTest extends TestCase
 
         (new FcmPushSender())->send(new PushMessage('tok', 'T', 'B', urgent: true));
 
-        Http::assertSent(fn ($request) => $request['message']['android']['notification']['channel_id'] === 'secpat_urgent'
+        Http::assertSent(fn ($request) => $request['message']['android']['notification']['channel_id'] === 'secpat_urgent_v2'
             && $request['message']['android']['notification']['sound'] === 'urgent_bib'
             && $request['message']['android']['notification']['notification_priority'] === 'PRIORITY_MAX'
             && count($request['message']['android']['notification']['vibrate_timings']) > 4);
