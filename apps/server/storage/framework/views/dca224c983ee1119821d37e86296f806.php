@@ -36,7 +36,7 @@
   <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); if ($__empty_1): ?>
     <p>Tidak ada tindak lanjut tercatat.</p>
   <?php endif; ?>
-  <div class="footer">Dokumen ini dibuat oleh sistem SecPat dan tidak boleh diperbarui sebagai file terpisah.</div>
+  <div class="footer">Dokumen ini dibuat oleh sistem TVRI Security dan tidak boleh diperbarui sebagai file terpisah.</div>
 </body>
 </html>
 <?php /**PATH /home/widi/Belajar/Magang/SecPat/apps/server/resources/views/incidents/pdf.blade.php ENDPATH**/ ?>
