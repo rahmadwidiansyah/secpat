@@ -9,11 +9,37 @@ import 'package:path_provider/path_provider.dart';
 import 'package:secpat_mobile/core/security/secure_storage.dart';
 
 const _encryptionKeyLengthBytes = 32;
-const _databaseFileName = 'secpat.db';
+const appDatabaseFileName = 'secpat.db';
+
+class EncryptionKeyMissingException implements Exception {
+  const EncryptionKeyMissingException();
+
+  @override
+  String toString() =>
+      'EncryptionKeyMissingException: no SQLCipher key is stored';
+}
+
+final Expando<Future<String>> _pendingKeyCreations = Expando<Future<String>>();
 
 /// Returns the SQLCipher key stored in [storage], generating and persisting a
 /// new random 256-bit key on first launch.
-Future<String> getOrCreateEncryptionKey(SecureStorage storage) async {
+///
+/// Concurrent calls in the same isolate share one creation future, so they
+/// cannot generate competing keys for the same database.
+Future<String> getOrCreateEncryptionKey(SecureStorage storage) {
+  final pending = _pendingKeyCreations[storage];
+  if (pending != null) return pending;
+
+  final future = _createOrLoadEncryptionKey(storage);
+  _pendingKeyCreations[storage] = future;
+  return future.whenComplete(() {
+    if (identical(_pendingKeyCreations[storage], future)) {
+      _pendingKeyCreations[storage] = null;
+    }
+  });
+}
+
+Future<String> _createOrLoadEncryptionKey(SecureStorage storage) async {
   final existing = await storage.getEncryptionKey();
   if (existing != null && existing.isNotEmpty) {
     return existing;
@@ -27,6 +53,26 @@ Future<String> getOrCreateEncryptionKey(SecureStorage storage) async {
   final key = base64.encode(bytes);
   await storage.setEncryptionKey(key);
   return key;
+}
+
+/// Reads an existing SQLCipher key without ever creating one.
+///
+/// Background isolates must use this so they cannot race the main isolate
+/// while it generates the first-launch key.
+Future<String> requireEncryptionKey(SecureStorage storage) async {
+  final existing = await storage.getEncryptionKey();
+  if (existing == null || existing.isEmpty) {
+    throw const EncryptionKeyMissingException();
+  }
+  return existing;
+}
+
+Future<File> appDatabaseFile({
+  Future<Directory> Function()? directoryProvider,
+}) async {
+  final directory =
+      await (directoryProvider ?? getApplicationDocumentsDirectory)();
+  return File(p.join(directory.path, appDatabaseFileName));
 }
 
 /// Must run AFTER `PRAGMA key` on an encrypted database.
@@ -59,11 +105,16 @@ QueryExecutor openEncryptedDatabase({
 
 /// Lazily opens the app database in the application documents directory,
 /// fetching or creating the SQLCipher key from [storage] on first use.
-QueryExecutor encryptedDatabaseFromSecureStorage(SecureStorage storage) {
+QueryExecutor encryptedDatabaseFromSecureStorage(
+  SecureStorage storage, {
+  bool createKeyIfMissing = true,
+  Future<Directory> Function()? directoryProvider,
+}) {
   return LazyDatabase(() async {
-    final key = await getOrCreateEncryptionKey(storage);
-    final directory = await getApplicationDocumentsDirectory();
-    final file = File(p.join(directory.path, _databaseFileName));
+    final key = createKeyIfMissing
+        ? await getOrCreateEncryptionKey(storage)
+        : await requireEncryptionKey(storage);
+    final file = await appDatabaseFile(directoryProvider: directoryProvider);
 
     return openEncryptedDatabase(file: file, key: key);
   });

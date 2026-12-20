@@ -240,6 +240,35 @@ void main() {
     expect(find.text('Aplikasi Patroli Keamanan'), findsOneWidget);
   });
 
+  testWidgets('SecPatApp shows a notice when the local database was reset',
+      (tester) async {
+    final database = AppDatabase.forTesting();
+    addTearDown(database.close);
+
+    await tester.pumpWidget(
+      SecPatApp(
+        database: database,
+        secureStorage: _InMemorySecureStorage(),
+        autoSync: false,
+        startupNotice: 'Database lokal telah diatur ulang.',
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Database lokal telah diatur ulang.'), findsOneWidget);
+
+    await tester.tap(find.text('Mengerti'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Database lokal telah diatur ulang.'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 1));
+    await tester.pump(const Duration(milliseconds: 1));
+  });
+
   testWidgets('SecPatApp boots into the login screen without plugin crashes',
       (tester) async {
     final database = AppDatabase.forTesting();

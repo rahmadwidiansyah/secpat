@@ -547,8 +547,14 @@ class AppDatabase extends _$AppDatabase {
   }
 
   /// Opens the encrypted database using the SQLCipher key from [storage].
-  static QueryExecutor encryptedConnection(SecureStorage storage) {
-    return encryptedDatabaseFromSecureStorage(storage);
+  static QueryExecutor encryptedConnection(
+    SecureStorage storage, {
+    bool createKeyIfMissing = true,
+  }) {
+    return encryptedDatabaseFromSecureStorage(
+      storage,
+      createKeyIfMissing: createKeyIfMissing,
+    );
   }
 
   /// Factory for testing with an in-memory database.

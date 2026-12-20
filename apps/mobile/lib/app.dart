@@ -87,11 +87,13 @@ class SecPatApp extends StatefulWidget {
     required this.database,
     required this.secureStorage,
     this.autoSync = true,
+    this.startupNotice,
   });
 
   final AppDatabase database;
   final SecureStorage secureStorage;
   final bool autoSync;
+  final String? startupNotice;
 
   @override
   State<SecPatApp> createState() => _SecPatAppState();
@@ -121,10 +123,33 @@ class _SecPatAppState extends State<SecPatApp> {
   ConnectivitySyncBinder? _connectivitySyncBinder;
   Timer? _syncDebounce;
   Timer? _foregroundSyncTimer;
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
 
   @override
   void initState() {
     super.initState();
+
+    final startupNotice = widget.startupNotice;
+    if (startupNotice != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final navigatorContext = _navigatorKey.currentContext;
+        if (navigatorContext == null) return;
+        showDialog<void>(
+          context: navigatorContext,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Database lokal diatur ulang'),
+            content: Text(startupNotice),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: const Text('Mengerti'),
+              ),
+            ],
+          ),
+        );
+      });
+    }
 
     final database = widget.database;
     final apiClient = ApiClient(secureStorage: widget.secureStorage);
@@ -475,6 +500,7 @@ class _SecPatAppState extends State<SecPatApp> {
           child: MaterialApp(
             title: 'TVRI Security',
             debugShowCheckedModeBanner: false,
+            navigatorKey: _navigatorKey,
             theme: buildAppTheme(Brightness.light),
             darkTheme: buildAppTheme(Brightness.dark),
             themeMode: _themeMode,

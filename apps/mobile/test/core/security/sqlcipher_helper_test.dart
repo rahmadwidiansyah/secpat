@@ -1,90 +1,37 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:secpat_mobile/core/database/app_database.dart';
-import 'package:secpat_mobile/core/security/secure_storage.dart';
 import 'package:secpat_mobile/core/security/sqlcipher_helper.dart';
 
-class _InMemorySecureStorage implements SecureStorage {
-  final Map<String, String> _values = {};
+import '../../support/in_memory_secure_storage.dart';
+
+class _RacingSecureStorage extends InMemorySecureStorage {
+  final Completer<void> readGate = Completer<void>();
+  int encryptionKeyWrites = 0;
 
   @override
-  Future<void> clearAuth() async {
-    _values.removeWhere((key, _) => !key.startsWith('sqlcipher_'));
-  }
-
-  @override
-  Future<String?> getAuthToken() async => _values['auth_token'];
-
-  @override
-  Future<String?> getCsrfToken() async => _values['csrf_token'];
-
-  @override
-  Future<String?> getCachedUserJson() async => _values['cached_user'];
-
-  @override
-  Future<String> getOrCreateDeviceUuid() async {
-    return _values.putIfAbsent('device_uuid', () => 'test-device-uuid');
-  }
-
-  @override
-  Future<String?> getServerDeviceId() async => _values['server_device_id'];
-
-  @override
-  Future<void> setServerDeviceId(String id) async {
-    _values['server_device_id'] = id;
-  }
-
-  @override
-  Future<void> setCachedUserJson(String json) async {
-    _values['cached_user'] = json;
-  }
-
-  @override
-  Future<String?> getEncryptionKey() async => _values['sqlcipher_encryption_key'];
-
-  @override
-  Future<String?> getOfflineTicket() async => _values['offline_ticket'];
-
-  @override
-  Future<DateTime?> getOfflineTicketExpiry() async {
-    final value = _values['offline_ticket_expiry'];
-    return value == null ? null : DateTime.tryParse(value);
-  }
-
-  @override
-  Future<void> clearOfflineTicket() async {
-    _values.remove('offline_ticket');
-    _values.remove('offline_ticket_expiry');
-  }
-
-  @override
-  Future<void> setAuthToken(String token, DateTime expiry) async {
-    _values['auth_token'] = token;
-  }
-
-  @override
-  Future<void> setCsrfToken(String token) async {
-    _values['csrf_token'] = token;
+  Future<String?> getEncryptionKey() async {
+    final value = await super.getEncryptionKey();
+    await readGate.future;
+    return value;
   }
 
   @override
   Future<void> setEncryptionKey(String key) async {
-    _values['sqlcipher_encryption_key'] = key;
-  }
-
-  @override
-  Future<void> setOfflineTicket(String ticket, DateTime expiry) async {
-    _values['offline_ticket'] = ticket;
+    encryptionKeyWrites++;
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    await super.setEncryptionKey(key);
   }
 }
 
 void main() {
   group('getOrCreateEncryptionKey', () {
     test('generates a 32 byte key and persists it', () async {
-      final storage = _InMemorySecureStorage();
+      final storage = InMemorySecureStorage();
 
       final key = await getOrCreateEncryptionKey(storage);
 
@@ -93,12 +40,68 @@ void main() {
     });
 
     test('returns the existing key on later calls', () async {
-      final storage = _InMemorySecureStorage();
+      final storage = InMemorySecureStorage();
       await storage.setEncryptionKey(base64.encode(List.filled(32, 7)));
 
       final key = await getOrCreateEncryptionKey(storage);
 
       expect(key, base64.encode(List.filled(32, 7)));
+    });
+
+    test('concurrent first-launch calls share one generated key', () async {
+      final storage = _RacingSecureStorage();
+
+      final first = getOrCreateEncryptionKey(storage);
+      final second = getOrCreateEncryptionKey(storage);
+      await Future<void>.delayed(Duration.zero);
+      storage.readGate.complete();
+      final keys = await Future.wait([first, second]);
+
+      expect(keys[0], keys[1]);
+      expect(storage.encryptionKeyWrites, 1);
+    });
+  });
+
+  group('requireEncryptionKey', () {
+    test('throws without creating a key when storage is empty', () async {
+      final storage = InMemorySecureStorage();
+
+      await expectLater(
+        requireEncryptionKey(storage),
+        throwsA(isA<EncryptionKeyMissingException>()),
+      );
+      expect(await storage.getEncryptionKey(), isNull);
+    });
+
+    test('returns the existing key', () async {
+      final storage = InMemorySecureStorage();
+      await storage.setEncryptionKey('existing-key');
+
+      expect(await requireEncryptionKey(storage), 'existing-key');
+    });
+  });
+
+  group('encryptedDatabaseFromSecureStorage', () {
+    test('does not generate a key when creation is disabled', () async {
+      final storage = InMemorySecureStorage();
+      final tempDir = await Directory.systemTemp.createTemp(
+        'secpat_no_key_test',
+      );
+      addTearDown(() => tempDir.delete(recursive: true));
+
+      final database = AppDatabase(
+        encryptedDatabaseFromSecureStorage(
+          storage,
+          createKeyIfMissing: false,
+          directoryProvider: () async => tempDir,
+        ),
+      );
+
+      await expectLater(
+        database.customSelect('SELECT 1').get(),
+        throwsA(isA<EncryptionKeyMissingException>()),
+      );
+      expect(await storage.getEncryptionKey(), isNull);
     });
   });
 

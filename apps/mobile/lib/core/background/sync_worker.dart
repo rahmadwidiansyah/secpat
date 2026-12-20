@@ -13,6 +13,7 @@ import '../../features/sync/domain/repositories/sync_repository.dart';
 import '../database/app_database.dart';
 import '../network/api_client.dart';
 import '../security/secure_storage.dart';
+import '../security/sqlcipher_helper.dart';
 
 const syncPeriodicTaskName = 'periodic-sync';
 const syncTaskName = 'syncTask';
@@ -70,7 +71,20 @@ void syncWorkmanagerDispatcher() {
     }
 
     final secureStorage = SecureStorageImpl();
-    final database = AppDatabase(AppDatabase.encryptedConnection(secureStorage));
+    try {
+      await requireEncryptionKey(secureStorage);
+    } on EncryptionKeyMissingException {
+      // The main isolate owns first-launch key creation. Skip this run if the
+      // app has not finished bootstrapping yet.
+      return true;
+    }
+    if (!await (await appDatabaseFile()).exists()) {
+      return true;
+    }
+
+    final database = AppDatabase(
+      AppDatabase.encryptedConnection(secureStorage, createKeyIfMissing: false),
+    );
     try {
       final apiClient = ApiClient(secureStorage: secureStorage);
       final remoteDataSource = SyncRemoteDataSourceImpl(apiClient);
@@ -93,7 +107,11 @@ void syncWorkmanagerDispatcher() {
     } catch (_) {
       return false;
     } finally {
-      await database.close();
+      try {
+        await database.close();
+      } catch (_) {
+        // The database may not have opened if the background run failed.
+      }
     }
   });
 }

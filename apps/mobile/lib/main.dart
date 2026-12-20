@@ -7,7 +7,7 @@ import 'package:sqlite3/open.dart';
 
 import 'app.dart';
 import 'core/background/sync_worker.dart';
-import 'core/database/app_database.dart';
+import 'core/database/database_bootstrap.dart';
 import 'core/security/secure_storage.dart';
 
 Future<void> main() async {
@@ -21,11 +21,15 @@ Future<void> main() async {
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
 
   final secureStorage = SecureStorageImpl();
-  final database = AppDatabase(
-    AppDatabase.encryptedConnection(secureStorage),
-  );
+  final bootstrap = await bootstrapDatabase(secureStorage);
 
-  runApp(SecPatApp(database: database, secureStorage: secureStorage));
+  runApp(
+    SecPatApp(
+      database: bootstrap.database,
+      secureStorage: secureStorage,
+      startupNotice: bootstrap.recoveryNotice,
+    ),
+  );
 
   if (Platform.isAndroid) {
     await registerSyncWorkManager();
