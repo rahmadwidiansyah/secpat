@@ -203,7 +203,9 @@ void _paintMass(SiteFacadeContext ctx, SiteBuilding building, _Mass mass) {
     _paintGpoMass(ctx, mass);
     return;
   }
-  if (building.id == 'STUDIO' && mass.isMain) {
+  if ((building.id == 'STUDIO' || building.id == 'BADMINTON') &&
+      mass.isMain) {
+    // GOR Badminton memakai desain iconic Studio Utama yang diperkecil.
     _paintStudioIconic(ctx, building, mass);
     return;
   }
@@ -1290,15 +1292,23 @@ void _box(
   required Color side,
 }) {
   final corners = _corners(x, y, w, d);
-  for (var i = 0; i < 4; i++) {
-    final next = (i + 1) % 4;
+  // Urutan tepi sama dengan _visibleFaces (selatan, timur, utara, barat) agar
+  // winding-nya konsisten: hanya dinding yang menghadap kamera yang digambar.
+  final edges = <(Offset, Offset)>[
+    (corners[3], corners[2]), // selatan
+    (corners[2], corners[1]), // timur
+    (corners[1], corners[0]), // utara
+    (corners[0], corners[3]), // barat
+  ];
+  for (var i = 0; i < edges.length; i++) {
+    final (a, b) = edges[i];
     final pts = [
-      ctx.project(corners[i], z0),
-      ctx.project(corners[next], z0),
-      ctx.project(corners[next], z1),
-      ctx.project(corners[i], z1),
+      ctx.project(a, z0),
+      ctx.project(b, z0),
+      ctx.project(b, z1),
+      ctx.project(a, z1),
     ];
-    if (_area(pts) >= 0) continue;
+    if (_area(pts) >= -0.01) continue;
     ctx.canvas.drawPath(
       Path()..addPolygon(pts, true),
       Paint()..color = i == 0 ? wall : side,

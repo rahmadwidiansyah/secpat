@@ -32,7 +32,7 @@ export const TVRI_BUILDINGS: SiteBuilding[] = [
   { id: 'STUDIO', name: 'Gedung Studio Utama', sub: 'Studio Siaran, Berita, Teknik & Master Control', x: -27.6, y: 40.7, w: 103.2, d: 129.2, h: 48, style: 'studio_iconic' },
   { id: 'GPO', name: 'Gedung GPO', sub: 'Kantor TU, Keuangan, Kepsta, SDM, Sekre & Ruang Rapat', x: -107.1, y: 157.1, w: 50.2, d: 87.1, h: 32, style: 'office' },
   { id: 'MUSEUM', name: 'Museum TVRI', sub: 'Galeri & Arsip Penyiaran (Belakang Studio)', x: 8.0, y: -61.6, w: 70.4, d: 37.9, h: 24, style: 'office' },
-  { id: 'BADMINTON', name: 'Lapangan Badminton Indoor', sub: 'GOR Indoor Kompleks Timur Laut', x: 78.4, y: -87.7, w: 52.9, d: 62.2, h: 30, style: 'hall' },
+  { id: 'BADMINTON', name: 'Lapangan Badminton Indoor', sub: 'GOR Indoor Kompleks Timur Laut', x: 78.4, y: -87.7, w: 52.9, d: 62.2, h: 30, style: 'studio_iconic' },
   { id: 'TENIS', name: 'Lapangan Tenis', sub: 'Lapangan Olahraga Outdoor (Sebelah Studio)', x: 49.5, y: 41.8, w: 49.3, d: 87.7, h: 3, style: 'court' },
   { id: 'GUDANG_1', name: 'Bangunan Utara 1', sub: 'Area Utilitas & Gudang Utara', x: 52.5, y: -179.0, w: 33.6, d: 47.6, h: 20, style: 'office' },
   { id: 'GUDANG_2', name: 'Bangunan Utara 2', sub: 'Area Pendukung Utara', x: 48.6, y: -231.0, w: 24.8, d: 37.3, h: 18, style: 'office' },
