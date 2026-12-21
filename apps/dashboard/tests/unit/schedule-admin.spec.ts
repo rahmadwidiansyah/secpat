@@ -68,6 +68,13 @@ describe('ScheduleAdmin contract', () => {
     expect(page).toContain(':base-date="form.duty_date"');
   });
 
+  it('keeps shift wall-clock times and offers a follow-shift shortcut', () => {
+    for (const token of ['followShift', 'Ikuti jam shift', 'wallClockToIso', 'isoToWallClock']) {
+      expect(page).toContain(token);
+    }
+    expect(page).not.toContain('toDateTimeLocal');
+  });
+
   it('offers permanent delete only for cancelled schedules', () => {
     for (const token of ['purgeSchedule', 'confirmPurge', 'Hapus permanen', "sc.status === 'cancelled'"]) {
       expect(page).toContain(token);

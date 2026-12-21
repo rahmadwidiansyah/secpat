@@ -6,6 +6,29 @@ export function toDateTimeLocal(value: string | Date | null | undefined): string
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+/**
+ * Reads a Zulu ISO timestamp as wall clock (`YYYY-MM-DDTHH:mm`) without
+ * converting to the browser timezone. Shift and schedule times are stored as
+ * wall clock in UTC, so the dashboard must show them unchanged.
+ */
+export function isoToWallClock(value: string | null | undefined): string {
+  if (!value) return '';
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})/.exec(value);
+  return match ? `${match[1]}T${match[2]}:${match[3]}` : toDateTimeLocal(value);
+}
+
+/**
+ * Converts a wall clock (`YYYY-MM-DDTHH:mm`) to a Zulu ISO string without
+ * shifting by the browser offset, matching how the server stores shift times.
+ */
+export function wallClockToIso(value: string | null | undefined): string {
+  if (!value) return '';
+  const match = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(?::\d{2})?$/.exec(value);
+  if (match) return `${match[1]}:00Z`;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '' : date.toISOString();
+}
+
 export function formatDateTime(value: string | Date | null | undefined, fallback = '-'): string {
   if (!value) return fallback;
   const date = value instanceof Date ? value : new Date(value);

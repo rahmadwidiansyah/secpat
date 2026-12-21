@@ -4,6 +4,7 @@ import {
   formatDateTime,
   formatDateTimeField,
   formatTime24,
+  isoToWallClock,
   monthGrid,
   nextTimeSegment,
   parseDateTimeInput,
@@ -12,6 +13,7 @@ import {
   scheduleTimeError,
   toDateTimeLocal,
   todayLocalDate,
+  wallClockToIso,
 } from '../../src/lib/datetime';
 
 describe('datetime helpers', () => {
@@ -22,6 +24,15 @@ describe('datetime helpers', () => {
 
   it('returns today as a local YYYY-MM-DD date', () => {
     expect(todayLocalDate(new Date(2026, 11, 10, 23, 59))).toBe('2026-12-10');
+  });
+
+  it('keeps shift wall-clock times unchanged in both directions', () => {
+    expect(isoToWallClock('2026-12-21T16:00:00Z')).toBe('2026-12-21T16:00');
+    expect(isoToWallClock('2026-12-21T23:00:00Z')).toBe('2026-12-21T23:00');
+    expect(isoToWallClock(null)).toBe('');
+    expect(wallClockToIso('2026-12-21T16:00')).toBe('2026-12-21T16:00:00Z');
+    expect(wallClockToIso('2026-12-21T16:00:30')).toBe('2026-12-21T16:00:00Z');
+    expect(wallClockToIso('')).toBe('');
   });
 
   it('formats invalid or missing values with a fallback', () => {

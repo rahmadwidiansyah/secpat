@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
-import { ChevronDown, ChevronLeft, ChevronRight, Plus } from '@lucide/vue';
+import { ChevronDown, ChevronLeft, ChevronRight, Plus, RefreshCw } from '@lucide/vue';
 import * as admin from '../../api/admin';
 import { errorMessage } from '../../api/errors';
-import { formatDateTime, scheduleTimeError, toDateTimeLocal, todayLocalDate } from '../../lib/datetime';
+import { formatDateTime, isoToWallClock, scheduleTimeError, todayLocalDate, wallClockToIso } from '../../lib/datetime';
 import { executionStatusBadgeClass, executionStatusLabel, routeProgressLabel } from '../../lib/assignmentStatus';
 import { normalizeRouteRows, templateRows, validateRouteRows, type RouteTargetRow } from '../../lib/scheduleRoutes';
 import { formatStatusLabel } from '../../lib/status';
@@ -324,8 +324,8 @@ function startEdit(schedule: Schedule) {
   form.value = {
     shift_id: schedule.shift_id,
     duty_date: String(schedule.duty_date).slice(0, 10),
-    starts_at: toDateTimeLocal(schedule.starts_at),
-    ends_at: toDateTimeLocal(schedule.ends_at),
+    starts_at: isoToWallClock(schedule.starts_at),
+    ends_at: isoToWallClock(schedule.ends_at),
     early_start_minutes: schedule.early_start_minutes ?? 0,
     late_grace_minutes: schedule.late_grace_minutes ?? 0,
     notes: schedule.notes ?? '',
@@ -370,6 +370,21 @@ function toggleFormGuard(id: string) {
   }
 }
 
+/** Salin jam shift ke jam mulai/selesai; jam selesai masuk ke hari berikutnya bila shift malam. */
+function followShift() {
+  const day = form.value.duty_date;
+  if (!selectedShift.value || !day) return;
+  form.value.starts_at = `${day}T${shiftStart.value}`;
+  let endDay = day;
+  if (shiftEnd.value <= shiftStart.value) {
+    const next = new Date(`${day}T00:00`);
+    next.setDate(next.getDate() + 1);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    endDay = `${next.getFullYear()}-${pad(next.getMonth() + 1)}-${pad(next.getDate())}`;
+  }
+  form.value.ends_at = `${endDay}T${shiftEnd.value}`;
+}
+
 async function save() {
   clearMessages();
   if (isCreate.value && (!form.value.shift_id || !form.value.duty_date)) {
@@ -397,7 +412,7 @@ async function save() {
     };
     const times =
       form.value.starts_at && form.value.ends_at
-        ? { starts_at: new Date(form.value.starts_at).toISOString(), ends_at: new Date(form.value.ends_at).toISOString() }
+        ? { starts_at: wallClockToIso(form.value.starts_at), ends_at: wallClockToIso(form.value.ends_at) }
         : {};
     if (isCreate.value) {
       const guardIds = form.value.guard_user_ids;
@@ -957,6 +972,14 @@ async function doCancelAssignment() {
             <label class="form-field">Toleransi datang awal (menit)<input v-model.number="form.early_start_minutes" type="number" min="0" max="1440" /></label>
             <label class="form-field">Toleransi terlambat (menit)<input v-model.number="form.late_grace_minutes" type="number" min="0" max="1440" /></label>
           </div>
+          <div class="time-sync-row">
+            <button type="button" class="secondary" :disabled="!selectedShift || !form.duty_date" @click="followShift">
+              <RefreshCw class="icon-xs" aria-hidden="true" /> Ikuti jam shift
+            </button>
+            <span v-if="selectedShift" class="field-help mono">
+              Shift {{ shiftStart }}–{{ shiftEnd }}
+            </span>
+          </div>
           <p class="field-help">
             Kosongkan jam mulai dan selesai untuk mengikuti jam shift. Shift dan tanggal tidak bisa diubah saat edit; batalkan lalu buat jadwal baru bila perlu.
           </p>
@@ -1098,6 +1121,12 @@ async function doCancelAssignment() {
 </template>
 
 <style scoped>
+.time-sync-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
 .expand-count {
   display: inline-flex;
   align-items: center;
