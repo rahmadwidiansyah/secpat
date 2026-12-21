@@ -3,8 +3,18 @@ import { computed, onMounted, ref } from 'vue';
 import { Download, QrCode } from '@lucide/vue';
 import * as admin from '../../api/admin';
 import { api } from '../../api/client';
-import { formatDateTime } from '../../lib/datetime';
-import { downloadPdf, downloadPng, qrFilename, toPngDataUrl } from '../../lib/qr';
+import { formatDateTime, todayLocalDate } from '../../lib/datetime';
+import {
+  downloadPdf,
+  downloadPng,
+  qrCardPng,
+  qrFilename,
+  saveBlob,
+  toPngDataUrl,
+  zipBlobs,
+  zipQrCards,
+  type ActiveQrEntry,
+} from '../../lib/qr';
 import { formatStatusLabel, statusBadgeClass } from '../../lib/status';
 import PageTopbar from '../../components/layout/PageTopbar.vue';
 import ConfirmDialog from '../../components/state/ConfirmDialog.vue';
@@ -32,6 +42,10 @@ const msgError = ref(false);
 const submitting = ref(false);
 const issued = ref<IssuedQr | null>(null);
 const preview = ref('');
+const selectedIds = ref<string[]>([]);
+const activeRows = ref<any[]>([]);
+const zipBusy = ref(false);
+const batch = ref<{ ok: number; failed: { code: string; message: string }[] } | null>(null);
 
 const printMeta = computed(() =>
   issued.value
@@ -44,7 +58,7 @@ const printMeta = computed(() =>
     : null,
 );
 const selectedCheckpoint = computed(() => checkpoints.value.find(checkpoint => checkpoint.id === checkpoint_id.value) ?? null);
-const activeQrCount = computed(() => rows.value.filter(qr => qr.status === 'active').length);
+const allSelected = computed(() => checkpoints.value.length > 0 && selectedIds.value.length === checkpoints.value.length);
 
 async function load() {
   loading.value = true;
@@ -58,8 +72,27 @@ async function load() {
   } finally {
     loading.value = false;
   }
+  await refreshActive();
 }
 onMounted(load);
+
+async function refreshActive() {
+  try {
+    const response = await api.get('/admin/qr-codes/active');
+    activeRows.value = response.data.data ?? [];
+  } catch {
+    activeRows.value = [];
+  }
+}
+
+function toggleAll() {
+  selectedIds.value = allSelected.value ? [] : checkpoints.value.map((checkpoint) => checkpoint.id);
+}
+
+function selectHistory(id: string) {
+  checkpoint_id.value = id;
+  void loadForCheckpoint();
+}
 
 async function loadForCheckpoint() {
   issued.value = null;
@@ -75,25 +108,73 @@ async function loadForCheckpoint() {
   }
 }
 
-async function issue() {
-  if (!checkpoint_id.value) return;
+async function issueBatch() {
+  if (!selectedIds.value.length) return;
   msg.value = null;
   msgError.value = false;
+  batch.value = null;
   submitting.value = true;
+  const failed: { code: string; message: string }[] = [];
+  let ok = 0;
+  let single: IssuedQr | null = null;
+  for (const id of selectedIds.value) {
+    try {
+      const result = (await admin.postRaw(`/admin/checkpoints/${id}/qr-codes`, {
+        validity_days: validity_days.value,
+        grace_days: grace_days.value,
+      })) as IssuedQr;
+      ok++;
+      single = result;
+    } catch (cause: any) {
+      const checkpoint = checkpoints.value.find((item) => item.id === id);
+      failed.push({ code: checkpoint?.code ?? id, message: cause?.response?.data?.message ?? 'Gagal' });
+    }
+  }
+  batch.value = { ok, failed };
+  if (ok === 1 && selectedIds.value.length === 1 && single) {
+    issued.value = single;
+    preview.value = await toPngDataUrl(single.qr);
+  }
+  await refreshActive();
+  if (checkpoint_id.value) await loadForCheckpointRows();
+  submitting.value = false;
+}
+
+async function downloadActiveZip() {
+  zipBusy.value = true;
+  msg.value = null;
+  msgError.value = false;
   try {
-    const result = (await admin.postRaw(`/admin/checkpoints/${checkpoint_id.value}/qr-codes`, {
-      validity_days: validity_days.value,
-      grace_days: grace_days.value,
-    })) as IssuedQr;
-    issued.value = result;
-    preview.value = await toPngDataUrl(result.qr);
-    msg.value = 'QR berhasil diterbitkan. Payload ditandatangani server.';
-    await loadForCheckpointRows();
+    const entries: ActiveQrEntry[] = activeRows.value.map((row) => ({
+      checkpoint_code: row.checkpoint_code,
+      checkpoint_name: row.checkpoint_name,
+      version: row.version,
+      activated_at: row.activated_at,
+      qr: row.qr,
+    }));
+    if (!entries.length) throw new Error('Tidak ada QR aktif untuk diunduh.');
+    const blob = await zipQrCards(entries, {
+      render: async (entry) => {
+        const qrData = await toPngDataUrl(entry.qr, 900);
+        return qrCardPng(
+          {
+            code: entry.checkpoint_code,
+            name: entry.checkpoint_name,
+            version: entry.version,
+            issuedAt: entry.activated_at ?? new Date().toISOString(),
+          },
+          qrData,
+        );
+      },
+      zip: zipBlobs,
+    });
+    saveBlob(blob, `qr-aktif-${todayLocalDate()}.zip`);
+    msg.value = `ZIP berisi ${entries.length} QR aktif berhasil diunduh.`;
   } catch (cause: any) {
-    msg.value = cause?.response?.data?.message ?? 'Gagal menerbitkan QR.';
+    msg.value = cause?.message ?? 'Gagal mengunduh QR aktif.';
     msgError.value = true;
   } finally {
-    submitting.value = false;
+    zipBusy.value = false;
   }
 }
 
@@ -178,8 +259,8 @@ async function revoke() {
           <span class="stat-label">Public key</span>
         </div>
         <div class="stat-card card">
-          <span class="stat-value">{{ activeQrCount }}</span>
-          <span class="stat-label">QR aktif terpilih</span>
+          <span class="stat-value">{{ activeRows.length }}</span>
+          <span class="stat-label">QR aktif</span>
         </div>
         <div class="stat-card card">
           <span class="stat-value">{{ rows.length }}</span>
@@ -189,17 +270,24 @@ async function revoke() {
 
       <div class="qr-layout">
         <div class="qr-main">
-          <form class="card issue-form" @submit.prevent="issue">
-            <div class="issue-fields">
-              <label class="form-field grow">
-                Checkpoint
-                <select v-model="checkpoint_id" @change="loadForCheckpoint">
-                  <option value="">Pilih checkpoint</option>
-                  <option v-for="checkpoint in checkpoints" :key="checkpoint.id" :value="checkpoint.id">
-                    {{ checkpoint.code }} · {{ checkpoint.name }}
-                  </option>
-                </select>
+          <form class="card issue-form" @submit.prevent="issueBatch">
+            <div class="picker-head">
+              <h2>Checkpoint</h2>
+              <label class="check-all">
+                <input type="checkbox" :checked="allSelected" @change="toggleAll" /> Pilih semua
               </label>
+            </div>
+            <ul class="checkpoint-list">
+              <li v-for="checkpoint in checkpoints" :key="checkpoint.id">
+                <label>
+                  <input v-model="selectedIds" type="checkbox" :value="checkpoint.id" />
+                  <span class="mono">{{ checkpoint.code }}</span>
+                  <span>{{ checkpoint.name }}</span>
+                </label>
+                <button type="button" class="link" @click="selectHistory(checkpoint.id)">Histori</button>
+              </li>
+            </ul>
+            <div class="issue-fields">
               <label class="form-field small">
                 Masa berlaku (hari)
                 <input v-model.number="validity_days" type="number" min="1" max="3650" required />
@@ -216,11 +304,26 @@ async function revoke() {
               <span v-if="selectedCheckpoint" class="meta selected-hint">
                 {{ selectedCheckpoint.code }} · {{ selectedCheckpoint.name }}
               </span>
-              <button class="primary" type="submit" :disabled="!checkpoint_id || submitting">
+              <button class="primary" type="submit" :disabled="!selectedIds.length || submitting">
                 <QrCode class="icon-xs" aria-hidden="true" />
-                {{ submitting ? 'Menerbitkan...' : 'Terbitkan QR' }}
+                {{ submitting ? 'Menerbitkan...' : `Terbitkan QR untuk ${selectedIds.length} checkpoint` }}
+              </button>
+              <button
+                class="secondary"
+                type="button"
+                :disabled="zipBusy || !activeRows.length"
+                @click="downloadActiveZip"
+              >
+                <Download class="icon-xs" aria-hidden="true" />
+                {{ zipBusy ? 'Menyiapkan ZIP...' : `Unduh QR aktif (${activeRows.length}) ZIP` }}
               </button>
             </div>
+            <p v-if="batch" class="meta batch-summary">
+              Berhasil {{ batch.ok }} checkpoint.
+              <template v-if="batch.failed.length">
+                Gagal: {{ batch.failed.map((item) => `${item.code} (${item.message})`).join(', ') }}
+              </template>
+            </p>
           </form>
 
           <section v-if="checkpoint_id" class="card">
@@ -357,6 +460,68 @@ async function revoke() {
   display: grid;
   gap: 10px;
   padding: 14px;
+}
+.picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.picker-head h2 {
+  margin: 0;
+}
+.check-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.checkpoint-list {
+  display: grid;
+  gap: 0;
+  max-height: 280px;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--glass-border-color);
+  border-radius: 10px;
+}
+.checkpoint-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+}
+.checkpoint-list li + li {
+  border-top: 1px solid var(--glass-border-color);
+}
+.checkpoint-list label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12.5px;
+}
+.checkpoint-list label span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.link {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--sem-blue);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.batch-summary {
+  margin: 0;
 }
 .issue-fields {
   display: flex;

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   activeQrFileName,
   drawQrCard,
+  saveBlob,
   zipQrCards,
   type ActiveQrEntry,
   type ZipEntry,
@@ -91,5 +92,23 @@ describe('kartu QR', () => {
     expect(texts).toContain('GPO-SEKRE');
     expect(texts).toContain('Ruang Sekretariat');
     expect(texts.some((text) => text.startsWith('Versi 1 · Diterbitkan '))).toBe(true);
+  });
+});
+
+describe('unduhan blob', () => {
+  it('memicu unduhan lalu membersihkan object url', () => {
+    const anchor = { href: '', download: '', click: vi.fn() };
+    const createObjectURL = vi.fn(() => 'blob:qr');
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal('URL', { createObjectURL, revokeObjectURL } as unknown as typeof URL);
+    vi.stubGlobal('document', { createElement: () => anchor });
+
+    saveBlob(new Blob(['x']), 'qr-aktif.zip');
+
+    expect(anchor.href).toBe('blob:qr');
+    expect(anchor.download).toBe('qr-aktif.zip');
+    expect(anchor.click).toHaveBeenCalledOnce();
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:qr');
+    vi.unstubAllGlobals();
   });
 });
