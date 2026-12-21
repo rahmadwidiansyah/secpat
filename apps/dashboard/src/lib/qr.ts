@@ -80,6 +80,30 @@ export async function zipBlobs(files: ZipEntry[]): Promise<Blob> {
   return zip.generateAsync({ type: 'blob' });
 }
 
+/** Metadata kartu cetak; QR tanpa activated_at memakai waktu sekarang. */
+export function cardMeta(entry: ActiveQrEntry, now = new Date()): QrPrintMetadata {
+  return {
+    code: entry.checkpoint_code,
+    name: entry.checkpoint_name,
+    version: entry.version,
+    issuedAt: entry.activated_at ?? now.toISOString(),
+  };
+}
+
+/**
+ * Ambil ulang daftar aktif setiap kali diunduh agar QR yang baru dicabut atau
+ * diterbitkan tidak ikut terbawa dari cache halaman.
+ */
+export async function buildActiveQrZip(
+  fetchEntries: () => Promise<ActiveQrEntry[]>,
+  render: (entry: ActiveQrEntry) => Promise<Blob>,
+  zip: (files: ZipEntry[]) => Promise<Blob>,
+): Promise<{ count: number; blob: Blob }> {
+  const entries = await fetchEntries();
+  if (!entries.length) throw new Error('Tidak ada QR aktif untuk diunduh.');
+  return { count: entries.length, blob: await zipQrCards(entries, { render, zip }) };
+}
+
 export type QrCardLayout = { width: number; qrSize: number };
 
 /** Kartu cetak putih: kode checkpoint, nama, QR, lalu versi dan tanggal terbit. */

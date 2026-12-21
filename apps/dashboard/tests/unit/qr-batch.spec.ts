@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   activeQrFileName,
+  buildActiveQrZip,
+  cardMeta,
   drawQrCard,
   saveBlob,
   zipQrCards,
@@ -92,6 +94,38 @@ describe('kartu QR', () => {
     expect(texts).toContain('GPO-SEKRE');
     expect(texts).toContain('Ruang Sekretariat');
     expect(texts.some((text) => text.startsWith('Versi 1 · Diterbitkan '))).toBe(true);
+    expect(texts.some((text) => text.includes('Des 2026'))).toBe(true);
+  });
+});
+
+describe('metadata kartu dan unduhan aktif', () => {
+  it('memakai waktu sekarang bila activated_at kosong', () => {
+    const now = new Date('2026-12-21T08:00:00Z');
+    expect(cardMeta({ ...entry('CP-A'), activated_at: null }, now).issuedAt).toBe(
+      '2026-12-21T08:00:00.000Z',
+    );
+    expect(cardMeta(entry('CP-B'), now).issuedAt).toBe('2026-12-20T14:39:00Z');
+  });
+
+  it('mengambil daftar QR aktif terbaru saat mengunduh', async () => {
+    const fetchEntries = vi.fn(async () => [entry('CP-C')]);
+    const zip = vi.fn(async () => new Blob(['zip']));
+
+    const result = await buildActiveQrZip(fetchEntries, async () => new Blob(['png']), zip);
+
+    expect(fetchEntries).toHaveBeenCalledTimes(1);
+    expect(zip).toHaveBeenCalledTimes(1);
+    expect(result.count).toBe(1);
+  });
+
+  it('menolak membuat zip saat tidak ada QR aktif', async () => {
+    await expect(
+      buildActiveQrZip(
+        async () => [],
+        async () => new Blob(['png']),
+        async () => new Blob(['zip']),
+      ),
+    ).rejects.toThrow('Tidak ada QR aktif untuk diunduh.');
   });
 });
 

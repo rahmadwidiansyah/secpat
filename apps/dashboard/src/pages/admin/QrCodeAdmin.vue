@@ -5,6 +5,8 @@ import * as admin from '../../api/admin';
 import { api } from '../../api/client';
 import { formatDateTime, todayLocalDate } from '../../lib/datetime';
 import {
+  buildActiveQrZip,
+  cardMeta,
   downloadPdf,
   downloadPng,
   qrCardPng,
@@ -12,8 +14,6 @@ import {
   saveBlob,
   toPngDataUrl,
   zipBlobs,
-  zipQrCards,
-  type ActiveQrEntry,
 } from '../../lib/qr';
 import { formatStatusLabel, statusBadgeClass } from '../../lib/status';
 import PageTopbar from '../../components/layout/PageTopbar.vue';
@@ -145,31 +145,25 @@ async function downloadActiveZip() {
   msg.value = null;
   msgError.value = false;
   try {
-    const entries: ActiveQrEntry[] = activeRows.value.map((row) => ({
-      checkpoint_code: row.checkpoint_code,
-      checkpoint_name: row.checkpoint_name,
-      version: row.version,
-      activated_at: row.activated_at,
-      qr: row.qr,
-    }));
-    if (!entries.length) throw new Error('Tidak ada QR aktif untuk diunduh.');
-    const blob = await zipQrCards(entries, {
-      render: async (entry) => {
-        const qrData = await toPngDataUrl(entry.qr, 900);
-        return qrCardPng(
-          {
-            code: entry.checkpoint_code,
-            name: entry.checkpoint_name,
-            version: entry.version,
-            issuedAt: entry.activated_at ?? new Date().toISOString(),
-          },
-          qrData,
-        );
+    const { count, blob } = await buildActiveQrZip(
+      async () => {
+        await refreshActive();
+        return activeRows.value.map((row) => ({
+          checkpoint_code: row.checkpoint_code,
+          checkpoint_name: row.checkpoint_name,
+          version: row.version,
+          activated_at: row.activated_at,
+          qr: row.qr,
+        }));
       },
-      zip: zipBlobs,
-    });
+      async (entry) => {
+        const qrData = await toPngDataUrl(entry.qr, 900);
+        return qrCardPng(cardMeta(entry), qrData);
+      },
+      zipBlobs,
+    );
     saveBlob(blob, `qr-aktif-${todayLocalDate()}.zip`);
-    msg.value = `ZIP berisi ${entries.length} QR aktif berhasil diunduh.`;
+    msg.value = `ZIP berisi ${count} QR aktif berhasil diunduh.`;
   } catch (cause: any) {
     msg.value = cause?.message ?? 'Gagal mengunduh QR aktif.';
     msgError.value = true;
@@ -229,6 +223,7 @@ async function revoke() {
     issued.value = null;
     preview.value = '';
     await loadForCheckpointRows();
+    await refreshActive();
   } catch (cause: any) {
     msg.value = cause?.response?.data?.message ?? 'Gagal mencabut QR.';
     msgError.value = true;
