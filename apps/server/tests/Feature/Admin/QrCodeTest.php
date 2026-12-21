@@ -127,23 +127,68 @@ class QrCodeTest extends ApiTestCase
             ->assertStatus(403);
     }
 
-    private function checkpoint(): Checkpoint
+    public function test_active_qr_endpoint_lists_only_active_codes_with_payload(): void
+    {
+        [, $token] = $this->supervisorWithToken();
+        $first = $this->checkpoint('CP-001', 'Lobby');
+        $second = $this->checkpoint('CP-002', 'Gudang');
+
+        $issued = $this->withToken($token)
+            ->postJson("/api/v1/admin/checkpoints/{$first->id}/qr-codes", ['validity_days' => 30])
+            ->assertCreated();
+        $revoked = $this->withToken($token)
+            ->postJson("/api/v1/admin/checkpoints/{$second->id}/qr-codes", ['validity_days' => 30])
+            ->assertCreated();
+        $this->withToken($token)
+            ->postJson("/api/v1/admin/qr-codes/{$revoked->json('data.id')}/revoke")
+            ->assertOk();
+
+        $response = $this->withToken($token)
+            ->getJson('/api/v1/admin/qr-codes/active')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.checkpoint_code', 'CP-001')
+            ->assertJsonPath('data.0.checkpoint_name', 'Lobby')
+            ->assertJsonPath('data.0.version', 1);
+
+        $entry = $response->json('data.0');
+        // jsonb tidak menjaga urutan kunci, jadi bandingkan payload terdekode
+        // dan buktikan string hasil cetak ulang tetap terverifikasi.
+        $decoded = json_decode($entry['qr'], true);
+        $this->assertEquals($issued->json('data.payload'), $decoded);
+        $this->assertSame('test-key', $decoded['key_id']);
+        $this->assertTrue(
+            app(QrSigningService::class)->verify($decoded, QrSigningKey::where('key_id', 'test-key')->firstOrFail()),
+        );
+        $this->assertStringNotContainsString('PRIVATE KEY', $response->getContent());
+    }
+
+    public function test_guard_cannot_list_active_qr_codes(): void
+    {
+        [, $token] = $this->guardWithToken();
+
+        $this->withToken($token)
+            ->getJson('/api/v1/admin/qr-codes/active')
+            ->assertStatus(403);
+    }
+
+    private function checkpoint(string $code = 'CP-001', string $name = 'Lobby'): Checkpoint
     {
         $building = Building::create([
-            'code' => 'BLD-A',
-            'name' => 'Gedung A',
+            'code' => 'BLD-'.$code,
+            'name' => 'Gedung '.$name,
         ]);
 
         $zone = Zone::create([
             'building_id' => $building->id,
-            'code' => 'Z-1',
+            'code' => 'Z-'.$code,
             'name' => 'Lantai 1',
         ]);
 
         return Checkpoint::create([
             'zone_id' => $zone->id,
-            'code' => 'CP-001',
-            'name' => 'Lobby',
+            'code' => $code,
+            'name' => $name,
             'requires_photo' => true,
         ]);
     }

@@ -37,6 +37,31 @@ class QrCodeController extends Controller
         return response()->json(['data' => $qrCodes]);
     }
 
+    public function active(): JsonResponse
+    {
+        $qrCodes = CheckpointQrCode::query()
+            ->where('status', 'active')
+            ->with('checkpoint:id,code,name')
+            ->orderBy('checkpoint_id')
+            ->orderByDesc('version')
+            ->get()
+            ->map(fn (CheckpointQrCode $qr) => [
+                'id' => $qr->id,
+                'checkpoint_id' => $qr->checkpoint_id,
+                'checkpoint_code' => $qr->checkpoint?->code,
+                'checkpoint_name' => $qr->checkpoint?->name,
+                'version' => $qr->version,
+                'key_id' => $qr->key_id,
+                'status' => $qr->status,
+                'activated_at' => $qr->activated_at?->toIso8601ZuluString(),
+                'expires_at' => $qr->expires_at?->toIso8601ZuluString(),
+                'grace_until' => $qr->grace_until?->toIso8601ZuluString(),
+                'qr' => $this->signer->payloadString($qr->payload),
+            ]);
+
+        return response()->json(['data' => $qrCodes]);
+    }
+
     public function issue(Request $request, Checkpoint $checkpoint): JsonResponse
     {
         abort_unless($checkpoint->is_active, 422, 'CHECKPOINT_INACTIVE');

@@ -175,6 +175,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
 
             Route::get('checkpoints/{checkpoint}/qr-codes', [QrCodeController::class, 'index']);
             Route::post('checkpoints/{checkpoint}/qr-codes', [QrCodeController::class, 'issue']);
+            Route::get('qr-codes/active', [QrCodeController::class, 'active']);
             Route::post('qr-codes/{qrCode}/revoke', [QrCodeController::class, 'revoke']);
 
             Route::get('audit-logs', [AuditLogController::class, 'index']);
