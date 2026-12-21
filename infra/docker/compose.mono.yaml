@@ -42,7 +42,7 @@ services:
     logging: *default-logging
 
   secpat:
-    image: ${SECPAT_IMAGE:-ghcr.io/rahmadwidiansyah/secpat}:${SECPAT_VERSION:-v0.1.7}
+    image: ${SECPAT_IMAGE:-ghcr.io/rahmadwidiansyah/secpat}:${SECPAT_VERSION:-v0.1.8}
     build:
       context: ../..
       dockerfile: infra/deployment/mono/Dockerfile
