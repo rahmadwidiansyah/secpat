@@ -1,4 +1,5 @@
 import QRCode from 'qrcode';
+import JSZip from 'jszip';
 import { jsPDF } from 'jspdf';
 
 export type QrPrintMetadata = { code: string; name: string; version: number; issuedAt: string };
@@ -37,4 +38,43 @@ export async function downloadPdf(payload: string, meta: QrPrintMetadata, create
 
 function safeFilename(value: string): string {
   return value.trim().replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'checkpoint-qr';
+}
+
+export type ActiveQrEntry = {
+  checkpoint_code: string;
+  checkpoint_name: string;
+  version: number;
+  activated_at: string | null;
+  qr: string;
+};
+export type ZipEntry = { name: string; data: Blob };
+
+export function activeQrFileName(code: string, version: number): string {
+  return `${safeFilename(code)}-v${version}.png`;
+}
+
+export async function zipQrCards(
+  entries: ActiveQrEntry[],
+  deps: {
+    render: (entry: ActiveQrEntry) => Promise<Blob>;
+    zip: (files: ZipEntry[]) => Promise<Blob>;
+  },
+): Promise<Blob> {
+  const used = new Set<string>();
+  const files: ZipEntry[] = [];
+  for (const entry of entries) {
+    const base = activeQrFileName(entry.checkpoint_code, entry.version);
+    let name = base;
+    let counter = 2;
+    while (used.has(name)) name = base.replace(/\.png$/, `-${counter++}.png`);
+    used.add(name);
+    files.push({ name, data: await deps.render(entry) });
+  }
+  return deps.zip(files);
+}
+
+export async function zipBlobs(files: ZipEntry[]): Promise<Blob> {
+  const zip = new JSZip();
+  for (const file of files) zip.file(file.name, file.data);
+  return zip.generateAsync({ type: 'blob' });
 }

@@ -1,0 +1,57 @@
+import { describe, expect, it, vi } from 'vitest';
+import { activeQrFileName, zipQrCards, type ActiveQrEntry, type ZipEntry } from '../../src/lib/qr';
+
+const entry = (code: string, version = 1): ActiveQrEntry => ({
+  checkpoint_code: code,
+  checkpoint_name: `Nama ${code}`,
+  version,
+  activated_at: '2026-12-20T14:39:00Z',
+  qr: `payload-${code}`,
+});
+
+describe('nama file QR aktif', () => {
+  it('memakai kode checkpoint dan versi', () => {
+    expect(activeQrFileName('GPO-SEKRE', 3)).toBe('GPO-SEKRE-v3.png');
+  });
+
+  it('membersihkan karakter yang tidak aman', () => {
+    expect(activeQrFileName('GPO / Sekre', 1)).toBe('GPO-Sekre-v1.png');
+  });
+});
+
+describe('penyusunan ZIP QR', () => {
+  it('merender semua QR dan menyerahkan daftar file ke zip', async () => {
+    const rendered: string[] = [];
+    const received: ZipEntry[] = [];
+    const zip = vi.fn(async (files: ZipEntry[]) => {
+      received.push(...files);
+      return new Blob(['zip-result']);
+    });
+
+    const result = await zipQrCards([entry('CP-A'), entry('CP-B')], {
+      render: async (item) => {
+        rendered.push(item.checkpoint_code);
+        return new Blob([item.qr]);
+      },
+      zip,
+    });
+
+    expect(rendered).toEqual(['CP-A', 'CP-B']);
+    expect(zip).toHaveBeenCalledTimes(1);
+    expect(received.map((file) => file.name)).toEqual(['CP-A-v1.png', 'CP-B-v1.png']);
+    expect(await result.text()).toBe('zip-result');
+  });
+
+  it('tidak menimpa file saat nama bentrok', async () => {
+    const received: ZipEntry[] = [];
+    await zipQrCards([entry('CP-A'), entry('CP-A')], {
+      render: async () => new Blob(['x']),
+      zip: async (files) => {
+        received.push(...files);
+        return new Blob(['zip']);
+      },
+    });
+
+    expect(received.map((file) => file.name)).toEqual(['CP-A-v1.png', 'CP-A-v1-2.png']);
+  });
+});
