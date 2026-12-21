@@ -416,4 +416,113 @@ void main() {
     expect(rows.single.routeName, 'Rute Dua Baru');
     expect(rows.single.expectedPatrolCount, 4);
   });
+
+  Future<void> insertActiveSession(
+    AppDatabase database,
+    String id, {
+    String assignmentId = 'assignment-1',
+    String routeId = 'route-1',
+    int runNumber = 2,
+  }) async {
+    await database.into(database.patrolSessions).insert(
+          PatrolSessionsCompanion.insert(
+            id: id,
+            dutySessionId: 'duty-1',
+            guardUserId: 'guard-1',
+            assignmentId: assignmentId,
+            routeId: routeId,
+            routeVersionSnapshot: 1,
+            runNumber: Value(runNumber),
+            sequenceModeSnapshot: 'fixed',
+            status: 'active',
+          ),
+        );
+  }
+
+  Map<String, dynamic> forceComplete(String serverId) => {
+        'entity_type': 'patrol_session',
+        'entity_id': serverId,
+        'operation': 'upsert',
+        'payload': {
+          'id': serverId,
+          'status': 'completed',
+          'assignment_id': 'assignment-1',
+          'route_id': 'route-1',
+          'run_number': 2,
+          'guard_user_id': 'guard-1',
+        },
+      };
+
+  test('force-complete supervisor menutup sesi aktif yang termapping', () async {
+    final processor = SyncPullProcessor(database);
+    await insertActiveSession(database, 'local-1');
+    await database.syncStateDao.setSyncState(
+      'patrol_id_map',
+      '{"local-1":"server-1"}',
+    );
+
+    await processor.apply([forceComplete('server-1')]);
+
+    final session = await database.patrolSessionsDao.getPatrolSession('local-1');
+    expect(session!.status, 'completed');
+  });
+
+  test('force-complete tetap menutup sesi aktif saat id map belum ada', () async {
+    final processor = SyncPullProcessor(database);
+    await insertActiveSession(database, 'local-1');
+
+    await processor.apply([forceComplete('server-1')]);
+
+    final session = await database.patrolSessionsDao.getPatrolSession('local-1');
+    expect(session!.status, 'completed');
+  });
+
+  test('force-complete tidak gagal saat ada lebih dari satu sesi aktif', () async {
+    final processor = SyncPullProcessor(database);
+    await insertActiveSession(database, 'local-1');
+    await insertActiveSession(database, 'local-2', routeId: 'route-2', runNumber: 3);
+    await database.syncStateDao.setSyncState(
+      'patrol_id_map',
+      '{"local-2":"server-2"}',
+    );
+
+    await processor.apply([forceComplete('server-2')]);
+
+    expect(
+      (await database.patrolSessionsDao.getPatrolSession('local-1'))!.status,
+      'active',
+    );
+    expect(
+      (await database.patrolSessionsDao.getPatrolSession('local-2'))!.status,
+      'completed',
+    );
+  });
+
+  test('echo sesi tanpa status selesai tidak menimpa sesi lain', () async {
+    final processor = SyncPullProcessor(database);
+    await insertActiveSession(database, 'local-1');
+    await insertActiveSession(database, 'local-2', routeId: 'route-2', runNumber: 3);
+    await database.syncStateDao.setSyncState(
+      'patrol_id_map',
+      '{"local-1":"server-1"}',
+    );
+
+    await processor.apply([
+      {
+        'entity_type': 'patrol_session',
+        'entity_id': 'server-1',
+        'operation': 'upsert',
+        'payload': {'id': 'server-1', 'status': 'in_progress', 'route_id': 'route-1'},
+      },
+    ]);
+
+    expect(
+      (await database.patrolSessionsDao.getPatrolSession('local-1'))!.status,
+      'active',
+    );
+    expect(
+      (await database.patrolSessionsDao.getPatrolSession('local-2'))!.status,
+      'active',
+    );
+  });
 }

@@ -348,29 +348,21 @@ class SyncPullProcessor {
     final serverId = _string(payload['id']);
     if (serverId == null) return;
 
-    // The plan is stored per route, so only the session that is actually
-    // running may be changed. Historical sessions must not clobber the
-    // current offline plan.
+    // Several routes can be active at once, so never assume a single row.
     final active = await (_db.select(_db.patrolSessions)
-          ..where((t) => t.status.equals('active')))
-        .getSingleOrNull();
-    if (active == null) return;
+          ..where((t) => t.status.equals('active'))
+          ..orderBy([(t) => OrderingTerm.desc(t.startedAtDevice)]))
+        .get();
+    if (active.isEmpty) return;
 
-    final raw = await _db.syncStateDao.getSyncState('patrol_id_map');
-    if (raw == null || raw.isEmpty) return;
-
-    try {
-      final map = jsonDecode(raw);
-      if (map is! Map || map[active.id]?.toString() != serverId) return;
-    } on FormatException {
-      return;
-    }
+    final target = await _matchActivePatrolSession(active, serverId, payload);
+    if (target == null) return;
 
     // A supervisor closed this round on the server (device/system error):
     // finish it locally too so the guard is not stuck in an endless round.
     if (_string(payload['status']) == 'completed') {
       await _db.patrolSessionsDao
-          .completePatrolSession(active.id, DateTime.now().toUtc());
+          .completePatrolSession(target.id, DateTime.now().toUtc());
       return;
     }
 
@@ -380,11 +372,45 @@ class SyncPullProcessor {
 
     // A server echo for this session is stale while local writes are still
     // queued: do not overwrite the plan the guard is currently working with.
-    if (await _db.outboxDao.hasPendingPayloadContaining(active.id)) return;
+    if (await _db.outboxDao.hasPendingPayloadContaining(target.id)) return;
 
     await (_db.update(_db.routes)..where((t) => t.id.equals(routeId))).write(
           RoutesCompanion(selfieChallenges: Value(jsonEncode(challenges))),
         );
+  }
+
+  /// Matches a server patrol row to a local active session. The id map is
+  /// authoritative; assignment/route/run identify it when the map is missing
+  /// (for example when the start push never reached the server).
+  Future<PatrolSession?> _matchActivePatrolSession(
+    List<PatrolSession> active,
+    String serverId,
+    Map<String, dynamic> payload,
+  ) async {
+    final raw = await _db.syncStateDao.getSyncState('patrol_id_map');
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final map = jsonDecode(raw);
+        if (map is Map) {
+          for (final session in active) {
+            if (map[session.id]?.toString() == serverId) return session;
+          }
+        }
+      } on FormatException {
+        // Corrupt cache: fall back to identity matching below.
+      }
+    }
+
+    final assignmentId = _string(payload['assignment_id']);
+    final routeId = _string(payload['route_id']);
+    final runNumber = _int(payload['run_number']);
+    final matches = active
+        .where((session) =>
+            (assignmentId == null || session.assignmentId == assignmentId) &&
+            (routeId == null || session.routeId == routeId) &&
+            (runNumber == null || session.runNumber == runNumber))
+        .toList();
+    return matches.length == 1 ? matches.single : null;
   }
 
   Future<void> _applyRouteCheckpoint(
