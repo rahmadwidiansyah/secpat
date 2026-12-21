@@ -1,6 +1,7 @@
 import QRCode from 'qrcode';
 import JSZip from 'jszip';
 import { jsPDF } from 'jspdf';
+import { formatDateTime } from './datetime';
 
 export type QrPrintMetadata = { code: string; name: string; version: number; issuedAt: string };
 export type PdfFactory = (options: { unit: 'mm'; format: string; orientation: 'portrait' }) => Pick<InstanceType<typeof jsPDF>, 'setFontSize' | 'text' | 'addImage' | 'save'>;
@@ -77,4 +78,67 @@ export async function zipBlobs(files: ZipEntry[]): Promise<Blob> {
   const zip = new JSZip();
   for (const file of files) zip.file(file.name, file.data);
   return zip.generateAsync({ type: 'blob' });
+}
+
+export type QrCardLayout = { width: number; qrSize: number };
+
+/** Kartu cetak putih: kode checkpoint, nama, QR, lalu versi dan tanggal terbit. */
+export function drawQrCard(
+  ctx: CanvasRenderingContext2D,
+  meta: QrPrintMetadata,
+  qr: CanvasImageSource,
+  layout: QrCardLayout = { width: 1024, qrSize: 760 },
+): void {
+  const { width, qrSize } = layout;
+  const height = width + 180;
+
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.roundRect(0, 0, width, height, 32);
+  ctx.fill();
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#475569';
+  ctx.font = '700 34px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.fillText(meta.code, width / 2, 96);
+
+  ctx.fillStyle = '#111827';
+  ctx.font = '700 52px Inter, system-ui, sans-serif';
+  ctx.fillText(meta.name, width / 2, 172);
+
+  ctx.drawImage(qr, (width - qrSize) / 2, 220, qrSize, qrSize);
+
+  ctx.fillStyle = '#64748b';
+  ctx.font = '400 28px Inter, system-ui, sans-serif';
+  ctx.fillText(
+    `Versi ${meta.version} · Diterbitkan ${formatDateTime(meta.issuedAt)}`,
+    width / 2,
+    height - 64,
+  );
+}
+
+function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error('QR_IMAGE_FAILED'));
+    image.src = src;
+  });
+}
+
+export async function qrCardPng(meta: QrPrintMetadata, qrDataUrl: string): Promise<Blob> {
+  const layout: QrCardLayout = { width: 1024, qrSize: 760 };
+  const canvas = document.createElement('canvas');
+  canvas.width = layout.width;
+  canvas.height = layout.width + 180;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('CANVAS_UNAVAILABLE');
+  const qr = await loadImage(qrDataUrl);
+  drawQrCard(ctx, meta, qr, layout);
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error('PNG_EXPORT_FAILED'))),
+      'image/png',
+    );
+  });
 }

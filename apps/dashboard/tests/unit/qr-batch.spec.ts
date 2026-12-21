@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { activeQrFileName, zipQrCards, type ActiveQrEntry, type ZipEntry } from '../../src/lib/qr';
+import {
+  activeQrFileName,
+  drawQrCard,
+  zipQrCards,
+  type ActiveQrEntry,
+  type ZipEntry,
+} from '../../src/lib/qr';
 
 const entry = (code: string, version = 1): ActiveQrEntry => ({
   checkpoint_code: code,
@@ -53,5 +59,37 @@ describe('penyusunan ZIP QR', () => {
     });
 
     expect(received.map((file) => file.name)).toEqual(['CP-A-v1.png', 'CP-A-v1-2.png']);
+  });
+});
+
+describe('kartu QR', () => {
+  function fakeContext() {
+    const texts: string[] = [];
+    const ctx = {
+      fillStyle: '',
+      font: '',
+      textAlign: '',
+      textBaseline: '',
+      fillRect: () => {},
+      beginPath: () => {},
+      roundRect: () => {},
+      fill: () => {},
+      drawImage: () => {},
+      fillText: (text: string) => texts.push(text),
+    };
+    return { ctx, texts };
+  }
+
+  it('menggambar kode, nama, dan footer versi pada kartu', () => {
+    const { ctx, texts } = fakeContext();
+    drawQrCard(
+      ctx as unknown as CanvasRenderingContext2D,
+      { code: 'GPO-SEKRE', name: 'Ruang Sekretariat', version: 1, issuedAt: '2026-12-20T14:39:00Z' },
+      {} as CanvasImageSource,
+    );
+
+    expect(texts).toContain('GPO-SEKRE');
+    expect(texts).toContain('Ruang Sekretariat');
+    expect(texts.some((text) => text.startsWith('Versi 1 · Diterbitkan '))).toBe(true);
   });
 });
