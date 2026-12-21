@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
-import { MapPin, Plus, Search, Trash2 } from '@lucide/vue';
+import { computed, onMounted, ref, watch } from 'vue';
+import { MapPin, Plus, RefreshCw, Search, Trash2 } from '@lucide/vue';
 import * as admin from '../../api/admin';
-import { roomsForZone } from '../../lib/roomScope';
+import { checkpointCode } from '../../lib/codegen';
+import { CHECKPOINT_DEFAULTS, checkpointDraft, sortRoomsForBatch } from '../../lib/checkpointDraft';
+import { roomsForZone, zoneForRoom } from '../../lib/roomScope';
 import PageTopbar from '../../components/layout/PageTopbar.vue';
 import ModalDialog from '../../components/ui/ModalDialog.vue';
 import EmptyState from '../../components/state/EmptyState.vue';
@@ -45,11 +47,7 @@ const emptyForm = (): CheckpointForm => ({
   location_description: '',
   latitude: null,
   longitude: null,
-  gps_radius_m: 50,
-  gps_required: false,
-  requires_photo: false,
-  selfie_eligible: false,
-  is_active: true,
+  ...CHECKPOINT_DEFAULTS,
   checklist_items: [],
 });
 
@@ -65,6 +63,16 @@ const form = ref<CheckpointForm>(emptyForm());
 const submitting = ref(false);
 const query = ref('');
 const statusFilter = ref('');
+const createMode = ref<'room' | 'area'>('room');
+const codeTouched = ref(false);
+const roomQuery = ref('');
+
+const isCreate = computed(() => editor.value === null);
+const existingCodes = computed(() =>
+  rows.value
+    .filter((row) => row.id !== (editor.value && typeof editor.value === 'object' ? editor.value.id : null))
+    .map((row) => row.code),
+);
 
 const activeCount = computed(() => rows.value.filter(r => r.is_active).length);
 const photoRequiredCount = computed(() => rows.value.filter(r => r.requires_photo).length);
@@ -101,12 +109,96 @@ function clearFilters() {
 const selectedZone = computed(() => zones.value.find((zone) => zone.id === form.value.zone_id) ?? null);
 const roomOptions = computed(() => roomsForZone(rooms.value, selectedZone.value, form.value.room_id || null));
 
+const roomNeedsZone = computed(() => {
+  if (createMode.value !== 'room' || !form.value.room_id) return false;
+  const room = rooms.value.find((item) => item.id === form.value.room_id);
+  return !!room && zoneForRoom(room, zones.value) === null;
+});
+
+const roomGroups = computed(() => {
+  const q = roomQuery.value.trim().toLowerCase();
+  const filtered = roomOptions.value.filter((room) => {
+    if (room.id === form.value.room_id) return true;
+    if (!q) return true;
+    const haystack = [
+      room.room_code,
+      room.name,
+      room.floor?.name,
+      room.floor?.building?.code,
+      room.floor?.building?.name,
+    ].filter(Boolean).join(' ').toLowerCase();
+    return haystack.includes(q);
+  });
+  const groups: Array<{ buildingId: string; label: string; rooms: any[] }> = [];
+  for (const room of sortRoomsForBatch(filtered)) {
+    const building = room.floor?.building;
+    const buildingId = building?.id ?? room.floor?.building_id ?? 'tanpa-gedung';
+    let group = groups.find((item) => item.buildingId === buildingId);
+    if (!group) {
+      const label = building
+        ? [building.code, building.name].filter(Boolean).join(' · ')
+        : 'Tanpa gedung';
+      group = { buildingId, label: label || 'Tanpa gedung', rooms: [] };
+      groups.push(group);
+    }
+    group.rooms.push(room);
+  }
+  return groups;
+});
+
+function generatedCode(): string {
+  if (createMode.value === 'room') {
+    const room = rooms.value.find((item) => item.id === form.value.room_id);
+    if (!room) return '';
+    return checkpointDraft(room, zones.value, existingCodes.value).code;
+  }
+  const name = form.value.name.trim();
+  if (!name) return '';
+  return checkpointCode(
+    { buildingCode: selectedZone.value?.building?.code ?? null, name },
+    existingCodes.value,
+    40,
+  );
+}
+
+function regenerateCode() {
+  codeTouched.value = false;
+  form.value.code = generatedCode();
+}
+
+function onRoomChange() {
+  const room = rooms.value.find((item) => item.id === form.value.room_id);
+  if (!room) {
+    if (isCreate.value && !codeTouched.value) form.value.code = '';
+    return;
+  }
+  const draft = checkpointDraft(room, zones.value, existingCodes.value);
+  form.value.name = draft.name;
+  form.value.zone_id = draft.zone_id ?? '';
+  if (isCreate.value && !codeTouched.value) form.value.code = draft.code;
+}
+
 function onZoneChange() {
   const allowed = roomsForZone(rooms.value, selectedZone.value);
   if (form.value.room_id && !allowed.some((room) => room.id === form.value.room_id)) {
     form.value.room_id = '';
   }
+  if (createMode.value === 'room' && !form.value.room_id && !codeTouched.value) {
+    form.value.code = '';
+  }
 }
+
+function setCreateMode(mode: 'room' | 'area') {
+  if (!isCreate.value) return;
+  createMode.value = mode;
+  if (mode === 'area') form.value.room_id = '';
+  if (!codeTouched.value) form.value.code = generatedCode();
+}
+
+watch([createMode, () => form.value.name, () => form.value.zone_id], () => {
+  if (!isCreate.value || createMode.value !== 'area' || codeTouched.value) return;
+  form.value.code = generatedCode();
+});
 
 async function load() {
   loading.value = true;
@@ -127,6 +219,9 @@ onMounted(load);
 
 function startCreate() {
   editor.value = null;
+  createMode.value = 'room';
+  codeTouched.value = false;
+  roomQuery.value = '';
   form.value = emptyForm();
   message.value = null;
   messageError.value = false;
@@ -139,6 +234,9 @@ async function startEdit(row: Checkpoint) {
   try {
     const detail = (await admin.get('/admin/checkpoints', row.id)) as Checkpoint;
     editor.value = detail;
+    createMode.value = detail.room_id ? 'room' : 'area';
+    codeTouched.value = true;
+    roomQuery.value = '';
     form.value = {
       zone_id: detail.zone_id,
       room_id: detail.room_id ?? '',
@@ -171,6 +269,9 @@ async function startEdit(row: Checkpoint) {
 
 function closeEditor() {
   editor.value = false;
+  createMode.value = 'room';
+  codeTouched.value = false;
+  roomQuery.value = '';
   form.value = emptyForm();
 }
 
@@ -195,6 +296,12 @@ function removeItem(index: number) {
 async function save() {
   message.value = null;
   messageError.value = false;
+  if (isCreate.value && createMode.value === 'room' && !form.value.room_id) {
+    message.value = 'Pilih ruangan untuk checkpoint ini, atau gunakan mode Checkpoint area.';
+    messageError.value = true;
+    return;
+  }
+  if (!form.value.code.trim()) form.value.code = generatedCode();
   if (!form.value.zone_id || !form.value.code.trim() || !form.value.name.trim()) {
     message.value = 'Zona, kode, dan nama wajib diisi.';
     messageError.value = true;
@@ -340,31 +447,84 @@ async function save() {
     >
       <form class="modal-form checkpoint-modal-form" @submit.prevent="save">
         <div class="form-section">
-          <h3>Zona &amp; ruangan</h3>
-          <div class="form-grid-2">
+          <div class="mode-head">
+            <h3>Zona &amp; ruangan</h3>
+            <div v-if="isCreate" class="mode-toggle" role="group" aria-label="Mode checkpoint">
+              <button
+                type="button"
+                class="secondary"
+                :class="{ active: createMode === 'room' }"
+                :aria-pressed="createMode === 'room'"
+                @click="setCreateMode('room')"
+              >
+                Dari ruangan
+              </button>
+              <button
+                type="button"
+                class="secondary"
+                :class="{ active: createMode === 'area' }"
+                :aria-pressed="createMode === 'area'"
+                @click="setCreateMode('area')"
+              >
+                Checkpoint area
+              </button>
+            </div>
+          </div>
+          <div v-if="createMode === 'room' || !isCreate" class="form-grid-2">
             <label class="form-field">
-              Zona
-              <select v-model="form.zone_id" required @change="onZoneChange">
-                <option value="">Pilih zona</option>
-                <option v-for="zone in zones" :key="zone.id" :value="zone.id">{{ zone.code }} · {{ zone.name }}</option>
-              </select>
+              Cari ruangan
+              <input
+                v-model="roomQuery"
+                type="search"
+                placeholder="Kode, nama, gedung, lantai…"
+                aria-label="Cari ruangan"
+              />
             </label>
             <label class="form-field">
-              Ruangan (opsional)
-              <select v-model="form.room_id">
-                <option value="">Tanpa ruangan</option>
-                <option v-for="room in roomOptions" :key="room.id" :value="room.id">
-                  {{ room.floor?.building?.code ?? '' }} · {{ room.floor?.name ?? '' }} · {{ room.room_code }} · {{ room.name }}
-                </option>
+              {{ isCreate ? 'Ruangan' : 'Ruangan (opsional)' }}
+              <select v-model="form.room_id" @change="onRoomChange">
+                <option value="">{{ isCreate && createMode === 'room' ? 'Pilih ruangan' : 'Tanpa ruangan' }}</option>
+                <optgroup v-for="group in roomGroups" :key="group.buildingId" :label="group.label">
+                  <option v-for="room in group.rooms" :key="room.id" :value="room.id">
+                    {{ room.floor?.name ?? '-' }} · {{ room.room_code }} · {{ room.name }}
+                  </option>
+                </optgroup>
               </select>
             </label>
           </div>
+          <label class="form-field">
+            Zona
+            <select v-model="form.zone_id" required @change="onZoneChange">
+              <option value="">Pilih zona</option>
+              <option v-for="zone in zones" :key="zone.id" :value="zone.id">{{ zone.code }} · {{ zone.name }}</option>
+            </select>
+            <span v-if="roomNeedsZone" class="field-help">Zona belum cocok otomatis; pilih manual.</span>
+          </label>
         </div>
 
         <div class="form-section">
           <h3>Kode &amp; nama</h3>
           <div class="form-grid-2">
-            <label class="form-field">Kode<input v-model="form.code" required maxlength="40" /></label>
+            <div class="form-field">
+              <label for="checkpoint-code">Kode</label>
+              <div class="code-input-row">
+                <input
+                  id="checkpoint-code"
+                  v-model="form.code"
+                  maxlength="40"
+                  @input="codeTouched = true"
+                />
+                <button
+                  type="button"
+                  class="secondary code-regen"
+                  title="Buat ulang kode"
+                  aria-label="Buat ulang kode"
+                  @click="regenerateCode"
+                >
+                  <RefreshCw class="icon-xs" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
             <label class="form-field">Nama<input v-model="form.name" required maxlength="150" /></label>
           </div>
           <label class="form-field">
@@ -500,6 +660,31 @@ async function save() {
 }
 .checkpoint-modal-form {
   grid-template-columns: 1fr;
+}
+.mode-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mode-toggle {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--glass-border-color);
+  border-radius: 10px;
+  background: var(--glass-input);
+}
+.mode-toggle button {
+  min-height: 32px;
+  padding: 6px 12px;
+  font-size: 12px;
+}
+.mode-toggle button.active {
+  background: var(--primary-bg);
+  color: var(--primary-fg);
+  border-color: var(--primary-bg);
 }
 .form-section {
   display: grid;

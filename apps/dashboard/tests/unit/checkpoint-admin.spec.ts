@@ -22,7 +22,23 @@ describe('CheckpointAdmin contract', () => {
 
   it('scopes the room picker to the selected zone', () => {
     expect(page).toContain('roomsForZone');
-    expect(page).toContain('v-for="room in roomOptions"');
+    expect(page).toContain('v-for="room in group.rooms"');
+    expect(page).toContain('roomGroups');
     expect(page).toContain('@change="onZoneChange"');
+  });
+
+  it('creates checkpoints from a room with auto-filled fields and safe defaults', () => {
+    for (const token of [
+      'checkpointDraft',
+      'CHECKPOINT_DEFAULTS',
+      'Dari ruangan',
+      'Checkpoint area',
+      '@change="onRoomChange"',
+      'regenerateCode',
+      'codeTouched',
+      'code-input-row',
+    ]) {
+      expect(page).toContain(token);
+    }
   });
 });
