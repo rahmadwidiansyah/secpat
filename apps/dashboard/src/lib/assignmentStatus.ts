@@ -8,6 +8,7 @@ const EXECUTION_LABELS: Record<string, string> = {
   patrolling: 'Sedang patroli',
   completed: 'Selesai',
   incomplete: 'Tidak lengkap',
+  not_patrolled: 'Tidak dikerjakan',
 };
 
 export function executionStatusLabel(status: string | null | undefined): string {
@@ -21,7 +22,7 @@ export function executionStatusBadgeClass(status: string | null | undefined): Ba
   if (key === 'completed') return 'badge-green';
   if (key === 'on_duty') return 'badge-blue';
   if (key === 'patrolling' || key === 'incomplete') return 'badge-amber';
-  if (key === 'missed' || key === 'cancelled') return 'badge-red';
+  if (key === 'missed' || key === 'cancelled' || key === 'not_patrolled') return 'badge-red';
   return 'badge-neutral';
 }
 

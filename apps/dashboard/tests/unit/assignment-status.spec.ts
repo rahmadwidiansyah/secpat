@@ -11,6 +11,7 @@ describe('assignmentStatus', () => {
     expect(executionStatusLabel('patrolling')).toBe('Sedang patroli');
     expect(executionStatusLabel('completed')).toBe('Selesai');
     expect(executionStatusLabel('incomplete')).toBe('Tidak lengkap');
+    expect(executionStatusLabel('not_patrolled')).toBe('Tidak dikerjakan');
     expect(executionStatusLabel(null)).toBe('-');
   });
 
@@ -25,6 +26,7 @@ describe('assignmentStatus', () => {
     expect(executionStatusBadgeClass('on_duty')).toBe('badge-blue');
     expect(executionStatusBadgeClass('patrolling')).toBe('badge-amber');
     expect(executionStatusBadgeClass('missed')).toBe('badge-red');
+    expect(executionStatusBadgeClass('not_patrolled')).toBe('badge-red');
     expect(executionStatusBadgeClass('not_started')).toBe('badge-neutral');
   });
 

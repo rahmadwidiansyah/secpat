@@ -67,7 +67,7 @@ void main() {
     ));
 
     expect(find.text('Aktif'), findsOneWidget);
-    expect(find.text('Terlewat'), findsOneWidget);
+    expect(find.text('Tidak dikerjakan'), findsOneWidget);
     // Jadwal yang selesai dan putaran yang selesai sama-sama berlabel Selesai.
     expect(find.text('Selesai'), findsNWidgets(2));
     expect(find.text('2 dari 2 putaran selesai'), findsOneWidget);

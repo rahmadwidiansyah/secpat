@@ -24,6 +24,7 @@ class AssignmentProgressService
         'patrolling' => 'Sedang patroli',
         'completed' => 'Selesai',
         'incomplete' => 'Tidak lengkap',
+        'not_patrolled' => 'Tidak dikerjakan',
     ];
 
     /**
@@ -70,6 +71,7 @@ class AssignmentProgressService
                 'patrolling' => 0,
                 'completed' => 0,
                 'incomplete' => 0,
+                'not_patrolled' => 0,
                 'missed' => 0,
                 'cancelled' => 0,
             ],
@@ -87,7 +89,7 @@ class AssignmentProgressService
                 'completed' => $counts['completed']++,
                 'on_duty', 'patrolling' => $counts['in_progress']++,
                 'not_started', 'missed' => $counts['not_started']++,
-                'incomplete' => $counts['incomplete']++,
+                'incomplete', 'not_patrolled' => $counts['incomplete']++,
                 'cancelled' => $counts['cancelled']++,
                 default => $counts['not_started']++,
             };
@@ -199,6 +201,19 @@ class AssignmentProgressService
         }
 
         if ($duty->status === 'active') {
+            $grace = (int) ($schedule?->late_grace_minutes ?? 0);
+            $deadline = $assignment->window_end_at?->copy()->addMinutes($grace);
+
+            // The shift is over but the duty is still open: surface rounds that
+            // were never done instead of a permanent "on duty" state.
+            if ($deadline !== null && $now->greaterThan($deadline) && ! $targetMet) {
+                $hasProgress = $sessions
+                    ->whereIn('status', ['completed', 'in_progress'])
+                    ->isNotEmpty();
+
+                return $hasProgress ? 'incomplete' : 'not_patrolled';
+            }
+
             return $sessions->where('status', 'in_progress')->isNotEmpty() ? 'patrolling' : 'on_duty';
         }
 

@@ -166,6 +166,7 @@ const executionFilterOptions = [
   { value: 'patrolling', label: 'Sedang patroli' },
   { value: 'completed', label: 'Selesai' },
   { value: 'incomplete', label: 'Tidak lengkap' },
+  { value: 'not_patrolled', label: 'Tidak dikerjakan' },
   { value: 'missed', label: 'Terlewat' },
   { value: 'cancelled', label: 'Dibatalkan' },
 ];

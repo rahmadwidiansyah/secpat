@@ -57,7 +57,9 @@ class ScheduleTaskEntry {
 String scheduleTaskStatusLabel(ScheduleTaskEntry entry, DateTime now) {
   if (entry.status == 'completed') return 'Selesai';
   if (entry.status == 'cancelled') return 'Dibatalkan';
-  if (now.isAfter(entry.windowEndAt)) return 'Terlewat';
+  if (now.isAfter(entry.windowEndAt)) {
+    return entry.completedRounds == 0 ? 'Tidak dikerjakan' : 'Terlewat';
+  }
   if (now.isBefore(entry.windowStartAt)) return 'Akan datang';
   return 'Aktif';
 }

@@ -26,6 +26,7 @@ export interface OverviewAssignmentSummary {
     patrolling: number;
     completed: number;
     incomplete: number;
+    not_patrolled: number;
     missed: number;
     cancelled: number;
   };

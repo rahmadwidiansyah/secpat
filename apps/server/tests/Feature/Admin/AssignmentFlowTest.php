@@ -360,6 +360,23 @@ class AssignmentFlowTest extends ApiTestCase
         $this->assertSame('Sedang patroli', $patrolling['execution_label']);
         $this->assertTrue($patrolling['routes'][0]['in_progress']);
 
+        // not_patrolled: shift is over, duty still open, no round was done.
+        $this->travelTo(Carbon::parse('2026-12-17 19:00:00'));
+        $staleSchedule = $scheduleAt('2026-12-17 06:00', '2026-12-17 07:00', 0);
+        $staleGuard = $this->guardUser();
+        $staleDevice = $this->deviceFor($staleGuard);
+        $staleAssignment = $this->makeAssignment($staleSchedule, $staleGuard, $routeA);
+        DutySession::create([
+            'assignment_id' => $staleAssignment->id,
+            'guard_user_id' => $staleGuard->id,
+            'device_id' => $staleDevice->id,
+            'check_in_server_at' => Carbon::parse('2026-12-17 06:30'),
+            'status' => 'active',
+        ]);
+        $notPatrolled = $service->decorateAssignment($staleAssignment->fresh(), $staleSchedule);
+        $this->assertSame('not_patrolled', $notPatrolled['execution_status']);
+        $this->assertSame('Tidak dikerjakan', $notPatrolled['execution_label']);
+
         // completed with two routes; exceeding the target is reported as-is.
         $completedSchedule = $scheduleAt('2026-12-17 06:00', '2026-12-17 18:00');
         $doneAssignment = ScheduleAssignment::create([

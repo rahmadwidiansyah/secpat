@@ -150,19 +150,22 @@ class OverviewTest extends MobileTestCase
         $this->withToken($guardToken)->getJson('/api/v1/admin/overview')->assertForbidden();
     }
 
-    public function test_assignment_summary_keeps_seven_execution_statuses_separate(): void
+    public function test_assignment_summary_keeps_each_execution_status_separate(): void
     {
         $summary = app(AssignmentProgressService::class)->summary([
             ['execution_status' => 'on_duty'],
             ['execution_status' => 'patrolling'],
             ['execution_status' => 'missed'],
+            ['execution_status' => 'not_patrolled'],
         ]);
 
         $this->assertSame(1, $summary['by_execution_status']['on_duty']);
         $this->assertSame(1, $summary['by_execution_status']['patrolling']);
         $this->assertSame(1, $summary['by_execution_status']['missed']);
+        $this->assertSame(1, $summary['by_execution_status']['not_patrolled']);
         $this->assertSame(2, $summary['in_progress']);
         $this->assertSame(1, $summary['not_started']);
+        $this->assertSame(1, $summary['incomplete']);
     }
 
     private function device(User $user, string $status, mixed $lastSeenAt = null): Device

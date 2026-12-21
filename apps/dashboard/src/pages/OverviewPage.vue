@@ -50,6 +50,7 @@ const executionCards = computed(() => {
     { status: 'patrolling', label: 'Sedang patroli', count: counts.patrolling },
     { status: 'completed', label: 'Selesai', count: counts.completed },
     { status: 'incomplete', label: 'Tidak lengkap', count: counts.incomplete },
+    { status: 'not_patrolled', label: 'Tidak dikerjakan', count: counts.not_patrolled },
     { status: 'missed', label: 'Terlewat', count: counts.missed },
     { status: 'cancelled', label: 'Dibatalkan', count: counts.cancelled },
   ];
@@ -243,6 +244,14 @@ function scheduleFilter(status: string) {
                   <AlertTriangle class="icon-sm" aria-hidden="true" />
                   <span class="grow">Penugasan tidak lengkap</span>
                   <strong>{{ data.assignment_summary.by_execution_status.incomplete }}</strong>
+                  <ChevronRight class="icon-xs chev" aria-hidden="true" />
+                </RouterLink>
+              </li>
+              <li v-if="data.assignment_summary?.by_execution_status.not_patrolled > 0">
+                <RouterLink :to="scheduleFilter('not_patrolled')" class="attention-row">
+                  <AlertTriangle class="icon-sm" aria-hidden="true" />
+                  <span class="grow">Patroli tidak dikerjakan</span>
+                  <strong>{{ data.assignment_summary.by_execution_status.not_patrolled }}</strong>
                   <ChevronRight class="icon-xs chev" aria-hidden="true" />
                 </RouterLink>
               </li>
