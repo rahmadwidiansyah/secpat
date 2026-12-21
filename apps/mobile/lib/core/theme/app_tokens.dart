@@ -20,4 +20,4 @@ abstract final class AppDuration {
   static const Duration normal = Duration(milliseconds: 250);
 }
 
-const String appVersion = '0.1.8';
+const String appVersion = '0.1.9';
