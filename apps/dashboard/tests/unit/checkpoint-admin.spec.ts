@@ -41,4 +41,21 @@ describe('CheckpointAdmin contract', () => {
       expect(page).toContain(token);
     }
   });
+
+  it('batch creates checkpoints from selected rooms with progress and per-item results', () => {
+    for (const token of [
+      'Tambah massal',
+      'batchSelectedIds',
+      'batchGroups',
+      'batchShowAll',
+      'batchRequiresPhoto',
+      'batchSelfieEligible',
+      'submitBatch',
+      'sortRoomsForBatch',
+      'Checkpoint nonaktif',
+      'Sudah ada:',
+    ]) {
+      expect(page).toContain(token);
+    }
+  });
 });

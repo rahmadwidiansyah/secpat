@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
-import { MapPin, Plus, RefreshCw, Search, Trash2 } from '@lucide/vue';
+import { ListChecks, MapPin, Plus, RefreshCw, Search, Trash2 } from '@lucide/vue';
 import * as admin from '../../api/admin';
 import { checkpointCode } from '../../lib/codegen';
 import { CHECKPOINT_DEFAULTS, checkpointDraft, sortRoomsForBatch } from '../../lib/checkpointDraft';
@@ -66,6 +66,16 @@ const statusFilter = ref('');
 const createMode = ref<'room' | 'area'>('room');
 const codeTouched = ref(false);
 const roomQuery = ref('');
+const batchOpen = ref(false);
+const batchSelectedIds = ref<string[]>([]);
+const batchBuildingFilter = ref('');
+const batchQuery = ref('');
+const batchShowAll = ref(false);
+const batchRequiresPhoto = ref(true);
+const batchSelfieEligible = ref(true);
+const batchBusy = ref(false);
+const batchProgress = ref({ done: 0, total: 0 });
+const batchResult = ref<{ ok: number; failed: Array<{ roomId: string; code: string; message: string }> } | null>(null);
 
 const isCreate = computed(() => editor.value === null);
 const existingCodes = computed(() =>
@@ -199,6 +209,194 @@ watch([createMode, () => form.value.name, () => form.value.zone_id], () => {
   if (!isCreate.value || createMode.value !== 'area' || codeTouched.value) return;
   form.value.code = generatedCode();
 });
+
+const batchBuildings = computed(() => {
+  const map = new Map<string, { id: string; code: string; label: string }>();
+  for (const room of rooms.value) {
+    const building = room.floor?.building;
+    if (!building?.id || map.has(building.id)) continue;
+    map.set(building.id, {
+      id: building.id,
+      code: building.code ?? '',
+      label: [building.code, building.name].filter(Boolean).join(' · ') || building.name,
+    });
+  }
+  return [...map.values()].sort((a, b) => a.code.localeCompare(b.code));
+});
+
+const activeCheckpointsByRoom = computed(() => {
+  const map = new Map<string, string[]>();
+  for (const row of rows.value) {
+    if (!row.room_id || !row.is_active) continue;
+    const list = map.get(row.room_id) ?? [];
+    list.push(row.code);
+    map.set(row.room_id, list);
+  }
+  return map;
+});
+
+const inactiveCheckpointsByRoom = computed(() => {
+  const map = new Map<string, string[]>();
+  for (const row of rows.value) {
+    if (!row.room_id || row.is_active) continue;
+    const list = map.get(row.room_id) ?? [];
+    list.push(row.code);
+    map.set(row.room_id, list);
+  }
+  return map;
+});
+
+const batchRooms = computed(() => {
+  const q = batchQuery.value.trim().toLowerCase();
+  const filtered = rooms.value.filter((room) => {
+    if (batchBuildingFilter.value) {
+      const buildingId = room.floor?.building?.id ?? room.floor?.building_id ?? '';
+      if (buildingId !== batchBuildingFilter.value) return false;
+    }
+    if (!batchShowAll.value && (activeCheckpointsByRoom.value.get(room.id)?.length ?? 0) > 0) {
+      return false;
+    }
+    if (!q) return true;
+    const haystack = [
+      room.room_code,
+      room.name,
+      room.floor?.name,
+      room.floor?.building?.code,
+      room.floor?.building?.name,
+    ].filter(Boolean).join(' ').toLowerCase();
+    return haystack.includes(q);
+  });
+  return sortRoomsForBatch(filtered);
+});
+
+const batchGroups = computed(() => {
+  const buildings: Array<{
+    buildingId: string;
+    buildingLabel: string;
+    floors: Array<{ floorId: string; floorLabel: string; rooms: any[] }>;
+  }> = [];
+  for (const room of batchRooms.value) {
+    const building = room.floor?.building;
+    const buildingId = building?.id ?? room.floor?.building_id ?? 'tanpa-gedung';
+    const buildingLabel = building
+      ? [building.code, building.name].filter(Boolean).join(' · ')
+      : 'Tanpa gedung';
+    let group = buildings.find((item) => item.buildingId === buildingId);
+    if (!group) {
+      group = { buildingId, buildingLabel: buildingLabel || 'Tanpa gedung', floors: [] };
+      buildings.push(group);
+    }
+    const floorId = room.floor?.id ?? `${buildingId}-tanpa-lantai`;
+    const floorLabel = room.floor?.name ?? 'Tanpa lantai';
+    let floor = group.floors.find((item) => item.floorId === floorId);
+    if (!floor) {
+      floor = { floorId, floorLabel, rooms: [] };
+      group.floors.push(floor);
+    }
+    floor.rooms.push(room);
+  }
+  return buildings;
+});
+
+const batchAllVisibleSelected = computed(
+  () =>
+    batchRooms.value.length > 0 &&
+    batchRooms.value.every((room) => batchSelectedIds.value.includes(room.id)),
+);
+
+function toggleBatchAll() {
+  const visibleIds = batchRooms.value.map((room) => room.id);
+  if (batchAllVisibleSelected.value) {
+    batchSelectedIds.value = batchSelectedIds.value.filter((id) => !visibleIds.includes(id));
+    return;
+  }
+  batchSelectedIds.value = [...new Set([...batchSelectedIds.value, ...visibleIds])];
+}
+
+function startBatch() {
+  batchSelectedIds.value = [];
+  batchBuildingFilter.value = '';
+  batchQuery.value = '';
+  batchShowAll.value = false;
+  batchRequiresPhoto.value = true;
+  batchSelfieEligible.value = true;
+  batchProgress.value = { done: 0, total: 0 };
+  batchResult.value = null;
+  batchBusy.value = false;
+  batchOpen.value = true;
+}
+
+function closeBatch() {
+  if (batchBusy.value) return;
+  batchOpen.value = false;
+}
+
+async function refreshCheckpoints() {
+  rows.value = await admin.list('/admin/checkpoints', { per_page: 200 });
+}
+
+async function submitBatch() {
+  if (batchBusy.value || !batchSelectedIds.value.length) return;
+  const selected = sortRoomsForBatch(
+    rooms.value.filter((room) => batchSelectedIds.value.includes(room.id)),
+  );
+  const existing = new Set(rows.value.map((row) => row.code));
+  const total = selected.length;
+  const failed: Array<{ roomId: string; code: string; message: string }> = [];
+  let ok = 0;
+  batchBusy.value = true;
+  batchProgress.value = { done: 0, total };
+  batchResult.value = null;
+  message.value = null;
+  messageError.value = false;
+
+  for (const room of selected) {
+    const draft = checkpointDraft(room, zones.value, existing);
+    if (!draft.zone_id) {
+      failed.push({
+        roomId: room.id,
+        code: draft.code,
+        message: 'Zona untuk lantai ini belum ada.',
+      });
+    } else {
+      try {
+        await admin.create('/admin/checkpoints', {
+          zone_id: draft.zone_id,
+          room_id: room.id,
+          code: draft.code,
+          name: draft.name,
+          ...CHECKPOINT_DEFAULTS,
+          requires_photo: batchRequiresPhoto.value,
+          selfie_eligible: batchSelfieEligible.value,
+          checklist_items: [],
+        });
+        existing.add(draft.code);
+        ok += 1;
+      } catch (cause: any) {
+        const detail =
+          Object.values(cause?.response?.data?.errors ?? {}).flat().join(' ') ||
+          cause?.response?.data?.message ||
+          'Gagal menyimpan checkpoint.';
+        failed.push({ roomId: room.id, code: draft.code, message: String(detail) });
+      }
+    }
+    batchProgress.value = { done: batchProgress.value.done + 1, total };
+  }
+
+  batchSelectedIds.value = failed.map((item) => item.roomId);
+  batchResult.value = { ok, failed };
+  try {
+    await refreshCheckpoints();
+  } catch {
+    message.value = 'Checkpoint selesai diproses, tetapi daftar gagal dimuat ulang.';
+    messageError.value = true;
+  }
+  if (ok > 0) {
+    message.value = `Berhasil ${ok} checkpoint.`;
+    messageError.value = false;
+  }
+  batchBusy.value = false;
+}
 
 async function load() {
   loading.value = true;
@@ -352,6 +550,9 @@ async function save() {
   <main>
     <PageTopbar title="Checkpoint" subtitle="Titik pemeriksaan patroli, GPS radius, foto wajib, dan checklist">
       <template #actions>
+        <button type="button" class="secondary" @click="startBatch">
+          <ListChecks class="icon-xs" aria-hidden="true" /> Tambah massal
+        </button>
         <button type="button" class="primary" @click="startCreate">
           <Plus class="icon-xs" aria-hidden="true" /> Tambah checkpoint
         </button>
@@ -617,6 +818,126 @@ async function save() {
         </div>
       </form>
     </ModalDialog>
+
+    <ModalDialog
+      :open="batchOpen"
+      title="Tambah checkpoint massal"
+      subtitle="Ceklis ruangan; kode, nama, dan zona terisi otomatis."
+      size="lg"
+      @update:open="(open: boolean) => !open && closeBatch()"
+    >
+      <div class="batch-modal">
+        <div class="batch-filters">
+          <label class="form-field">
+            Gedung
+            <select v-model="batchBuildingFilter" :disabled="batchBusy">
+              <option value="">Semua gedung</option>
+              <option v-for="building in batchBuildings" :key="building.id" :value="building.id">
+                {{ building.label }}
+              </option>
+            </select>
+          </label>
+          <label class="form-field grow">
+            Cari ruangan
+            <input
+              v-model="batchQuery"
+              type="search"
+              placeholder="Kode, nama, lantai…"
+              :disabled="batchBusy"
+            />
+          </label>
+        </div>
+
+        <div class="batch-toolbar">
+          <label class="check-field">
+            <input v-model="batchShowAll" type="checkbox" :disabled="batchBusy" />
+            <span>Tampilkan ruangan yang sudah punya checkpoint</span>
+          </label>
+          <button
+            type="button"
+            class="secondary"
+            :disabled="batchBusy || !batchRooms.length"
+            @click="toggleBatchAll"
+          >
+            {{ batchAllVisibleSelected ? 'Batal pilih semua' : 'Pilih semua' }}
+          </button>
+        </div>
+
+        <div class="batch-options check-grid">
+          <label class="check-field">
+            <input v-model="batchRequiresPhoto" type="checkbox" :disabled="batchBusy" />
+            <span>Wajib foto</span>
+          </label>
+          <label class="check-field">
+            <input v-model="batchSelfieEligible" type="checkbox" :disabled="batchBusy" />
+            <span>Izinkan selfie</span>
+          </label>
+        </div>
+
+        <p v-if="!batchRooms.length" class="meta">
+          Tidak ada ruangan yang cocok. Aktifkan opsi tampilkan ruangan yang sudah punya checkpoint
+          untuk melihat semuanya.
+        </p>
+        <div v-else class="batch-room-list">
+          <section v-for="building in batchGroups" :key="building.buildingId" class="batch-building">
+            <h3>{{ building.buildingLabel }}</h3>
+            <div v-for="floor in building.floors" :key="floor.floorId" class="batch-floor">
+              <h4>{{ floor.floorLabel }}</h4>
+              <ul>
+                <li v-for="room in floor.rooms" :key="room.id">
+                  <label>
+                    <input
+                      v-model="batchSelectedIds"
+                      type="checkbox"
+                      :value="room.id"
+                      :disabled="batchBusy"
+                    />
+                    <span class="batch-room-main">
+                      <span class="mono">{{ room.room_code }}</span>
+                      <span>{{ room.name }}</span>
+                    </span>
+                    <span
+                      v-if="activeCheckpointsByRoom.get(room.id)?.length"
+                      class="badge badge-amber"
+                    >
+                      Sudah ada: {{ activeCheckpointsByRoom.get(room.id)?.join(', ') }}
+                    </span>
+                    <span
+                      v-else-if="inactiveCheckpointsByRoom.get(room.id)?.length"
+                      class="badge badge-neutral"
+                    >
+                      Checkpoint nonaktif: {{ inactiveCheckpointsByRoom.get(room.id)?.join(', ') }}
+                    </span>
+                  </label>
+                </li>
+              </ul>
+            </div>
+          </section>
+        </div>
+
+        <p v-if="batchBusy" class="meta" role="status">
+          Memproses {{ batchProgress.done }}/{{ batchProgress.total }}…
+        </p>
+        <p v-if="batchResult" class="meta batch-summary" role="status">
+          Berhasil {{ batchResult.ok }} checkpoint.
+          <template v-if="batchResult.failed.length">
+            Gagal: {{ batchResult.failed.map((item) => `${item.code} (${item.message})`).join(', ') }}
+          </template>
+        </p>
+
+        <div class="actions">
+          <button type="button" class="secondary" :disabled="batchBusy" @click="closeBatch">Tutup</button>
+          <button
+            type="button"
+            class="primary"
+            :disabled="batchBusy || !batchSelectedIds.length"
+            @click="submitBatch"
+          >
+            {{ batchBusy ? `Memproses ${batchProgress.done}/${batchProgress.total}…` : `Buat ${batchSelectedIds.length} checkpoint` }}
+          </button>
+        </div>
+      </div>
+    </ModalDialog>
   </main>
 </template>
 
@@ -769,6 +1090,99 @@ async function save() {
   flex: 1;
   min-width: 0;
   font-size: 13px;
+}
+.batch-modal {
+  display: grid;
+  gap: 12px;
+}
+.batch-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: end;
+}
+.batch-filters .form-field {
+  flex: 0 1 220px;
+}
+.batch-filters .form-field.grow {
+  flex: 1 1 240px;
+}
+.batch-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.batch-options {
+  padding: 10px 12px;
+  border: 1px solid var(--glass-border-color);
+  border-radius: 10px;
+  background: var(--glass-input);
+}
+.batch-room-list {
+  display: grid;
+  gap: 12px;
+  max-height: 320px;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--glass-border-color);
+  border-radius: 10px;
+}
+.batch-building {
+  display: grid;
+  gap: 8px;
+}
+.batch-building h3 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.batch-floor {
+  display: grid;
+  gap: 4px;
+  padding-left: 8px;
+}
+.batch-floor h4 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.batch-floor ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.batch-floor li label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-height: 34px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.batch-floor li label:hover {
+  background: var(--glass-hover);
+}
+.batch-room-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.batch-summary {
+  margin: 0;
 }
 @media (max-width: 760px) {
   .checkpoint-stats {
