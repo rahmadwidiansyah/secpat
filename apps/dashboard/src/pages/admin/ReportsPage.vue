@@ -14,6 +14,7 @@ import EmptyState from '../../components/state/EmptyState.vue';
 import ErrorState from '../../components/state/ErrorState.vue';
 import LoadingState from '../../components/state/LoadingState.vue';
 import { executionStatusBadgeClass, executionStatusLabel } from '../../lib/assignmentStatus';
+import { watchMessageToast } from '../../composables/useToast';
 
 type Option = { id: string; code?: string; name: string; username?: string };
 
@@ -34,6 +35,7 @@ const appliedFilters = ref<ReportFilters | null>(null);
 const loading = ref(false);
 const error = ref<string | null>(null);
 const message = ref<string | null>(null);
+watchMessageToast(message, true);
 
 const maxCategory = computed(() =>
   Math.max(1, ...(report.value?.incidents_by_category ?? []).map((i) => i.count)),

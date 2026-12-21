@@ -8,6 +8,7 @@ import ErrorState from '../../components/state/ErrorState.vue';
 import FloorPlan2D from '../../components/map/FloorPlan2D.vue';
 import * as interior from '../../api/interior';
 import { TVRI_BUILDINGS } from '../../features/map/siteLayout';
+import { watchMessageToast } from '../../composables/useToast';
 
 const route = useRoute();
 const router = useRouter();
@@ -21,6 +22,7 @@ const saving = ref(false);
 const error = ref<string | null>(null);
 const message = ref<string | null>(null);
 const messageError = ref(false);
+watchMessageToast(message, messageError);
 
 const selectedRoom = computed(
   () => rooms.value.find((room) => room.id === selectedRoomId.value) ?? null,

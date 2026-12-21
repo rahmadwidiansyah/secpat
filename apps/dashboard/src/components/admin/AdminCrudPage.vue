@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue';
 import { Plus } from '@lucide/vue';
 import * as admin from '../../api/admin';
 import { errorMessage } from '../../api/errors';
+import { watchErrorsToast, watchMessageToast } from '../../composables/useToast';
 import {
   buildFieldPayload,
   columnLabel,
@@ -45,6 +46,8 @@ const form = ref<Record<string, any>>({});
 const confirmDelete = ref<any | null>(null);
 const submitting = ref(false);
 const validation = ref<string[]>([]);
+watchMessageToast(notice, noticeError);
+watchErrorsToast(validation);
 
 async function load() {
   loading.value = true;

@@ -10,6 +10,7 @@ import {
   validateRequiredFields,
 } from '../../lib/admin-crud';
 import { shiftCode } from '../../lib/codegen';
+import { watchErrorsToast, watchMessageToast } from '../../composables/useToast';
 import type { AdminField } from '../../types/admin';
 import { formatStatusLabel, statusBadgeClass } from '../../lib/status';
 import { normalizeRouteRows, templateRows, validateRouteRows, type RouteTargetRow } from '../../lib/scheduleRoutes';
@@ -58,11 +59,14 @@ const loading = ref(true);
 const error = ref<string | null>(null);
 const message = ref<string | null>(null);
 const messageError = ref(false);
+watchMessageToast(message, messageError);
 const editor = ref<false | 'create' | ShiftRow>(false);
 const form = ref<Record<string, any>>({});
 const confirmDelete = ref<ShiftRow | null>(null);
 const submitting = ref(false);
 const validation = ref<string[]>([]);
+watchMessageToast(message, messageError);
+watchErrorsToast(validation);
 const query = ref('');
 const statusFilter = ref('');
 const codeTouched = ref(false);

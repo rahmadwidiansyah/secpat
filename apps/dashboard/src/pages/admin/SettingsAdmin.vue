@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { Building2, MapPin, Save, Search, ShieldCheck, ShieldOff, Smartphone } from '@lucide/vue';
 import PageTopbar from '../../components/layout/PageTopbar.vue';
+import { watchMessageToast } from '../../composables/useToast';
 import ConfirmDialog from '../../components/state/ConfirmDialog.vue';
 import LoadingState from '../../components/state/LoadingState.vue';
 import ErrorState from '../../components/state/ErrorState.vue';
@@ -67,6 +68,7 @@ const saving = ref(false);
 const error = ref<string | null>(null);
 const message = ref<string | null>(null);
 const messageError = ref(false);
+watchMessageToast(message, messageError);
 
 const geofence = ref<PresenceGeofence>({
   enabled: true,

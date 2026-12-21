@@ -5,6 +5,7 @@ import { ChevronDown, ChevronLeft, ChevronRight, Plus, RefreshCw } from '@lucide
 import * as admin from '../../api/admin';
 import { errorMessage } from '../../api/errors';
 import { formatDateTime, isoToWallClock, scheduleTimeError, todayLocalDate, wallClockToIso } from '../../lib/datetime';
+import { watchMessageToast } from '../../composables/useToast';
 import { executionStatusBadgeClass, executionStatusLabel, routeProgressLabel } from '../../lib/assignmentStatus';
 import { normalizeRouteRows, templateRows, validateRouteRows, type RouteTargetRow } from '../../lib/scheduleRoutes';
 import { formatStatusLabel } from '../../lib/status';
@@ -141,6 +142,7 @@ const loading = ref(true);
 const error = ref<string | null>(null);
 const message = ref<string | null>(null);
 const messageError = ref(false);
+watchMessageToast(message, messageError);
 const editor = ref<false | 'create' | Schedule>(false);
 const form = ref<ScheduleForm>(blankForm());
 const confirmCancel = ref<Schedule | null>(null);

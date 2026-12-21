@@ -18,6 +18,7 @@ import {
   zipBlobs,
 } from '../../lib/qr';
 import { formatStatusLabel, statusBadgeClass } from '../../lib/status';
+import { watchMessageToast } from '../../composables/useToast';
 import PageTopbar from '../../components/layout/PageTopbar.vue';
 import ConfirmDialog from '../../components/state/ConfirmDialog.vue';
 import EmptyState from '../../components/state/EmptyState.vue';
@@ -41,6 +42,7 @@ const validity_days = ref(90);
 const grace_days = ref(7);
 const msg = ref<string | null>(null);
 const msgError = ref(false);
+watchMessageToast(msg, msgError);
 const submitting = ref(false);
 const issued = ref<IssuedQr | null>(null);
 const preview = ref('');

@@ -10,6 +10,7 @@ import ErrorState from '../../components/state/ErrorState.vue';
 import EmptyState from '../../components/state/EmptyState.vue';
 import * as admin from '../../api/admin';
 import * as interior from '../../api/interior';
+import { watchMessageToast } from '../../composables/useToast';
 import { floorCode, roomCode } from '../../lib/codegen';
 
 type Building = { id: string; code: string; name: string };
@@ -24,6 +25,7 @@ const busy = ref(false);
 const error = ref<string | null>(null);
 const message = ref<string | null>(null);
 const messageError = ref(false);
+watchMessageToast(message, messageError);
 
 const newFloor = reactive({ floor_code: '', floor_number: 1, name: '' });
 const newRoom = reactive<Record<string, { room_code: string; name: string }>>({});

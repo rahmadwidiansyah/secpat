@@ -10,6 +10,7 @@ import {
   validateRequiredFields,
 } from '../../lib/admin-crud';
 import { buildingCode } from '../../lib/codegen';
+import { watchErrorsToast, watchMessageToast } from '../../composables/useToast';
 import type { AdminField } from '../../types/admin';
 import PageTopbar from '../../components/layout/PageTopbar.vue';
 import ModalDialog from '../../components/ui/ModalDialog.vue';
@@ -45,6 +46,8 @@ const form = ref<Record<string, any>>({});
 const confirmDelete = ref<BuildingRow | null>(null);
 const submitting = ref(false);
 const validation = ref<string[]>([]);
+watchMessageToast(message, messageError);
+watchErrorsToast(validation);
 const query = ref('');
 const statusFilter = ref('');
 const codeTouched = ref(false);
