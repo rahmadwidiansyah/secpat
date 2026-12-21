@@ -6,6 +6,7 @@ const read = (file: string) => readFileSync(resolve(process.cwd(), 'src/pages/ad
 const building = read('BuildingAdmin.vue');
 const zone = read('ZoneAdmin.vue');
 const shift = read('ShiftAdmin.vue');
+const directory = read('BuildingDirectoryAdmin.vue');
 
 describe('master data admin pages', () => {
   it('buildings expose description and active state', () => {
@@ -40,6 +41,23 @@ describe('master data admin pages', () => {
       for (const token of [generator, 'regenerateCode', 'codeTouched', 'code-input-row', 'Buat ulang kode']) {
         expect(source).toContain(token);
       }
+    }
+  });
+
+  it('auto-generates floor and room codes in the directory without changing edited codes', () => {
+    for (const token of [
+      'floorCode',
+      'roomCode',
+      'regenerateFloorCode',
+      'regenerateRoomCode',
+      'regenerateFloorDraftCode',
+      'regenerateRoomDraftCode',
+      'roomCodeTouched',
+      'floorCodeTouched',
+      'code-input-row',
+      'Buat ulang kode',
+    ]) {
+      expect(directory).toContain(token);
     }
   });
 });

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { Building2, Plus, RefreshCw, Trash2 } from '@lucide/vue';
 import PageTopbar from '../../components/layout/PageTopbar.vue';
@@ -10,6 +10,7 @@ import ErrorState from '../../components/state/ErrorState.vue';
 import EmptyState from '../../components/state/EmptyState.vue';
 import * as admin from '../../api/admin';
 import * as interior from '../../api/interior';
+import { floorCode, roomCode } from '../../lib/codegen';
 
 type Building = { id: string; code: string; name: string };
 
@@ -26,10 +27,20 @@ const messageError = ref(false);
 
 const newFloor = reactive({ floor_code: '', floor_number: 1, name: '' });
 const newRoom = reactive<Record<string, { room_code: string; name: string }>>({});
+const floorCodeTouched = ref(false);
+const roomCodeTouched = reactive<Record<string, boolean>>({});
 const editingFloor = ref<string | null>(null);
-const floorDraft = reactive({ name: '', verification_status: 'draft' as interior.VerificationStatus });
+const floorDraft = reactive({
+  code: '',
+  name: '',
+  verification_status: 'draft' as interior.VerificationStatus,
+});
 const editingRoom = ref<string | null>(null);
-const roomDraft = reactive({ name: '', verification_status: 'draft' as interior.VerificationStatus });
+const roomDraft = reactive({
+  code: '',
+  name: '',
+  verification_status: 'draft' as interior.VerificationStatus,
+});
 
 const selectedBuilding = computed(
   () => buildings.value.find((b) => b.id === buildingId.value) ?? null,
@@ -84,11 +95,20 @@ async function loadBuildings() {
 }
 
 async function selectBuilding(id: string) {
+  const buildingChanged = buildingId.value !== id;
   buildingId.value = id;
   floors.value = [];
   rooms.value = {};
   editingFloor.value = null;
   editingRoom.value = null;
+  if (buildingChanged) {
+    newFloor.floor_code = '';
+    newFloor.floor_number = 1;
+    newFloor.name = '';
+    floorCodeTouched.value = false;
+    for (const key of Object.keys(newRoom)) delete newRoom[key];
+    for (const key of Object.keys(roomCodeTouched)) delete roomCodeTouched[key];
+  }
   try {
     const list = await interior.listFloors(id);
     for (const floor of list) {
@@ -96,6 +116,8 @@ async function selectBuilding(id: string) {
     }
     floors.value = list;
     await Promise.all(list.map((floor) => loadRooms(floor.id)));
+    syncFloorCode();
+    for (const floor of floors.value) syncRoomCode(floor.id);
   } catch (cause) {
     notify(apiError(cause), true);
   }
@@ -106,8 +128,73 @@ async function loadRooms(floorId: string) {
   newRoom[floorId] ??= { room_code: '', name: '' };
 }
 
+function syncFloorCode(force = false) {
+  if (!force && floorCodeTouched.value) return;
+  newFloor.floor_code = floorCode(
+    newFloor.floor_number,
+    floors.value.map((floor) => floor.floor_code),
+    30,
+  );
+}
+
+function regenerateFloorCode() {
+  floorCodeTouched.value = false;
+  syncFloorCode();
+}
+
+function syncRoomCode(floorId: string, force = false) {
+  if (!force && roomCodeTouched[floorId]) return;
+  const draft = newRoom[floorId];
+  if (!draft) return;
+  const name = draft.name.trim();
+  draft.room_code = name
+    ? roomCode(name, (rooms.value[floorId] ?? []).map((room) => room.room_code), 40)
+    : '';
+}
+
+function regenerateRoomCode(floorId: string) {
+  roomCodeTouched[floorId] = false;
+  syncRoomCode(floorId);
+}
+
+function regenerateFloorDraftCode() {
+  const floor = editingFloorRow.value;
+  if (!floor) return;
+  const existing = floors.value
+    .filter((item) => item.id !== floor.id)
+    .map((item) => item.floor_code);
+  floorDraft.code = floorCode(floor.floor_number, existing, 30);
+}
+
+function regenerateRoomDraftCode() {
+  const room = editingRoomRow.value;
+  if (!room) return;
+  const existing = (rooms.value[room.floor_id] ?? [])
+    .filter((item) => item.id !== room.id)
+    .map((item) => item.room_code);
+  roomDraft.code = roomCode(roomDraft.name.trim() || room.name, existing, 40);
+}
+
+watch(
+  () => newFloor.floor_number,
+  () => {
+    if (floorCodeTouched.value) return;
+    syncFloorCode();
+  },
+);
+
+watch(
+  () => floors.value.map((floor) => `${floor.id}:${newRoom[floor.id]?.name ?? ''}`).join('|'),
+  () => {
+    for (const floor of floors.value) {
+      if (!roomCodeTouched[floor.id]) syncRoomCode(floor.id);
+    }
+  },
+);
+
 async function addFloor() {
   if (!buildingId.value) return;
+  if (!newFloor.floor_code.trim()) syncFloorCode(true);
   busy.value = true;
   try {
     await interior.createFloor(buildingId.value, {
@@ -118,6 +205,7 @@ async function addFloor() {
     newFloor.floor_code = '';
     newFloor.name = '';
     newFloor.floor_number += 1;
+    floorCodeTouched.value = false;
     await selectBuilding(buildingId.value);
     notify('Lantai ditambahkan.');
   } catch (cause) {
@@ -129,13 +217,16 @@ async function addFloor() {
 
 function startFloorEdit(floor: interior.Floor) {
   editingFloor.value = floor.id;
+  floorDraft.code = floor.floor_code;
   floorDraft.name = floor.name;
   floorDraft.verification_status = floor.verification_status;
 }
 
 async function saveFloor(floor: interior.Floor) {
+  if (!floorDraft.code.trim()) regenerateFloorDraftCode();
   try {
     await interior.updateFloor(floor.id, {
+      floor_code: floorDraft.code.trim(),
       name: floorDraft.name.trim(),
       verification_status: floorDraft.verification_status,
     });
@@ -167,6 +258,7 @@ async function doRemoveFloor() {
 async function addRoom(floorId: string) {
   const draft = newRoom[floorId];
   if (!draft) return;
+  if (!draft.room_code.trim()) syncRoomCode(floorId, true);
   try {
     await interior.createRoom(floorId, {
       room_code: draft.room_code.trim(),
@@ -174,6 +266,7 @@ async function addRoom(floorId: string) {
     });
     draft.room_code = '';
     draft.name = '';
+    roomCodeTouched[floorId] = false;
     await loadRooms(floorId);
     notify('Ruangan ditambahkan.');
   } catch (cause) {
@@ -183,13 +276,16 @@ async function addRoom(floorId: string) {
 
 function startRoomEdit(room: interior.Room) {
   editingRoom.value = room.id;
+  roomDraft.code = room.room_code;
   roomDraft.name = room.name;
   roomDraft.verification_status = room.verification_status;
 }
 
 async function saveRoom(room: interior.Room) {
+  if (!roomDraft.code.trim()) regenerateRoomDraftCode();
   try {
     await interior.updateRoom(room.id, {
+      room_code: roomDraft.code.trim(),
       name: roomDraft.name.trim(),
       verification_status: roomDraft.verification_status,
     });
@@ -301,7 +397,27 @@ onMounted(loadBuildings);
           <form class="add-form" @submit.prevent="addFloor">
             <h3>Tambah lantai</h3>
             <div class="form-grid-3">
-              <label class="form-field">Kode lantai<input v-model="newFloor.floor_code" required maxlength="30" placeholder="L1" /></label>
+              <div class="form-field">
+                <label for="new-floor-code">Kode lantai</label>
+                <div class="code-input-row">
+                  <input
+                    id="new-floor-code"
+                    v-model="newFloor.floor_code"
+                    maxlength="30"
+                    placeholder="L1"
+                    @input="floorCodeTouched = true"
+                  />
+                  <button
+                    type="button"
+                    class="secondary code-regen"
+                    title="Buat ulang kode"
+                    aria-label="Buat ulang kode"
+                    @click="regenerateFloorCode"
+                  >
+                    <RefreshCw class="icon-xs" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
               <label class="form-field">Nomor lantai<input v-model.number="newFloor.floor_number" type="number" required /></label>
               <label class="form-field">Nama lantai<input v-model="newFloor.name" required maxlength="120" placeholder="Nama lantai" /></label>
             </div>
@@ -361,7 +477,27 @@ onMounted(loadBuildings);
           </div>
 
           <form class="add-room-form" @submit.prevent="addRoom(floor.id)">
-            <label class="form-field">Kode ruang<input v-model="newRoom[floor.id].room_code" required maxlength="40" placeholder="Kode ruang" /></label>
+            <div class="form-field">
+              <label :for="`room-code-${floor.id}`">Kode ruang</label>
+              <div class="code-input-row">
+                <input
+                  :id="`room-code-${floor.id}`"
+                  v-model="newRoom[floor.id].room_code"
+                  maxlength="40"
+                  placeholder="Kode ruang"
+                  @input="roomCodeTouched[floor.id] = true"
+                />
+                <button
+                  type="button"
+                  class="secondary code-regen"
+                  title="Buat ulang kode"
+                  aria-label="Buat ulang kode"
+                  @click="regenerateRoomCode(floor.id)"
+                >
+                  <RefreshCw class="icon-xs" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
             <label class="form-field grow">Nama ruang<input v-model="newRoom[floor.id].name" required maxlength="150" placeholder="Nama ruang" /></label>
             <button type="submit" class="primary add-room-btn">
               <Plus class="icon-xs" aria-hidden="true" /> Tambah ruangan
@@ -377,6 +513,21 @@ onMounted(loadBuildings);
         @update:open="(open: boolean) => { if (!open) editingFloor = null; }"
       >
         <form v-if="editingFloorRow" class="modal-form directory-modal-form" @submit.prevent="saveFloor(editingFloorRow)">
+          <div class="form-field">
+            <label for="floor-edit-code">Kode lantai</label>
+            <div class="code-input-row">
+              <input id="floor-edit-code" v-model="floorDraft.code" maxlength="30" />
+              <button
+                type="button"
+                class="secondary code-regen"
+                title="Buat ulang kode"
+                aria-label="Buat ulang kode"
+                @click="regenerateFloorDraftCode"
+              >
+                <RefreshCw class="icon-xs" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
           <label class="form-field">
             Nama lantai
             <input v-model="floorDraft.name" maxlength="120" />
@@ -403,6 +554,21 @@ onMounted(loadBuildings);
         @update:open="(open: boolean) => { if (!open) editingRoom = null; }"
       >
         <form v-if="editingRoomRow" class="modal-form directory-modal-form" @submit.prevent="saveRoom(editingRoomRow)">
+          <div class="form-field">
+            <label for="room-edit-code">Kode ruangan</label>
+            <div class="code-input-row">
+              <input id="room-edit-code" v-model="roomDraft.code" maxlength="40" />
+              <button
+                type="button"
+                class="secondary code-regen"
+                title="Buat ulang kode"
+                aria-label="Buat ulang kode"
+                @click="regenerateRoomDraftCode"
+              >
+                <RefreshCw class="icon-xs" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
           <label class="form-field">
             Nama ruangan
             <input v-model="roomDraft.name" maxlength="150" />
