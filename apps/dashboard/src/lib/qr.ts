@@ -1,7 +1,7 @@
 import QRCode from 'qrcode';
 import JSZip from 'jszip';
 import { jsPDF } from 'jspdf';
-import { formatDateTime } from './datetime';
+import { formatDateTime, formatDateTimeField } from './datetime';
 
 export type QrPrintMetadata = { code: string; name: string; version: number; issuedAt: string };
 export type PdfFactory = (options: { unit: 'mm'; format: string; orientation: 'portrait' }) => Pick<InstanceType<typeof jsPDF>, 'setFontSize' | 'text' | 'addImage' | 'save'>;
@@ -174,4 +174,33 @@ export function saveBlob(blob: Blob, filename: string): void {
   anchor.download = filename;
   anchor.click();
   URL.revokeObjectURL(url);
+}
+
+export type ActiveQrStatus = { version: number; expires_at?: string | null } | null | undefined;
+export type QrStatusTone = 'muted' | 'ok' | 'warn' | 'danger';
+
+function expiryTime(active: ActiveQrStatus): number | null {
+  if (!active?.expires_at) return null;
+  const time = new Date(active.expires_at).getTime();
+  return Number.isNaN(time) ? null : time;
+}
+
+export function qrStatusLabel(active: ActiveQrStatus, now = new Date()): string {
+  if (!active) return 'Belum ada QR';
+  const expires = expiryTime(active);
+  const formatted = active.expires_at ? formatDateTimeField(active.expires_at, false) : '';
+  if (expires === null || !formatted) return `v${active.version} · tanpa kedaluwarsa`;
+  return expires <= now.getTime()
+    ? `v${active.version} · kedaluwarsa ${formatted}`
+    : `v${active.version} · exp ${formatted}`;
+}
+
+export function qrStatusTone(active: ActiveQrStatus, now = new Date()): QrStatusTone {
+  if (!active) return 'muted';
+  const expires = expiryTime(active);
+  if (expires === null) return 'ok';
+  const remaining = expires - now.getTime();
+  if (remaining <= 0) return 'danger';
+  if (remaining <= 7 * 24 * 60 * 60 * 1000) return 'warn';
+  return 'ok';
 }

@@ -18,4 +18,18 @@ describe('QrCodeAdmin contract', () => {
       expect(page).toContain(token);
     }
   });
+
+  it('shows active QR status and quick selection in the checklist', () => {
+    for (const token of [
+      'activeByCheckpoint',
+      'qrStatusLabel',
+      'qrStatusTone',
+      'selectMissingQr',
+      'Pilih yang belum punya QR',
+      'Kosongkan',
+      'Nonaktif',
+    ]) {
+      expect(page).toContain(token);
+    }
+  });
 });

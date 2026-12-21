@@ -4,6 +4,8 @@ import {
   buildActiveQrZip,
   cardMeta,
   drawQrCard,
+  qrStatusLabel,
+  qrStatusTone,
   saveBlob,
   zipQrCards,
   type ActiveQrEntry,
@@ -126,6 +128,39 @@ describe('metadata kartu dan unduhan aktif', () => {
         async () => new Blob(['zip']),
       ),
     ).rejects.toThrow('Tidak ada QR aktif untuk diunduh.');
+  });
+});
+
+describe('status QR aktif', () => {
+  const now = new Date('2026-12-21T08:00:00');
+
+  it('menampilkan belum ada QR', () => {
+    expect(qrStatusLabel(null, now)).toBe('Belum ada QR');
+    expect(qrStatusTone(null, now)).toBe('muted');
+  });
+
+  it('menampilkan versi dan tanggal kedaluwarsa yang masih jauh', () => {
+    const active = { version: 2, expires_at: '2026-12-31T12:00:00' };
+    expect(qrStatusLabel(active, now)).toBe('v2 · exp 31 Des 2026');
+    expect(qrStatusTone(active, now)).toBe('ok');
+  });
+
+  it('menampilkan QR tanpa kedaluwarsa', () => {
+    const active = { version: 1, expires_at: null };
+    expect(qrStatusLabel(active, now)).toBe('v1 · tanpa kedaluwarsa');
+    expect(qrStatusTone(active, now)).toBe('ok');
+  });
+
+  it('memberi peringatan saat kedaluwarsa dalam tujuh hari', () => {
+    const active = { version: 1, expires_at: '2026-12-25T12:00:00' };
+    expect(qrStatusLabel(active, now)).toBe('v1 · exp 25 Des 2026');
+    expect(qrStatusTone(active, now)).toBe('warn');
+  });
+
+  it('menandai QR yang sudah kedaluwarsa', () => {
+    const active = { version: 1, expires_at: '2026-12-20T12:00:00' };
+    expect(qrStatusLabel(active, now)).toBe('v1 · kedaluwarsa 20 Des 2026');
+    expect(qrStatusTone(active, now)).toBe('danger');
   });
 });
 

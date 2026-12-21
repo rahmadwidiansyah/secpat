@@ -11,6 +11,8 @@ import {
   downloadPng,
   qrCardPng,
   qrFilename,
+  qrStatusLabel,
+  qrStatusTone,
   saveBlob,
   toPngDataUrl,
   zipBlobs,
@@ -58,7 +60,16 @@ const printMeta = computed(() =>
     : null,
 );
 const selectedCheckpoint = computed(() => checkpoints.value.find(checkpoint => checkpoint.id === checkpoint_id.value) ?? null);
-const allSelected = computed(() => checkpoints.value.length > 0 && selectedIds.value.length === checkpoints.value.length);
+const activeByCheckpoint = computed(() => {
+  const map = new Map<string, any>();
+  for (const row of activeRows.value) {
+    const current = map.get(row.checkpoint_id);
+    if (!current || row.version > current.version) map.set(row.checkpoint_id, row);
+  }
+  return map;
+});
+const activeCheckpoints = computed(() => checkpoints.value.filter((checkpoint) => checkpoint.is_active !== false));
+const now = new Date();
 
 async function load() {
   loading.value = true;
@@ -85,8 +96,18 @@ async function refreshActive() {
   }
 }
 
-function toggleAll() {
-  selectedIds.value = allSelected.value ? [] : checkpoints.value.map((checkpoint) => checkpoint.id);
+function selectAll() {
+  selectedIds.value = activeCheckpoints.value.map((checkpoint) => checkpoint.id);
+}
+
+function selectMissingQr() {
+  selectedIds.value = activeCheckpoints.value
+    .filter((checkpoint) => !activeByCheckpoint.value.has(checkpoint.id))
+    .map((checkpoint) => checkpoint.id);
+}
+
+function clearSelection() {
+  selectedIds.value = [];
 }
 
 function selectHistory(id: string) {
@@ -268,16 +289,37 @@ async function revoke() {
           <form class="card issue-form" @submit.prevent="issueBatch">
             <div class="picker-head">
               <h2>Checkpoint</h2>
-              <label class="check-all">
-                <input type="checkbox" :checked="allSelected" @change="toggleAll" /> Pilih semua
-              </label>
+              <div class="picker-actions">
+                <button type="button" class="secondary" @click="selectAll">Pilih semua</button>
+                <button type="button" class="secondary" @click="selectMissingQr">
+                  Pilih yang belum punya QR
+                </button>
+                <button type="button" class="secondary" :disabled="!selectedIds.length" @click="clearSelection">
+                  Kosongkan
+                </button>
+              </div>
             </div>
             <ul class="checkpoint-list">
-              <li v-for="checkpoint in checkpoints" :key="checkpoint.id">
+              <li
+                v-for="checkpoint in checkpoints"
+                :key="checkpoint.id"
+                :class="{ inactive: checkpoint.is_active === false }"
+              >
                 <label>
-                  <input v-model="selectedIds" type="checkbox" :value="checkpoint.id" />
+                  <input
+                    v-model="selectedIds"
+                    type="checkbox"
+                    :value="checkpoint.id"
+                    :disabled="checkpoint.is_active === false"
+                  />
                   <span class="mono">{{ checkpoint.code }}</span>
-                  <span>{{ checkpoint.name }}</span>
+                  <span class="cp-name">{{ checkpoint.name }}</span>
+                  <span v-if="checkpoint.is_active === false" class="badge badge-neutral">Nonaktif</span>
+                  <span
+                    :class="['qr-status', `qr-status-${qrStatusTone(activeByCheckpoint.get(checkpoint.id), now)}`]"
+                  >
+                    {{ qrStatusLabel(activeByCheckpoint.get(checkpoint.id), now) }}
+                  </span>
                 </label>
                 <button type="button" class="link" @click="selectHistory(checkpoint.id)">Histori</button>
               </li>
@@ -461,17 +503,21 @@ async function revoke() {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  flex-wrap: wrap;
 }
 .picker-head h2 {
   margin: 0;
 }
-.check-all {
-  display: inline-flex;
-  align-items: center;
+.picker-actions {
+  display: flex;
+  flex-wrap: wrap;
   gap: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-secondary);
+  justify-content: flex-end;
+}
+.picker-actions .secondary {
+  min-height: 30px;
+  padding: 5px 10px;
+  font-size: 11.5px;
 }
 .checkpoint-list {
   display: grid;
@@ -498,14 +544,33 @@ async function revoke() {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  flex: 1;
   min-width: 0;
   font-size: 12.5px;
 }
-.checkpoint-list label span:last-child {
+.checkpoint-list li.inactive {
+  opacity: 0.62;
+}
+.checkpoint-list li.inactive label {
+  cursor: not-allowed;
+}
+.cp-name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.qr-status {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.qr-status-ok { color: var(--sem-green); }
+.qr-status-warn { color: var(--sem-amber); }
+.qr-status-danger { color: var(--sem-red); }
+.qr-status-muted { color: var(--text-muted); font-weight: 500; }
 .link {
   border: 0;
   background: none;
