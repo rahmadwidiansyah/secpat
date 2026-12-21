@@ -29,4 +29,17 @@ describe('master data admin pages', () => {
     expect(shift).toContain('is_active');
     expect(shift).not.toContain('Starts At');
   });
+
+  it('auto-generates codes with a regenerate button and keeps manual edits', () => {
+    const expectations: Array<[string, string]> = [
+      [building, 'buildingCode'],
+      [zone, 'zoneCode'],
+      [shift, 'shiftCode'],
+    ];
+    for (const [source, generator] of expectations) {
+      for (const token of [generator, 'regenerateCode', 'codeTouched', 'code-input-row', 'Buat ulang kode']) {
+        expect(source).toContain(token);
+      }
+    }
+  });
 });

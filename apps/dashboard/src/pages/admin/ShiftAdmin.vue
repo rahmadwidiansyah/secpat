@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
-import { Plus, Search } from '@lucide/vue';
+import { computed, onMounted, ref, watch } from 'vue';
+import { Plus, RefreshCw, Search } from '@lucide/vue';
 import * as admin from '../../api/admin';
 import { errorMessage } from '../../api/errors';
 import {
@@ -9,6 +9,7 @@ import {
   editFormValues,
   validateRequiredFields,
 } from '../../lib/admin-crud';
+import { shiftCode } from '../../lib/codegen';
 import type { AdminField } from '../../types/admin';
 import { formatStatusLabel, statusBadgeClass } from '../../lib/status';
 import { normalizeRouteRows, templateRows, validateRouteRows, type RouteTargetRow } from '../../lib/scheduleRoutes';
@@ -64,10 +65,14 @@ const submitting = ref(false);
 const validation = ref<string[]>([]);
 const query = ref('');
 const statusFilter = ref('');
+const codeTouched = ref(false);
 
 const isCreate = computed(() => editor.value === 'create');
 const editingRow = computed(() =>
   editor.value !== false && editor.value !== 'create' ? editor.value : null,
+);
+const existingCodes = computed(() =>
+  rows.value.filter((row) => row.id !== editingRow.value?.id).map((row) => row.code),
 );
 
 const activeCount = computed(() => rows.value.filter((r) => r.is_active).length);
@@ -105,8 +110,31 @@ function clearMessages() {
   messageError.value = false;
 }
 
+function generatedCode(): string {
+  const name = String(form.value.name ?? '').trim();
+  return name ? shiftCode(name, existingCodes.value, 30) : '';
+}
+
+function regenerateCode() {
+  codeTouched.value = false;
+  form.value.code = generatedCode();
+}
+
+function ensureCode() {
+  if (!String(form.value.code ?? '').trim()) form.value.code = generatedCode();
+}
+
+watch(
+  () => form.value.name,
+  () => {
+    if (!isCreate.value || codeTouched.value) return;
+    form.value.code = generatedCode();
+  },
+);
+
 function startCreate() {
   editor.value = 'create';
+  codeTouched.value = false;
   form.value = createFormDefaults(fields);
   routeRows.value = [];
   validation.value = [];
@@ -115,6 +143,7 @@ function startCreate() {
 
 function startEdit(row: ShiftRow) {
   editor.value = row;
+  codeTouched.value = true;
   form.value = editFormValues(fields, row);
   routeRows.value = templateRows(row.routes ?? []);
   validation.value = [];
@@ -158,6 +187,7 @@ const shortTime = (value: unknown) => String(value ?? '').slice(0, 5) || '-';
 async function save() {
   validation.value = [];
   clearMessages();
+  ensureCode();
   const missing = validateRequiredFields(fields, form.value);
   if (missing.length) {
     validation.value = missing;
@@ -307,10 +337,28 @@ async function doDelete() {
         <div class="form-section">
           <h3>Kode &amp; nama</h3>
           <div class="form-grid-2">
-            <label class="form-field">
-              Kode
-              <input v-model="form.code" type="text" required placeholder="SH-PAGI" />
-            </label>
+            <div class="form-field">
+              <label for="shift-code">Kode</label>
+              <div class="code-input-row">
+                <input
+                  id="shift-code"
+                  v-model="form.code"
+                  type="text"
+                  maxlength="30"
+                  placeholder="SH-PAGI"
+                  @input="codeTouched = true"
+                />
+                <button
+                  type="button"
+                  class="secondary code-regen"
+                  title="Buat ulang kode"
+                  aria-label="Buat ulang kode"
+                  @click="regenerateCode"
+                >
+                  <RefreshCw class="icon-xs" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
             <label class="form-field">
               Nama
               <input v-model="form.name" type="text" required placeholder="Shift Pagi" />

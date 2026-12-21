@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
-import { Layers, Plus, Search } from '@lucide/vue';
+import { computed, onMounted, ref, watch } from 'vue';
+import { Layers, Plus, RefreshCw, Search } from '@lucide/vue';
 import * as admin from '../../api/admin';
 import { errorMessage } from '../../api/errors';
 import {
@@ -9,6 +9,7 @@ import {
   editFormValues,
   validateRequiredFields,
 } from '../../lib/admin-crud';
+import { zoneCode } from '../../lib/codegen';
 import type { AdminField } from '../../types/admin';
 import PageTopbar from '../../components/layout/PageTopbar.vue';
 import ModalDialog from '../../components/ui/ModalDialog.vue';
@@ -44,6 +45,7 @@ const validation = ref<string[]>([]);
 const query = ref('');
 const statusFilter = ref('');
 const buildingFilter = ref('');
+const codeTouched = ref(false);
 
 const fields = computed<AdminField[]>(() => [
   {
@@ -67,6 +69,11 @@ const fields = computed<AdminField[]>(() => [
 const isCreate = computed(() => editor.value === 'create');
 const editingRow = computed(() =>
   editor.value !== false && editor.value !== 'create' ? editor.value : null,
+);
+const existingCodes = computed(() =>
+  rows.value
+    .filter((row) => row.building_id === form.value.building_id && row.id !== editingRow.value?.id)
+    .map((row) => row.code),
 );
 
 const activeCount = computed(() => rows.value.filter((r) => r.is_active).length);
@@ -120,8 +127,34 @@ function clearMessages() {
   messageError.value = false;
 }
 
+function generatedCode(): string {
+  const building = buildings.value.find((item) => item.id === form.value.building_id);
+  if (!building?.code) return '';
+  const floor = String(form.value.floor_label ?? '').trim() || String(form.value.name ?? '').trim();
+  if (!floor) return '';
+  return zoneCode(building.code, floor, existingCodes.value, 30);
+}
+
+function regenerateCode() {
+  codeTouched.value = false;
+  form.value.code = generatedCode();
+}
+
+function ensureCode() {
+  if (!String(form.value.code ?? '').trim()) form.value.code = generatedCode();
+}
+
+watch(
+  [() => form.value.building_id, () => form.value.floor_label, () => form.value.name],
+  () => {
+    if (!isCreate.value || codeTouched.value) return;
+    form.value.code = generatedCode();
+  },
+);
+
 function startCreate() {
   editor.value = 'create';
+  codeTouched.value = false;
   form.value = createFormDefaults(fields.value);
   if (buildingFilter.value) form.value.building_id = buildingFilter.value;
   validation.value = [];
@@ -130,6 +163,7 @@ function startCreate() {
 
 function startEdit(row: ZoneRow) {
   editor.value = row;
+  codeTouched.value = true;
   form.value = editFormValues(fields.value, row);
   validation.value = [];
   clearMessages();
@@ -144,6 +178,7 @@ function cancel() {
 async function save() {
   validation.value = [];
   clearMessages();
+  ensureCode();
   const missing = validateRequiredFields(fields.value, form.value);
   if (missing.length) {
     validation.value = missing;
@@ -307,10 +342,28 @@ async function doDelete() {
         <div class="form-section">
           <h3>Kode &amp; nama</h3>
           <div class="form-grid-2">
-            <label class="form-field">
-              Kode
-              <input v-model="form.code" type="text" required maxlength="40" placeholder="UTAMA-L1" />
-            </label>
+            <div class="form-field">
+              <label for="zone-code">Kode</label>
+              <div class="code-input-row">
+                <input
+                  id="zone-code"
+                  v-model="form.code"
+                  type="text"
+                  maxlength="30"
+                  placeholder="UTAMA-L1"
+                  @input="codeTouched = true"
+                />
+                <button
+                  type="button"
+                  class="secondary code-regen"
+                  title="Buat ulang kode"
+                  aria-label="Buat ulang kode"
+                  @click="regenerateCode"
+                >
+                  <RefreshCw class="icon-xs" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
             <label class="form-field">
               Nama
               <input v-model="form.name" type="text" required maxlength="150" placeholder="Lantai 1" />

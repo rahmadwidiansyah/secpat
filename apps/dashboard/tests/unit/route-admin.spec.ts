@@ -17,4 +17,10 @@ describe('RouteAdmin contract', () => {
     expect(page).toContain('resequence');
     expect(page).toContain('sequence_order: index + 1');
   });
+
+  it('auto-generates route codes with a regenerate button and keeps manual edits', () => {
+    for (const token of ['routeCode', 'regenerateCode', 'codeTouched', 'code-input-row', 'Buat ulang kode']) {
+      expect(page).toContain(token);
+    }
+  });
 });

@@ -915,6 +915,23 @@ label:has(> input[type="radio"]) {
 }
 legend { padding: 0 6px; font-size: 12px; font-weight: 700; color: var(--text-secondary); }
 .field-help { color: var(--text-muted); font-size: 11.5px; font-weight: 500; }
+.code-input-row {
+  display: flex;
+  gap: 6px;
+  align-items: stretch;
+  min-width: 0;
+}
+.code-input-row input {
+  flex: 1;
+  min-width: 0;
+}
+.code-regen {
+  flex-shrink: 0;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
 
 .filters {
   display: grid;

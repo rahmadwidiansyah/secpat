@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
-import { Building2, Plus, Search } from '@lucide/vue';
+import { computed, onMounted, ref, watch } from 'vue';
+import { Building2, Plus, RefreshCw, Search } from '@lucide/vue';
 import * as admin from '../../api/admin';
 import { errorMessage } from '../../api/errors';
 import {
@@ -9,6 +9,7 @@ import {
   editFormValues,
   validateRequiredFields,
 } from '../../lib/admin-crud';
+import { buildingCode } from '../../lib/codegen';
 import type { AdminField } from '../../types/admin';
 import PageTopbar from '../../components/layout/PageTopbar.vue';
 import ModalDialog from '../../components/ui/ModalDialog.vue';
@@ -46,10 +47,14 @@ const submitting = ref(false);
 const validation = ref<string[]>([]);
 const query = ref('');
 const statusFilter = ref('');
+const codeTouched = ref(false);
 
 const isCreate = computed(() => editor.value === 'create');
 const editingRow = computed(() =>
   editor.value !== false && editor.value !== 'create' ? editor.value : null,
+);
+const existingCodes = computed(() =>
+  rows.value.filter((row) => row.id !== editingRow.value?.id).map((row) => row.code),
 );
 
 const activeCount = computed(() => rows.value.filter((r) => r.is_active).length);
@@ -91,8 +96,31 @@ function clearMessages() {
   messageError.value = false;
 }
 
+function generatedCode(): string {
+  const name = String(form.value.name ?? '').trim();
+  return name ? buildingCode(name, existingCodes.value, 30) : '';
+}
+
+function regenerateCode() {
+  codeTouched.value = false;
+  form.value.code = generatedCode();
+}
+
+function ensureCode() {
+  if (!String(form.value.code ?? '').trim()) form.value.code = generatedCode();
+}
+
+watch(
+  () => form.value.name,
+  () => {
+    if (!isCreate.value || codeTouched.value) return;
+    form.value.code = generatedCode();
+  },
+);
+
 function startCreate() {
   editor.value = 'create';
+  codeTouched.value = false;
   form.value = createFormDefaults(fields);
   validation.value = [];
   clearMessages();
@@ -100,6 +128,7 @@ function startCreate() {
 
 function startEdit(row: BuildingRow) {
   editor.value = row;
+  codeTouched.value = true;
   form.value = editFormValues(fields, row);
   validation.value = [];
   clearMessages();
@@ -114,6 +143,7 @@ function cancel() {
 async function save() {
   validation.value = [];
   clearMessages();
+  ensureCode();
   const missing = validateRequiredFields(fields, form.value);
   if (missing.length) {
     validation.value = missing;
@@ -250,10 +280,28 @@ async function doDelete() {
         <div class="form-section">
           <h3>Kode &amp; nama</h3>
           <div class="form-grid-2">
-            <label class="form-field">
-              Kode
-              <input v-model="form.code" type="text" required maxlength="40" placeholder="BLD-UTAMA" />
-            </label>
+            <div class="form-field">
+              <label for="building-code">Kode</label>
+              <div class="code-input-row">
+                <input
+                  id="building-code"
+                  v-model="form.code"
+                  type="text"
+                  maxlength="30"
+                  placeholder="BLD-UTAMA"
+                  @input="codeTouched = true"
+                />
+                <button
+                  type="button"
+                  class="secondary code-regen"
+                  title="Buat ulang kode"
+                  aria-label="Buat ulang kode"
+                  @click="regenerateCode"
+                >
+                  <RefreshCw class="icon-xs" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
             <label class="form-field">
               Nama
               <input v-model="form.name" type="text" required maxlength="150" placeholder="Gedung Utama" />

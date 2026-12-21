@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
-import { ArrowDown, ArrowUp, Plus, Search, Trash2 } from '@lucide/vue';
+import { computed, onMounted, ref, watch } from 'vue';
+import { ArrowDown, ArrowUp, Plus, RefreshCw, Search, Trash2 } from '@lucide/vue';
 import * as admin from '../../api/admin';
+import { routeCode } from '../../lib/codegen';
 import PageTopbar from '../../components/layout/PageTopbar.vue';
 import ModalDialog from '../../components/ui/ModalDialog.vue';
 import EmptyState from '../../components/state/EmptyState.vue';
@@ -63,6 +64,15 @@ const submitting = ref(false);
 const query = ref('');
 const statusFilter = ref('');
 const modeFilter = ref('');
+const codeTouched = ref(false);
+
+const isCreate = computed(() => editor.value === null);
+const editingId = computed(() =>
+  editor.value && typeof editor.value === 'object' ? editor.value.id : null,
+);
+const existingCodes = computed(() =>
+  rows.value.filter((route) => route.id !== editingId.value).map((route) => route.code),
+);
 
 const activeCount = computed(() => rows.value.filter(r => r.is_active).length);
 const fixedCount = computed(() => rows.value.filter(r => r.sequence_mode === 'fixed').length);
@@ -107,8 +117,31 @@ async function load() {
 }
 onMounted(load);
 
+function generatedCode(): string {
+  const name = form.value.name.trim();
+  return name ? routeCode(name, existingCodes.value, 40) : '';
+}
+
+function regenerateCode() {
+  codeTouched.value = false;
+  form.value.code = generatedCode();
+}
+
+function ensureCode() {
+  if (!form.value.code.trim()) form.value.code = generatedCode();
+}
+
+watch(
+  () => form.value.name,
+  () => {
+    if (!isCreate.value || codeTouched.value) return;
+    form.value.code = generatedCode();
+  },
+);
+
 function startCreate() {
   editor.value = null;
+  codeTouched.value = false;
   form.value = emptyForm();
   message.value = null;
   messageError.value = false;
@@ -123,6 +156,7 @@ function resequence() {
 async function startEdit(route: PatrolRoute) {
   message.value = null;
   messageError.value = false;
+  codeTouched.value = true;
   submitting.value = true;
   try {
     const detail = (await admin.get('/admin/routes', route.id)) as PatrolRoute;
@@ -192,6 +226,7 @@ function closeEditor() {
 async function save() {
   message.value = null;
   messageError.value = false;
+  ensureCode();
   if (!form.value.code.trim() || !form.value.name.trim()) {
     message.value = 'Kode dan nama rute wajib diisi.';
     messageError.value = true;
@@ -336,7 +371,26 @@ async function save() {
         <div class="form-section">
           <h3>Kode &amp; nama</h3>
           <div class="form-grid-2">
-            <label class="form-field">Kode<input v-model="form.code" required maxlength="40" /></label>
+            <div class="form-field">
+              <label for="route-code">Kode</label>
+              <div class="code-input-row">
+                <input
+                  id="route-code"
+                  v-model="form.code"
+                  maxlength="40"
+                  @input="codeTouched = true"
+                />
+                <button
+                  type="button"
+                  class="secondary code-regen"
+                  title="Buat ulang kode"
+                  aria-label="Buat ulang kode"
+                  @click="regenerateCode"
+                >
+                  <RefreshCw class="icon-xs" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
             <label class="form-field">Nama<input v-model="form.name" required maxlength="150" /></label>
           </div>
           <label class="form-field">
