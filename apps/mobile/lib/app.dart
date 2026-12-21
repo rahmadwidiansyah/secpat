@@ -312,6 +312,7 @@ class _SecPatAppState extends State<SecPatApp> {
       },
       incidentsDao: database.incidentsDao,
       dutySessionsDao: database.dutySessionsDao,
+      assignmentsDao: database.assignmentsDao,
       presenceHeartbeat: presenceRepository.heartbeat,
     );
     _syncBloc = SyncBloc(

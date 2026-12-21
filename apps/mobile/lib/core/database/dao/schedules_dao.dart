@@ -240,4 +240,12 @@ class AssignmentsDao {
               t.status.equals('active')))
         .getSingleOrNull();
   }
+
+  /// The server refused a new duty because this assignment already has a
+  /// finished one; keep the local copy in the same terminal state.
+  Future<void> markCompleted(String id) async {
+    await (_db.update(_db.assignments)..where((t) => t.id.equals(id))).write(
+      const AssignmentsCompanion(status: Value('completed')),
+    );
+  }
 }

@@ -11,13 +11,17 @@ use App\Models\GuardPresence;
 use App\Models\PatrolSession;
 use App\Models\ScheduleAssignment;
 use App\Models\User;
+use App\Services\Admin\AssignmentProgressService;
 use App\Support\AuditLogger;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
 class DutySessionService
 {
-    public function __construct(private readonly SyncChangeRecorder $changes) {}
+    public function __construct(
+        private readonly SyncChangeRecorder $changes,
+        private readonly AssignmentProgressService $progress,
+    ) {}
 
     /**
      * @param  array<string, mixed>  $data
@@ -155,6 +159,22 @@ class DutySessionService
         ])->save();
 
         $this->changes->record('duty_session', $duty->id, $this->payload($duty));
+
+        // One assignment is one duty: once checked out it must not be offered
+        // again on the guard's device (the start endpoint refuses a second one).
+        $assignment = $duty->assignment;
+        if ($assignment !== null && $assignment->status !== AssignmentStatus::Cancelled) {
+            $assignment->forceFill(['status' => AssignmentStatus::Completed])->save();
+            $this->changes->record(
+                'assignment',
+                $assignment->id,
+                $this->progress->syncPayload($assignment->fresh(['routes.route'])),
+            );
+            AuditLogger::log('assignment.completed', $assignment, [], [
+                'status' => 'completed',
+                'duty_session_id' => $duty->id,
+            ], $guard);
+        }
 
         AuditLogger::log('duty.ended', $duty, ['status' => 'active'], [
             'status' => 'completed',

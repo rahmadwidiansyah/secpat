@@ -525,4 +525,36 @@ void main() {
       'active',
     );
   });
+
+  test('assignment selesai lokal tidak diturunkan oleh payload lama', () async {
+    final processor = SyncPullProcessor(database);
+    await database.into(database.assignments).insert(AssignmentsCompanion.insert(
+          id: 'assignment-1',
+          scheduleId: 'schedule-1',
+          guardUserId: 'guard-1',
+          routeId: 'route-1',
+          windowStartAt: DateTime.utc(2026, 12, 7, 8),
+          windowEndAt: DateTime.utc(2026, 12, 7, 16),
+          status: 'completed',
+        ));
+
+    Map<String, dynamic> change(String status) => {
+          'entity_type': 'assignment',
+          'entity_id': 'assignment-1',
+          'operation': 'upsert',
+          'payload': {'id': 'assignment-1', 'status': status},
+        };
+
+    await processor.apply([change('assigned')]);
+    expect(
+      (await database.assignmentsDao.getAssignment('assignment-1'))!.status,
+      'completed',
+    );
+
+    await processor.apply([change('cancelled')]);
+    expect(
+      (await database.assignmentsDao.getAssignment('assignment-1'))!.status,
+      'cancelled',
+    );
+  });
 }

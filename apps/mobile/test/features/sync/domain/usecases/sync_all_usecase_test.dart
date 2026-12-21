@@ -187,6 +187,7 @@ void main() {
         remoteDataSource: remote,
         deviceIdProvider: () async => 'server-device-1',
         dutySessionsDao: database.dutySessionsDao,
+        assignmentsDao: database.assignmentsDao,
       ),
     );
   });
@@ -217,6 +218,15 @@ void main() {
         response: Response(
           requestOptions: RequestOptions(path: '/api/v1/duty-sessions/start'),
           statusCode: status,
+        ),
+      );
+
+  DioException httpErrorWithCode(int status, String code) => DioException(
+        requestOptions: RequestOptions(path: '/api/v1/duty-sessions/start'),
+        response: Response(
+          requestOptions: RequestOptions(path: '/api/v1/duty-sessions/start'),
+          statusCode: status,
+          data: {'code': code, 'message': code},
         ),
       );
 
@@ -305,6 +315,38 @@ void main() {
     expect(row!.status, 'rejected');
     final outbox = await database.outboxDao.getRejectedOutbox();
     expect(outbox.single.lastError, contains('409'));
+  });
+
+  test('422 ASSIGNMENT_ALREADY_COMPLETED menutup sesi lokal tanpa error persisten', () async {
+    await insertPendingDuty('local-duty');
+    await database.into(database.assignments).insert(AssignmentsCompanion.insert(
+          id: 'assignment-1',
+          scheduleId: 'schedule-1',
+          guardUserId: 'guard-1',
+          routeId: 'route-1',
+          windowStartAt: DateTime.utc(2026, 12, 7, 8),
+          windowEndAt: DateTime.utc(2026, 12, 7, 16),
+          status: 'assigned',
+        ));
+    await insertOutbox('event-duty-start', 'duty.started', {
+      'duty_session_id': 'local-duty',
+      'assignment_id': 'assignment-1',
+    });
+    remote.dutyStartError = httpErrorWithCode(422, 'ASSIGNMENT_ALREADY_COMPLETED');
+
+    final result = await syncAll();
+
+    expect(
+      (await database.dutySessionsDao.getDutySession('local-duty'))!.status,
+      'completed',
+    );
+    expect(
+      (await database.assignmentsDao.getAssignment('assignment-1'))!.status,
+      'completed',
+    );
+    expect(result.rejected, 0);
+    expect(await database.outboxDao.getPendingCount(), 0);
+    expect(await database.outboxDao.getRejectedOutbox(), isEmpty);
   });
 
   test('start yang ditolak membuat checkout tanpa mapping ikut ditolak',

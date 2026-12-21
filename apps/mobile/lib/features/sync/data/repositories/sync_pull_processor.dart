@@ -616,7 +616,9 @@ class SyncPullProcessor {
                   existing?.expectedPatrolCount ??
                   1,
             ),
-            status: _string(payload['status']) ?? existing?.status ?? 'active',
+            status: (existing?.status == 'completed' && _string(payload['status']) != 'cancelled')
+                ? 'completed'
+                : _string(payload['status']) ?? existing?.status ?? 'active',
           ),
         );
 

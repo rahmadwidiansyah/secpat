@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:secpat_mobile/core/database/app_database.dart';
 import 'package:secpat_mobile/core/database/dao/duty_sessions_dao.dart';
 import 'package:secpat_mobile/core/database/dao/incidents_dao.dart';
+import 'package:secpat_mobile/core/database/dao/schedules_dao.dart';
 import 'package:secpat_mobile/core/database/dao/outbox_dao.dart';
 import 'package:secpat_mobile/core/database/dao/sync_state_dao.dart';
 import 'package:secpat_mobile/core/network/friendly_error.dart';
@@ -55,6 +56,7 @@ class SyncRepositoryImpl implements SyncRepository {
   final IncidentPuller? _incidentPuller;
   final IncidentsDao? _incidentsDao;
   final DutySessionsDao? _dutySessionsDao;
+  final AssignmentsDao? _assignmentsDao;
   final Future<void> Function()? _presenceHeartbeat;
   final Uuid _uuid;
 
@@ -74,6 +76,7 @@ class SyncRepositoryImpl implements SyncRepository {
     IncidentPuller? incidentPuller,
     IncidentsDao? incidentsDao,
     DutySessionsDao? dutySessionsDao,
+    AssignmentsDao? assignmentsDao,
     Future<void> Function()? presenceHeartbeat,
     Uuid uuid = const Uuid(),
   })  : _outboxDao = outboxDao,
@@ -86,6 +89,7 @@ class SyncRepositoryImpl implements SyncRepository {
         _incidentPuller = incidentPuller,
         _incidentsDao = incidentsDao,
         _dutySessionsDao = dutySessionsDao,
+        _assignmentsDao = assignmentsDao,
         _presenceHeartbeat = presenceHeartbeat,
         _uuid = uuid;
 
@@ -405,6 +409,15 @@ class SyncRepositoryImpl implements SyncRepository {
           await markSynced(entry);
         } catch (e) {
           final message = _errorMessage('DUTY_START_FAILED', e);
+          if (_apiErrorCode(e) == 'ASSIGNMENT_ALREADY_COMPLETED') {
+            // The server already has a finished duty for this assignment.
+            // Close the local copies instead of leaving a task that can never
+            // start again and a persistent rejected sync entry.
+            await _dutySessionsDao?.checkOutDutySession(localDutyId, DateTime.now().toUtc());
+            await _assignmentsDao?.markCompleted(assignmentId);
+            await markSynced(entry);
+            continue;
+          }
           // A 4xx (e.g. the guard already has an active session) cannot fix
           // itself by retrying the same payload.
           if (isRetryableSyncError(e)) {
@@ -1041,6 +1054,14 @@ class SyncRepositoryImpl implements SyncRepository {
       if (longitude != null) 'longitude': longitude,
       if (accuracy != null) 'accuracy_meters': accuracy,
     };
+  }
+
+  /// Machine-readable API error code (e.g. ASSIGNMENT_ALREADY_COMPLETED).
+  static String? _apiErrorCode(Object error) {
+    if (error is! DioException) return null;
+    final data = error.response?.data;
+    if (data is Map) return data['code']?.toString();
+    return null;
   }
 
   static String _errorMessage(String prefix, Object error) {
