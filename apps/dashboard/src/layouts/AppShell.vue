@@ -33,7 +33,7 @@ const route = useRoute();
 const { mobileOpen, closeMobileSidebar } = useSidebar();
 const sidebarRef = ref<HTMLElement | null>(null);
 const isDark = ref(document.documentElement.dataset.theme !== 'light');
-const configOpen = ref(true);
+const configOpen = ref(false);
 let previousBodyOverflow = '';
 let bodyScrollLocked = false;
 
@@ -300,20 +300,6 @@ async function doLogout() {
       </nav>
 
       <div class="sidebar-footer">
-        <button
-          type="button"
-          class="theme-mini-row"
-          role="switch"
-          :aria-checked="isDark"
-          @click="toggleTheme"
-        >
-          <span class="theme-label">
-            <Moon class="icon-xs" aria-hidden="true" />
-            Mode gelap
-          </span>
-          <span class="switch-pill" aria-hidden="true"><span class="switch-dot" /></span>
-        </button>
-
         <div class="user-chip">
           <span class="avatar" aria-hidden="true">{{ initials }}</span>
           <div>
@@ -322,11 +308,27 @@ async function doLogout() {
           </div>
         </div>
 
-        <ApkDownloadLink compact />
+        <div class="footer-row">
+          <button
+            type="button"
+            class="theme-mini-row"
+            role="switch"
+            :aria-checked="isDark"
+            @click="toggleTheme"
+          >
+            <span class="theme-label">
+              <Moon class="icon-xs" aria-hidden="true" />
+              Mode gelap
+            </span>
+            <span class="switch-pill" aria-hidden="true"><span class="switch-dot" /></span>
+          </button>
 
-        <button type="button" class="logout" @click="doLogout">
-          <LogOut class="icon-xs" aria-hidden="true" /> Keluar
-        </button>
+          <button type="button" class="logout" @click="doLogout">
+            <LogOut class="icon-xs" aria-hidden="true" /> Keluar
+          </button>
+        </div>
+
+        <ApkDownloadLink compact />
       </div>
     </aside>
 

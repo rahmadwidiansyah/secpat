@@ -562,8 +562,8 @@ async function removeRoute(route: PatrolRoute) {
 }
 .route-code {
   font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  font-weight: 500;
+  letter-spacing: 0;
   color: var(--text-muted);
 }
 .route-side {
@@ -585,9 +585,8 @@ async function removeRoute(route: PatrolRoute) {
 .form-section h3 {
   margin: 0;
   font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+  font-weight: 500;
+  letter-spacing: 0;
   color: var(--text-muted);
 }
 .form-field {
@@ -642,7 +641,7 @@ async function removeRoute(route: PatrolRoute) {
   background: var(--glass-elevated);
   border: 1px solid var(--glass-border-color);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 500;
   color: var(--text-primary);
 }
 .checkpoint-editor-title {

@@ -320,7 +320,7 @@ async function review(id: string) {
   background: var(--glass-elevated);
   border: 1px solid var(--glass-border-color);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 500;
   color: var(--text-primary);
 }
 .review-body {

@@ -641,9 +641,8 @@ onMounted(loadBuildings);
 .add-form h3 {
   margin: 0;
   font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+  font-weight: 500;
+  letter-spacing: 0;
   color: var(--text-muted);
 }
 .form-field {
@@ -699,7 +698,7 @@ onMounted(loadBuildings);
   background: var(--glass-elevated);
   border: 1px solid var(--glass-border-color);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 500;
   color: var(--text-primary);
 }
 .floor-names {
@@ -742,7 +741,7 @@ onMounted(loadBuildings);
 .room-code {
   min-width: 92px;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 500;
   color: var(--text-secondary);
 }
 .room-name {

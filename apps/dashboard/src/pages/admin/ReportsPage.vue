@@ -393,17 +393,16 @@ async function exportCsv() {
 }
 .breakdown-bar {
   flex: 1;
-  height: 8px;
-  border-radius: 999px;
+  height: 6px;
+  border-radius: 3px;
   background: var(--glass-input);
-  border: 1px solid var(--glass-border-color);
   overflow: hidden;
   min-width: 60px;
 }
 .breakdown-bar i {
   display: block;
   height: 100%;
-  border-radius: 999px;
+  border-radius: 3px;
   background: var(--sem-blue);
 }
 .breakdown-count {

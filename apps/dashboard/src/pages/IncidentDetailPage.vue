@@ -989,9 +989,8 @@ function actionTypeLabel(type: string): string {
 .docs-list h3 {
   margin: 0;
   font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-weight: 500;
+  letter-spacing: 0;
   color: var(--text-muted);
 }
 .recipient-list {
@@ -1017,7 +1016,7 @@ function actionTypeLabel(type: string): string {
   background: var(--glass-elevated);
   border: 1px solid var(--glass-border-color);
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 500;
   color: var(--text-primary);
 }
 .recipient-meta {

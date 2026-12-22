@@ -1009,8 +1009,8 @@ async function removeCheckpoint(row: Checkpoint) {
 }
 .checkpoint-code {
   font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  font-weight: 500;
+  letter-spacing: 0;
   color: var(--text-muted);
 }
 .checkpoint-side {
@@ -1055,9 +1055,8 @@ async function removeCheckpoint(row: Checkpoint) {
 .form-section h3 {
   margin: 0;
   font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+  font-weight: 500;
+  letter-spacing: 0;
   color: var(--text-muted);
 }
 .form-field {
@@ -1123,7 +1122,7 @@ async function removeCheckpoint(row: Checkpoint) {
   background: var(--glass-elevated);
   border: 1px solid var(--glass-border-color);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 500;
   color: var(--text-primary);
 }
 .checklist-item-title {
@@ -1176,7 +1175,7 @@ async function removeCheckpoint(row: Checkpoint) {
 .batch-building h3 {
   margin: 0;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 500;
   color: var(--text-primary);
 }
 .batch-floor {
@@ -1187,9 +1186,8 @@ async function removeCheckpoint(row: Checkpoint) {
 .batch-floor h4 {
   margin: 0;
   font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-weight: 500;
+  letter-spacing: 0;
   color: var(--text-muted);
 }
 .batch-floor ul {

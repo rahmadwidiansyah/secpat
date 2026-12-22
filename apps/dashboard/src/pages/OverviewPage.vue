@@ -108,7 +108,7 @@ function scheduleFilter(status: string) {
         <div class="strip-head">
           <div>
             <h2>Eksekusi penugasan hari ini</h2>
-            <p class="meta">Tujuh status turunan server, bukan status manual.</p>
+            <p class="meta">Delapan status turunan server, bukan status manual.</p>
           </div>
           <RouterLink to="/admin/schedules" class="secondary">Buka Jadwal</RouterLink>
         </div>
@@ -210,8 +210,8 @@ function scheduleFilter(status: string) {
 
         <div class="overview-aside">
           <article class="card">
-            <h2>Satpam online</h2>
-            <EmptyState v-if="!data.on_duty.length" title="Kosong" message="Tidak ada satpam yang online saat ini." />
+            <h2>Petugas online</h2>
+            <EmptyState v-if="!data.on_duty.length" title="Kosong" message="Tidak ada petugas yang online saat ini." />
             <ul v-else class="duty-list">
               <li v-for="duty in data.on_duty" :key="duty.id" class="duty-item">
                 <span class="guard-avatar" aria-hidden="true">{{ (duty.guard_name ?? '?').slice(0, 1) }}</span>
@@ -292,7 +292,7 @@ function scheduleFilter(status: string) {
             <h2>Akses cepat</h2>
             <div class="quick-grid">
               <RouterLink to="/map" class="quick-link">
-                <MapIcon class="icon-sm" aria-hidden="true" /> Peta lokasi & gedung
+                <MapIcon class="icon-sm" aria-hidden="true" /> Peta & gedung
               </RouterLink>
               <RouterLink to="/incidents" class="quick-link">
                 <AlertTriangle class="icon-sm" aria-hidden="true" /> Insiden
@@ -301,7 +301,7 @@ function scheduleFilter(status: string) {
                 <Route class="icon-sm" aria-hidden="true" /> Patroli
               </RouterLink>
               <RouterLink to="/admin/duty" class="quick-link">
-                <UserCheck class="icon-sm" aria-hidden="true" /> Personel & Tugas
+                <UserCheck class="icon-sm" aria-hidden="true" /> Personel
               </RouterLink>
               <RouterLink to="/admin/schedules" class="quick-link">
                 <CalendarDays class="icon-sm" aria-hidden="true" /> Jadwal
@@ -325,20 +325,21 @@ function scheduleFilter(status: string) {
 <style scoped>
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 12px;
-  margin-bottom: 12px;
+  margin-bottom: 16px;
 }
 .stat-card.alert {
-  border-color: var(--sem-red-border, var(--glass-border-color));
+  border-color: var(--glass-border-color);
+  box-shadow: inset 2px 0 0 var(--sem-red);
 }
 .stat-card.alert .stat-value {
   color: var(--sem-red);
 }
 .overview-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 16px;
   align-items: start;
 }
 .dashboard-footer {
@@ -347,31 +348,29 @@ function scheduleFilter(status: string) {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  margin-top: 14px;
-  padding: 12px 14px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--glass-border-color);
-  background: var(--glass-card);
+  margin-top: 16px;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--divider-color);
 }
 .overview-main {
   display: grid;
-  gap: 12px;
+  gap: 16px;
   min-width: 0;
 }
 .overview-aside {
   position: sticky;
   top: 12px;
   display: grid;
-  gap: 12px;
+  gap: 16px;
   min-width: 0;
 }
 .urgent-alert {
-  border-color: var(--sem-red-border, var(--glass-border-color));
+  border-color: var(--glass-border-color);
 }
 .attention-list,
 .session-list {
   display: grid;
-  margin-top: 10px;
+  margin-top: 8px;
 }
 .attention-body,
 .session-body {
@@ -381,46 +380,44 @@ function scheduleFilter(status: string) {
 }
 .guard-avatar {
   flex: 0 0 auto;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
   display: grid;
   place-items: center;
   background: var(--glass-elevated);
   border: 1px solid var(--glass-border-color);
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 11px;
+  font-weight: 500;
   color: var(--text-primary);
 }
 .patrol-head {
   display: grid;
-  gap: 10px;
+  gap: 8px;
   margin-bottom: 4px;
 }
 .progress-track {
-  height: 8px;
-  border-radius: 999px;
+  height: 6px;
+  border-radius: 3px;
   background: var(--glass-input);
-  border: 1px solid var(--glass-border-color);
   overflow: hidden;
 }
 .progress-fill {
   height: 100%;
-  border-radius: 999px;
+  border-radius: 3px;
   background: var(--sem-green);
-  transition: width var(--dur-med) ease;
 }
 .duty-list {
   list-style: none;
-  margin: 10px 0 0;
+  margin: 8px 0 0;
   padding: 0;
   display: grid;
-  gap: 10px;
+  gap: 8px;
 }
 .duty-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
 }
 .duty-meta {
@@ -429,23 +426,24 @@ function scheduleFilter(status: string) {
   flex: 1;
 }
 .duty-meta strong {
+  font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .attention-rows {
   list-style: none;
-  margin: 8px 0 0;
+  margin: 6px 0 0;
   padding: 0;
   display: grid;
-  gap: 4px;
+  gap: 2px;
 }
 .attention-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 9px 10px;
-  border-radius: 10px;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: 6px;
   color: var(--text-secondary);
   text-decoration: none;
 }
@@ -457,29 +455,38 @@ a.attention-row:hover {
 .attention-row .chev {
   opacity: 0.5;
 }
+.attention-row strong {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
 .quick-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  margin-top: 10px;
+  gap: 4px;
+  margin-top: 8px;
 }
 .quick-link {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 9px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--glass-border-color);
-  background: var(--glass-input);
+  padding: 7px 8px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
   color: var(--text-secondary);
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 500;
   text-decoration: none;
 }
 .quick-link:hover {
   color: var(--text-primary);
   background: var(--glass-hover);
   text-decoration: none;
+}
+@media (max-width: 1100px) {
+  .kpi-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 @media (max-width: 1024px) {
   .overview-layout {
@@ -496,8 +503,8 @@ a.attention-row:hover {
 }
 .assignment-strip {
   display: grid;
-  gap: 10px;
-  margin-bottom: 12px;
+  gap: 8px;
+  margin-bottom: 16px;
 }
 .strip-head {
   display: flex;
@@ -511,16 +518,16 @@ a.attention-row:hover {
 }
 .strip-grid {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 4px;
 }
 .strip-item {
   display: grid;
-  gap: 2px;
-  padding: 8px;
-  border: 1px solid var(--glass-border-color);
-  border-radius: 10px;
-  background: var(--glass-input);
+  gap: 1px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
   color: var(--text-secondary);
   text-decoration: none;
 }
@@ -530,14 +537,16 @@ a.attention-row:hover {
   text-decoration: none;
 }
 .strip-item.zero {
-  opacity: 0.55;
+  opacity: 0.45;
 }
 .strip-item strong {
-  font-size: 16px;
+  font-size: 17px;
+  font-weight: 500;
   color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
 }
 .strip-item span {
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.2;
 }
 @media (max-width: 900px) {

@@ -837,7 +837,7 @@ function stepEvidence(delta: number) {
   border: 1px solid var(--glass-border-color);
   background: transparent;
   color: var(--text-secondary);
-  border-radius: 999px;
+  border-radius: 6px;
   padding: 6px 12px;
   font-size: 12px;
   cursor: pointer;
@@ -1027,7 +1027,7 @@ function stepEvidence(delta: number) {
   background: var(--glass-elevated);
   border: 1px solid var(--glass-border-color);
   font-size: 16px;
-  font-weight: 700;
+  font-weight: 500;
   color: var(--text-primary);
 }
 .progress-row {
@@ -1038,17 +1038,15 @@ function stepEvidence(delta: number) {
 }
 .progress-track {
   flex: 1;
-  height: 8px;
-  border-radius: 999px;
+  height: 6px;
+  border-radius: 3px;
   background: var(--glass-input);
-  border: 1px solid var(--glass-border-color);
   overflow: hidden;
 }
 .progress-fill {
   height: 100%;
-  border-radius: 999px;
+  border-radius: 3px;
   background: var(--sem-green);
-  transition: width var(--dur-med) ease;
 }
 .aside-facts {
   grid-template-columns: 1fr;
@@ -1079,7 +1077,7 @@ function stepEvidence(delta: number) {
   background: var(--glass-elevated);
   border: 1px solid var(--glass-border-color);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 500;
   color: var(--text-primary);
 }
 .checkpoint-main {

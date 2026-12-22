@@ -45,7 +45,6 @@ onMounted(async () => {
   font-size: 12.5px;
   font-weight: 600;
   text-decoration: none;
-  box-shadow: inset 0 1px 0 var(--glass-specular-color);
   transition: background-color var(--dur-fast) ease;
 }
 .apk-download:hover {

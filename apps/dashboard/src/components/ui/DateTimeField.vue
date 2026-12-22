@@ -451,8 +451,6 @@ onBeforeUnmount(() => {
   display: grid;
   gap: 10px;
   background: var(--glass-modal);
-  backdrop-filter: blur(28px) saturate(180%);
-  -webkit-backdrop-filter: blur(28px) saturate(180%);
   border: 1px solid var(--glass-border-strong);
   border-radius: var(--radius-sm);
   box-shadow: var(--glass-shadow-modal);
@@ -467,7 +465,7 @@ onBeforeUnmount(() => {
 }
 
 .dt-month {
-  font-weight: 700;
+  font-weight: 500;
   font-size: 13px;
   text-transform: capitalize;
 }
@@ -520,7 +518,7 @@ onBeforeUnmount(() => {
 .dt-selected {
   background: var(--primary-bg);
   color: var(--primary-fg);
-  font-weight: 700;
+  font-weight: 500;
 }
 
 .dt-time {

@@ -623,7 +623,7 @@ async function revoke() {
   background: var(--glass-elevated);
   border: 1px solid var(--glass-border-color);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 500;
   color: var(--text-primary);
 }
 .history-body {
@@ -697,8 +697,8 @@ async function revoke() {
 }
 .print-code {
   font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
+  font-weight: 500;
+  letter-spacing: 0;
   color: #475569;
 }
 .print-name {

@@ -481,9 +481,8 @@ onUnmounted(() => document.removeEventListener('fullscreenchange', onFullscreenC
 .control-group-label {
   grid-column: 1 / -1;
   font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+  font-weight: 500;
+  letter-spacing: 0;
   color: var(--text-muted);
   text-align: center;
 }

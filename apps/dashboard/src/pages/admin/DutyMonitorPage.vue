@@ -307,7 +307,7 @@ const filteredRows = computed(() => {
   background: var(--glass-elevated);
   border: 1px solid var(--glass-border-color);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 500;
   color: var(--text-primary);
 }
 .session-body {
@@ -331,7 +331,7 @@ const filteredRows = computed(() => {
   border: 1px solid var(--glass-border-color);
   background: transparent;
   color: var(--text-secondary);
-  border-radius: 999px;
+  border-radius: 6px;
   padding: 5px 10px;
   font-size: 12px;
   cursor: pointer;

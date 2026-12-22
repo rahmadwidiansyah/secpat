@@ -375,8 +375,8 @@ async function doDelete() {
 }
 .building-code {
   font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  font-weight: 500;
+  letter-spacing: 0;
   color: var(--text-muted);
 }
 .building-side {
@@ -398,9 +398,8 @@ async function doDelete() {
 .form-section h3 {
   margin: 0;
   font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+  font-weight: 500;
+  letter-spacing: 0;
   color: var(--text-muted);
 }
 .form-field {

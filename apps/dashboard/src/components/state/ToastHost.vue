@@ -46,8 +46,6 @@ const { toasts } = useToasts();
   border-radius: var(--radius-sm);
   border: 1px solid var(--glass-border-strong);
   background: var(--glass-modal);
-  backdrop-filter: blur(28px) saturate(180%);
-  -webkit-backdrop-filter: blur(28px) saturate(180%);
   box-shadow: var(--glass-shadow-modal);
   color: var(--text-primary);
   font-size: 13px;

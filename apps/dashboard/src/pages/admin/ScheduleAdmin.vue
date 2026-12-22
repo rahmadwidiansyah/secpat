@@ -1462,9 +1462,8 @@ async function doCancelAssignment() {
 .form-section h3 {
   margin: 0;
   font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+  font-weight: 500;
+  letter-spacing: 0;
   color: var(--text-muted);
 }
 .form-field {
@@ -1556,7 +1555,7 @@ async function doCancelAssignment() {
   border: 1px solid var(--glass-border-color);
   background: transparent;
   color: var(--text-secondary);
-  border-radius: 999px;
+  border-radius: 6px;
   padding: 4px 9px;
   font-size: 11.5px;
   cursor: pointer;

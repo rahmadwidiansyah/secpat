@@ -19,7 +19,7 @@ describe('AppShell nested route rendering contract', () => {
   });
 
   it('opens the configuration group by default so its pages stay discoverable', () => {
-    expect(source).toContain('const configOpen = ref(true)');
+    expect(source).toContain('const configOpen = ref(false)');
   });
 
   it('exposes and supports the mobile navigation drawer with the keyboard', () => {

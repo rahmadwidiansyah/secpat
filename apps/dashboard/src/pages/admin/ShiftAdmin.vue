@@ -463,8 +463,8 @@ async function doDelete() {
 }
 .shift-code {
   font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  font-weight: 500;
+  letter-spacing: 0;
   color: var(--text-muted);
 }
 .shift-midnight {
@@ -513,9 +513,8 @@ async function doDelete() {
 .form-section h3 {
   margin: 0;
   font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+  font-weight: 500;
+  letter-spacing: 0;
   color: var(--text-muted);
 }
 .form-field {
@@ -555,14 +554,13 @@ async function doDelete() {
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: border-color 160ms ease, box-shadow 160ms ease;
+  transition: border-color var(--dur-fast) ease;
 }
 .shift-modal-form .check-field:hover {
   border-color: var(--glass-border-strong);
 }
 .shift-modal-form .check-field:focus-within {
-  border-color: var(--sem-blue-border);
-  box-shadow: 0 0 0 3px var(--sem-blue-bg);
+  border-color: var(--accent);
 }
 .shift-modal-form .check-field input[type='checkbox'] {
   width: 16px;
