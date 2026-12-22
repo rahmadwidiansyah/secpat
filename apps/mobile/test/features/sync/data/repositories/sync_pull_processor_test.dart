@@ -130,6 +130,65 @@ void main() {
     expect(route.selfieChallenges, '["cp-1","cp-2"]');
   });
 
+  test('applies an own patrol finding change to its local row', () async {
+    await database.patrolFindingsDao.insertFinding(
+          PatrolFindingsCompanion.insert(
+            id: 'finding-1',
+            patrolSessionId: 'ps-1',
+            source: 'manual',
+            note: 'Kunci rusak',
+            urgency: 'high',
+            handlingStatus: 'open',
+            occurredAtDevice: DateTime.utc(2026, 12, 7, 12),
+            createdAt: DateTime.now().toUtc(),
+          ),
+        );
+
+    final processor = SyncPullProcessor(database);
+    await processor.apply([
+      {
+        'entity_type': 'patrol_finding',
+        'entity_id': 'srv-finding-1',
+        'operation': 'upsert',
+        'payload': {
+          'id': 'srv-finding-1',
+          'client_finding_uuid': 'finding-1',
+          'handling_status': 'resolved',
+          'resolution_note': 'Kunci diganti',
+          'resolved_at': '2026-12-07T13:00:00Z',
+        },
+      },
+    ]);
+
+    final row = await database.patrolFindingsDao.getFinding('finding-1');
+    expect(row, matcher.isNotNull);
+    expect(row!.serverFindingId, 'srv-finding-1');
+    expect(row.syncStatus, 'synced');
+    expect(row.handlingStatus, 'resolved');
+    expect(row.resolutionNote, 'Kunci diganti');
+    expect(row.resolvedAt, matcher.isNotNull);
+  });
+
+  test('ignores a patrol finding change without a local row', () async {
+    final processor = SyncPullProcessor(database);
+    await processor.apply([
+      {
+        'entity_type': 'patrol_finding',
+        'entity_id': 'srv-finding-2',
+        'operation': 'upsert',
+        'payload': {
+          'id': 'srv-finding-2',
+          'client_finding_uuid': 'unknown-local',
+        },
+      },
+    ]);
+
+    expect(
+      await database.patrolFindingsDao.getFinding('unknown-local'),
+      matcher.isNull,
+    );
+  });
+
   test('applies schedule + assignment + route + shift changes', () async {
     final processor = SyncPullProcessor(database);
 

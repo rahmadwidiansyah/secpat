@@ -515,6 +515,74 @@ class PatrolFindingTest extends MobileTestCase
         $this->assertDatabaseCount('patrol_events', 2);
     }
 
+    public function test_manual_finding_retry_after_completion_returns_duplicate(): void
+    {
+        [$guard, , $token] = $this->guardWithDevice();
+        ['assignment' => $assignment, 'checkpoints' => $checkpoints] = $this->publishedAssignment($guard, ['checkpoint_count' => 1]);
+        $patrolId = $this->startPatrol($token, $assignment->id);
+        $findingId = (string) Str::uuid();
+        $payload = [
+            'finding_id' => $findingId,
+            'note' => 'Kunci rusak.',
+            'urgency' => 'medium',
+        ];
+
+        $serverFindingId = $this->withToken($token)
+            ->postJson("/api/v1/patrol-sessions/{$patrolId}/findings", $payload)
+            ->assertCreated()
+            ->json('data.id');
+
+        $this->withToken($token)
+            ->postJson("/api/v1/patrol-sessions/{$patrolId}/events", $this->scanPayload($patrolId, $checkpoints[0]->id, 1))
+            ->assertCreated();
+        $this->withToken($token)
+            ->postJson("/api/v1/patrol-sessions/{$patrolId}/complete", [])
+            ->assertOk();
+
+        // The response of the first create may have been lost: the retry must
+        // return the existing finding, not PATROL_SESSION_NOT_IN_PROGRESS.
+        $this->withToken($token)
+            ->postJson("/api/v1/patrol-sessions/{$patrolId}/findings", $payload)
+            ->assertOk()
+            ->assertJsonPath('data.status', 'duplicate')
+            ->assertJsonPath('data.id', $serverFindingId);
+
+        $this->assertDatabaseCount('patrol_findings', 1);
+    }
+
+    public function test_checklist_event_retry_after_completion_returns_duplicate(): void
+    {
+        [$guard, , $token] = $this->guardWithDevice();
+        ['assignment' => $assignment, 'checkpoints' => $checkpoints] = $this->publishedAssignment($guard, ['checkpoint_count' => 1]);
+        CheckpointChecklistItem::create([
+            'checkpoint_id' => $checkpoints[0]->id,
+            'item_key' => 'lampu',
+            'label' => 'Lampu',
+        ]);
+        $patrolId = $this->startPatrol($token, $assignment->id);
+
+        $this->withToken($token)
+            ->postJson("/api/v1/patrol-sessions/{$patrolId}/events", $this->scanPayload($patrolId, $checkpoints[0]->id, 1))
+            ->assertCreated();
+
+        $payload = $this->checklistPayload($patrolId, $checkpoints[0]->id, [[
+            'item_key' => 'lampu',
+            'result' => 'pass',
+        ]]);
+        $this->withToken($token)
+            ->postJson("/api/v1/patrol-sessions/{$patrolId}/events", $payload)
+            ->assertCreated();
+
+        $this->withToken($token)
+            ->postJson("/api/v1/patrol-sessions/{$patrolId}/complete", [])
+            ->assertOk();
+
+        $this->withToken($token)
+            ->postJson("/api/v1/patrol-sessions/{$patrolId}/events", $payload)
+            ->assertOk()
+            ->assertJsonPath('data.status', 'duplicate');
+    }
+
     public function test_guard_sync_pull_includes_own_finding_changes_only(): void
     {
         [$guard, , $token] = $this->guardWithDevice();

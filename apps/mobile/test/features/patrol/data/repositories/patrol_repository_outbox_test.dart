@@ -368,6 +368,53 @@ void main() {
     expect(result['photo_media_ids'], [assets.single.id]);
   });
 
+  test('checklist terbuka menolak catatan dan foto penyelesaian', () async {
+    await expectLater(
+      repository.recordChecklistResults(
+        patrolSessionId: 'ps-1',
+        checkpointId: 'cp-1',
+        results: const [
+          ChecklistResult(
+            itemKey: 'pintu',
+            label: 'Kondisi pintu',
+            result: 'fail',
+            note: 'Kunci rusak',
+            urgency: 'low',
+            resolutionNote: 'Sudah diperbaiki',
+          ),
+        ],
+        checkedAt: DateTime.utc(2026, 12, 7, 12),
+      ),
+      throwsA(predicate(
+          (error) => error.toString().contains('RESOLUTION_NOTE_NOT_ALLOWED'))),
+    );
+
+    await expectLater(
+      repository.recordChecklistResults(
+        patrolSessionId: 'ps-1',
+        checkpointId: 'cp-1',
+        results: const [
+          ChecklistResult(
+            itemKey: 'pintu',
+            label: 'Kondisi pintu',
+            result: 'fail',
+            note: 'Kunci rusak',
+            urgency: 'low',
+            resolutionPhotos: [
+              CapturedPhoto(path: '/after.jpg', sha256: 'ddd', fileSize: 5),
+            ],
+          ),
+        ],
+        checkedAt: DateTime.utc(2026, 12, 7, 12),
+      ),
+      throwsA(predicate((error) =>
+          error.toString().contains('RESOLUTION_PHOTO_NOT_ALLOWED'))),
+    );
+
+    expect(await db.select(db.patrolFindings).get(), isEmpty);
+    expect(await db.select(db.outbox).get(), isEmpty);
+  });
+
   test('checklist lulus tidak membuat temuan', () async {
     await repository.recordChecklistResults(
       patrolSessionId: 'ps-1',

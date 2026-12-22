@@ -603,6 +603,22 @@ class SyncRepositoryImpl implements SyncRepository {
           continue;
         }
 
+        // Checklist findings may carry media referenced by the event. The
+        // server rejects media it has not stored yet, and that rejection is
+        // final, so upload first and hold the event while any upload is open.
+        final checklistCoordinator = _mediaUploadCoordinator;
+        if (checklistCoordinator != null) {
+          await checklistCoordinator.processUploadsForOutbox(entry.id);
+          final uploads =
+              await checklistCoordinator.uploadsForOutbox(entry.id);
+          final unfinished =
+              uploads.where((u) => u.status != 'completed').toList();
+          if (unfinished.isNotEmpty) {
+            await markRetry(entry, 'CHECKLIST_MEDIA_PENDING');
+            continue;
+          }
+        }
+
         try {
           final checkedAt = _dateTime(
                 payload['checked_at'] ??

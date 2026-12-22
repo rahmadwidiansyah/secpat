@@ -38,10 +38,6 @@ class EventIngestionService
             throw new ApiException('PATROL_SESSION_NOT_OWNED', 403);
         }
 
-        if ($session->status !== 'in_progress') {
-            throw new ApiException('PATROL_SESSION_NOT_IN_PROGRESS', 422);
-        }
-
         $eventId = $data['event_id'];
         $hash = $this->payloadHash($data);
         $occurredAt = isset($data['occurred_at'])
@@ -84,6 +80,12 @@ class EventIngestionService
                     ],
                 ],
             ];
+        }
+
+        // Only a genuinely new event needs an in-progress session; a retry of
+        // an accepted event is answered as duplicate above.
+        if ($session->status !== 'in_progress') {
+            throw new ApiException('PATROL_SESSION_NOT_IN_PROGRESS', 422);
         }
 
         $sequence = $data['local_sequence'] ?? null;

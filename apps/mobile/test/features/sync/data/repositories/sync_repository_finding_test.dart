@@ -13,6 +13,8 @@ import 'package:secpat_mobile/features/sync/data/repositories/sync_repository_im
 class _FakeSyncRemote implements SyncRemoteDataSource {
   bool rejectCreateWith422 = false;
   bool duplicateResponse = false;
+  bool mediaNetworkFail = false;
+  final List<List<Map<String, dynamic>>> pushCalls = [];
   int findingCreateCalls = 0;
   String? lastPatrolSessionId;
   Map<String, dynamic>? lastPayload;
@@ -52,6 +54,7 @@ class _FakeSyncRemote implements SyncRemoteDataSource {
     required String syncBatchId,
     required String deviceId,
   }) async {
+    pushCalls.add(events);
     return SyncPushResponse(
       results: [
         for (final event in events)
@@ -76,6 +79,13 @@ class _FakeSyncRemote implements SyncRemoteDataSource {
     Map<String, dynamic>? gps,
     DateTime? capturedAt,
   }) async {
+    if (mediaNetworkFail) {
+      throw DioException(
+        requestOptions: RequestOptions(path: '/api/v1/media/upload-sessions'),
+        type: DioExceptionType.connectionTimeout,
+        message: 'network down',
+      );
+    }
     return MediaUploadResult(
       mediaId: mediaId,
       uploadPath: '/api/v1/media/$mediaId/content',
@@ -160,7 +170,11 @@ void main() {
     ));
   }
 
-  Future<String> seedMediaForOutbox(String outboxId, String mediaAssetId) async {
+  Future<String> seedMediaForOutbox(
+    String outboxId,
+    String mediaAssetId, {
+    String attachmentType = 'finding_photo',
+  }) async {
     final dir = await Directory.systemTemp.createTemp('secpat_finding_test');
     final file = File('${dir.path}/photo.jpg');
     final bytes = utf8.encode('fake-jpeg-$mediaAssetId');
@@ -170,7 +184,7 @@ void main() {
     await db.mediaAssetsDao.insertMediaAsset(MediaAssetsCompanion.insert(
       id: mediaAssetId,
       patrolFindingId: const Value('finding-1'),
-      attachmentType: 'finding_photo',
+      attachmentType: attachmentType,
       filePath: file.path,
       sha256: sha,
       fileSize: bytes.length,
@@ -291,6 +305,37 @@ void main() {
       final row = await db.patrolFindingsDao.getFinding('finding-1');
       expect(row?.syncStatus, 'rejected');
       expect(row?.syncError, contains('HTTP_422'));
+    });
+
+    test('checklist dengan media tertunda tidak dikirim lebih dulu', () async {
+      await seedOutbox('ob-checklist', 'patrol.checklist', {
+        'patrol_session_id': 'ps-1',
+        'checkpoint_id': 'cp-1',
+        'checked_at': DateTime.utc(2026, 12, 7, 12).toIso8601String(),
+        'results': [
+          {
+            'item_key': 'pintu',
+            'label': 'Kondisi pintu',
+            'result': 'fail',
+            'note': 'Kunci rusak',
+            'finding_id': 'finding-checklist',
+            'urgency': 'medium',
+            'handling_status': 'open',
+          },
+        ],
+      });
+      await seedMediaForOutbox('ob-checklist', 'media-checklist');
+      remote.mediaNetworkFail = true;
+
+      await repository.syncAll();
+
+      expect(remote.pushCalls, isEmpty);
+      final entry = await db.outboxDao.getOutboxEntry('ob-checklist');
+      expect(entry?.status, 'pending');
+      expect(entry?.lastError, contains('CHECKLIST_MEDIA_PENDING'));
+      final upload =
+          await db.outboxUploadsDao.getUploadsForOutbox('ob-checklist');
+      expect(upload.single.status, 'pending');
     });
 
     test('checklist diterima menandai temuan checklist sebagai synced', () async {

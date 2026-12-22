@@ -579,9 +579,17 @@ class PatrolRepositoryImpl implements PatrolRepository {
         throw Exception('FINDING_URGENCY_REQUIRED');
       }
       final resolutionNote = result.resolutionNote?.trim();
-      if (result.handlingStatus == 'resolved' &&
-          (resolutionNote == null || resolutionNote.isEmpty)) {
-        throw Exception('RESOLUTION_NOTE_REQUIRED');
+      if (result.handlingStatus == 'resolved') {
+        if (resolutionNote == null || resolutionNote.isEmpty) {
+          throw Exception('RESOLUTION_NOTE_REQUIRED');
+        }
+      } else {
+        if (resolutionNote != null && resolutionNote.isNotEmpty) {
+          throw Exception('RESOLUTION_NOTE_NOT_ALLOWED');
+        }
+        if (result.resolutionPhotos.isNotEmpty) {
+          throw Exception('RESOLUTION_PHOTO_NOT_ALLOWED');
+        }
       }
 
       final findingId = result.findingId ?? _uuid.v7();

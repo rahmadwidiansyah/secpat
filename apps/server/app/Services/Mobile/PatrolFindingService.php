@@ -39,6 +39,24 @@ class PatrolFindingService
             throw new ApiException('PATROL_SESSION_NOT_OWNED', 403);
         }
 
+        // A retry of an already stored finding must stay idempotent even if
+        // the patrol has finished meanwhile (the first response was lost).
+        $retryClientId = $data['finding_id'] ?? null;
+        if (is_string($retryClientId) && $retryClientId !== '') {
+            $existing = PatrolFinding::query()
+                ->where('client_finding_uuid', $retryClientId)
+                ->first();
+
+            if ($existing !== null) {
+                if ($existing->patrol_session_id !== $session->id
+                    || $existing->guard_user_id !== $session->guard_user_id) {
+                    throw new ApiException('FINDING_ID_CONFLICT', 409);
+                }
+
+                return ['finding' => $existing, 'created' => false];
+            }
+        }
+
         if ($session->status !== 'in_progress') {
             throw new ApiException('PATROL_SESSION_NOT_IN_PROGRESS', 422);
         }

@@ -75,6 +75,8 @@ class SyncPullProcessor {
         await _applyAssignment(id, payload);
       case 'patrol_session':
         await _applyPatrolSession(payload);
+      case 'patrol_finding':
+        await _applyPatrolFinding(payload);
       case 'qr_signing_key':
       case 'qr_key':
         await _applyQrSigningKey(id, payload);
@@ -342,6 +344,27 @@ class SyncPullProcessor {
                 'system',
           ),
         );
+  }
+
+  /// Own finding changes carry the server id and later handling state for the
+  /// local row created from the client finding UUID.
+  Future<void> _applyPatrolFinding(Map<String, dynamic> payload) async {
+    final serverId = _string(payload['id']);
+    final clientId = _string(payload['client_finding_uuid']);
+    if (serverId == null || clientId == null) return;
+
+    final existing = await _db.patrolFindingsDao.getFinding(clientId);
+    if (existing == null) return;
+
+    await _db.patrolFindingsDao.applyServerChange(
+      clientFindingId: clientId,
+      serverFindingId: serverId,
+      handlingStatus: _string(payload['handling_status']),
+      resolutionNote: _string(payload['resolution_note']),
+      resolvedAt: DateTime.tryParse(
+        _string(payload['resolved_at']) ?? '',
+      )?.toUtc(),
+    );
   }
 
   Future<void> _applyPatrolSession(Map<String, dynamic> payload) async {

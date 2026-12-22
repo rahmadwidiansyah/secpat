@@ -66,10 +66,12 @@ class ChecklistResult extends Equatable {
         if (findingId != null) 'finding_id': findingId,
         if (urgency != null) 'urgency': urgency,
         if (findingId != null) 'handling_status': handlingStatus,
-        if (resolutionNote != null && resolutionNote!.isNotEmpty)
+        if (handlingStatus == 'resolved' &&
+            resolutionNote != null &&
+            resolutionNote!.isNotEmpty)
           'resolution_note': resolutionNote,
         if (photoMediaIds.isNotEmpty) 'photo_media_ids': photoMediaIds,
-        if (resolutionPhotoMediaIds.isNotEmpty)
+        if (handlingStatus == 'resolved' && resolutionPhotoMediaIds.isNotEmpty)
           'resolution_photo_media_ids': resolutionPhotoMediaIds,
       };
 
