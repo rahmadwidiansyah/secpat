@@ -63,6 +63,7 @@ watchMessageToast(message, messageError);
 const editor = ref<Checkpoint | null | false>(false);
 const form = ref<CheckpointForm>(emptyForm());
 const submitting = ref(false);
+const deletingId = ref<string | null>(null);
 const query = ref('');
 const statusFilter = ref('');
 const createMode = ref<'room' | 'area'>('room');
@@ -546,6 +547,34 @@ async function save() {
     submitting.value = false;
   }
 }
+
+async function removeCheckpoint(row: Checkpoint) {
+  if (deletingId.value) return;
+  const confirmed = window.confirm(
+    `Hapus checkpoint ${row.code} · ${row.name}? Tindakan ini tidak bisa dibatalkan.`,
+  );
+  if (!confirmed) return;
+  deletingId.value = row.id;
+  message.value = null;
+  messageError.value = false;
+  try {
+    await admin.remove('/admin/checkpoints', row.id);
+    if (editor.value && typeof editor.value === 'object' && editor.value.id === row.id) {
+      closeEditor();
+    }
+    message.value = 'Checkpoint dihapus.';
+    await load();
+  } catch (cause: any) {
+    const data = cause?.response?.data;
+    message.value =
+      data?.code === 'RESOURCE_IN_USE'
+        ? 'Checkpoint masih dipakai rute atau riwayat patroli. Nonaktifkan saja.'
+        : data?.message ?? 'Gagal menghapus checkpoint.';
+    messageError.value = true;
+  } finally {
+    deletingId.value = null;
+  }
+}
 </script>
 
 <template>
@@ -638,6 +667,15 @@ async function save() {
             {{ row.is_active ? 'Aktif' : 'Nonaktif' }}
           </span>
           <button type="button" class="secondary" :disabled="submitting" @click="startEdit(row)">Edit</button>
+          <button
+            type="button"
+            class="danger"
+            :disabled="deletingId === row.id || submitting"
+            @click="removeCheckpoint(row)"
+          >
+            <Trash2 class="icon-xs" aria-hidden="true" />
+            {{ deletingId === row.id ? 'Menghapus…' : 'Hapus checkpoint' }}
+          </button>
         </div>
       </div>
     </div>

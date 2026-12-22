@@ -42,6 +42,20 @@ describe('CheckpointAdmin contract', () => {
     }
   });
 
+  it('lets a supervisor delete a checkpoint with confirmation and in-use feedback', () => {
+    for (const token of [
+      'removeCheckpoint',
+      "admin.remove('/admin/checkpoints'",
+      'window.confirm',
+      'RESOURCE_IN_USE',
+      'Nonaktifkan saja',
+      'Hapus checkpoint',
+      'Menghapus',
+    ]) {
+      expect(page).toContain(token);
+    }
+  });
+
   it('batch creates checkpoints from selected rooms with progress and per-item results', () => {
     for (const token of [
       'Tambah massal',

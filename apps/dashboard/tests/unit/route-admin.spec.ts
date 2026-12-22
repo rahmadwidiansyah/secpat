@@ -18,6 +18,20 @@ describe('RouteAdmin contract', () => {
     expect(page).toContain('sequence_order: index + 1');
   });
 
+  it('lets a supervisor delete a route with confirmation and in-use feedback', () => {
+    for (const token of [
+      'removeRoute',
+      "admin.remove('/admin/routes'",
+      'window.confirm',
+      'RESOURCE_IN_USE',
+      'Nonaktifkan saja',
+      'Hapus rute',
+      'Menghapus',
+    ]) {
+      expect(page).toContain(token);
+    }
+  });
+
   it('auto-generates route codes with a regenerate button and keeps manual edits', () => {
     for (const token of ['routeCode', 'regenerateCode', 'codeTouched', 'code-input-row', 'Buat ulang kode']) {
       expect(page).toContain(token);

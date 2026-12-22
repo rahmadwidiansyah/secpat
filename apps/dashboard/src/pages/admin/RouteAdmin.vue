@@ -63,6 +63,7 @@ watchMessageToast(message, messageError);
 const editor = ref<PatrolRoute | null | false>(false);
 const form = ref<RouteForm>(emptyForm());
 const submitting = ref(false);
+const deletingId = ref<string | null>(null);
 const query = ref('');
 const statusFilter = ref('');
 const modeFilter = ref('');
@@ -272,6 +273,32 @@ async function save() {
     submitting.value = false;
   }
 }
+
+async function removeRoute(route: PatrolRoute) {
+  if (deletingId.value) return;
+  const confirmed = window.confirm(
+    `Hapus rute ${route.code} · ${route.name}? Tindakan ini tidak bisa dibatalkan.`,
+  );
+  if (!confirmed) return;
+  deletingId.value = route.id;
+  message.value = null;
+  messageError.value = false;
+  try {
+    await admin.remove('/admin/routes', route.id);
+    if (editingId.value === route.id) closeEditor();
+    message.value = 'Rute dihapus.';
+    await load();
+  } catch (cause: any) {
+    const data = cause?.response?.data;
+    message.value =
+      data?.code === 'RESOURCE_IN_USE'
+        ? 'Rute masih dipakai jadwal atau riwayat patroli. Nonaktifkan saja.'
+        : data?.message ?? 'Gagal menghapus rute.';
+    messageError.value = true;
+  } finally {
+    deletingId.value = null;
+  }
+}
 </script>
 
 <template>
@@ -358,6 +385,15 @@ async function save() {
             {{ route.is_active ? 'Aktif' : 'Nonaktif' }}
           </span>
           <button type="button" class="secondary" :disabled="submitting" @click="startEdit(route)">Edit</button>
+          <button
+            type="button"
+            class="danger"
+            :disabled="deletingId === route.id || submitting"
+            @click="removeRoute(route)"
+          >
+            <Trash2 class="icon-xs" aria-hidden="true" />
+            {{ deletingId === route.id ? 'Menghapus…' : 'Hapus rute' }}
+          </button>
         </div>
       </div>
     </div>
