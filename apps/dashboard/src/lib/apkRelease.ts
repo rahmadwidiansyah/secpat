@@ -8,8 +8,8 @@ export const APK_RELEASE_API_URL =
   'https://api.github.com/repos/rahmadwidiansyah/secpat/releases/latest';
 
 export const FALLBACK_APK_RELEASE: ApkRelease = {
-  tag: 'v0.2.0',
-  url: 'https://github.com/rahmadwidiansyah/secpat/releases/download/v0.2.0/secpat-v0.2.0-android.apk',
+  tag: 'v0.2.1',
+  url: 'https://github.com/rahmadwidiansyah/secpat/releases/download/v0.2.1/secpat-v0.2.1-android.apk',
   publishedAt: null,
 };
 
