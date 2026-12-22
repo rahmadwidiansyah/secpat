@@ -19,6 +19,7 @@ import 'dao/qr_signing_keys_dao.dart';
 import 'dao/checkpoint_qr_codes_dao.dart';
 import 'dao/checkpoint_checklist_items_dao.dart';
 import 'dao/building_directory_dao.dart';
+import 'dao/patrol_findings_dao.dart';
 
 part 'app_database.g.dart';
 
@@ -376,11 +377,36 @@ class Outbox extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// Patrol findings captured on device: light findings that stay separate from
+/// incidents until an admin promotes them.
+class PatrolFindings extends Table {
+  /// Client generated finding UUID, also used as the finding idempotency key.
+  TextColumn get id => text()();
+  TextColumn get patrolSessionId => text().named('patrol_session_id')();
+  TextColumn get checkpointId => text().named('checkpoint_id').nullable()();
+  TextColumn get source => text()();
+  TextColumn get note => text()();
+  TextColumn get urgency => text()();
+  TextColumn get handlingStatus => text().named('handling_status')();
+  TextColumn get resolutionNote => text().named('resolution_note').nullable()();
+  DateTimeColumn get resolvedAt => dateTime().named('resolved_at').nullable()();
+  TextColumn get serverFindingId => text().named('server_finding_id').nullable()();
+  TextColumn get syncStatus =>
+      text().named('sync_status').withDefault(const Constant('pending'))();
+  TextColumn get syncError => text().named('sync_error').nullable()();
+  DateTimeColumn get occurredAtDevice => dateTime().named('occurred_at_device')();
+  DateTimeColumn get createdAt => dateTime().named('created_at')();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 /// Media Assets table
 class MediaAssets extends Table {
   TextColumn get id => text()();
   TextColumn get patrolEventId => text().named('patrol_event_id').nullable()();
   TextColumn get incidentId => text().named('incident_id').nullable()();
+  TextColumn get patrolFindingId => text().named('patrol_finding_id').nullable()();
   TextColumn get attachmentType => text().named('attachment_type')();
   TextColumn get filePath => text().named('file_path')();
   TextColumn get sha256 => text()();
@@ -494,6 +520,7 @@ class CheckpointQrCodes extends Table {
   QrSigningKeys,
   CheckpointQrCodes,
   CheckpointChecklistItems,
+  PatrolFindings,
 ])
 class AppDatabase extends _$AppDatabase {
   late final UsersDao usersDao;
@@ -519,6 +546,7 @@ class AppDatabase extends _$AppDatabase {
   late final CheckpointQrCodesDao checkpointQrCodesDao;
   late final CheckpointChecklistItemsDao checkpointChecklistItemsDao;
   late final BuildingDirectoryDao buildingDirectoryDao;
+  late final PatrolFindingsDao patrolFindingsDao;
 
   AppDatabase(QueryExecutor executor) : super(executor) {
     usersDao = UsersDao(this);
@@ -544,6 +572,7 @@ class AppDatabase extends _$AppDatabase {
     checkpointQrCodesDao = CheckpointQrCodesDao(this);
     checkpointChecklistItemsDao = CheckpointChecklistItemsDao(this);
     buildingDirectoryDao = BuildingDirectoryDao(this);
+    patrolFindingsDao = PatrolFindingsDao(this);
   }
 
   /// Opens the encrypted database using the SQLCipher key from [storage].
@@ -563,7 +592,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 10;
+  int get schemaVersion => 11;
 
   @override
   MigrationStrategy get migration {
@@ -729,6 +758,20 @@ class AppDatabase extends _$AppDatabase {
           if (tables.contains('outbox')) {
             await m.addColumn(outbox, outbox.archivedAt);
             await m.addColumn(outbox, outbox.archiveReason);
+          }
+        }
+
+        if (from < 11) {
+          await m.createTable(patrolFindings);
+          // Hand-built migration fixtures may not carry every earlier table.
+          final tables = (await customSelect(
+            "SELECT name FROM sqlite_master WHERE type = 'table'",
+          ).get())
+              .map((row) => row.data['name']?.toString())
+              .whereType<String>()
+              .toSet();
+          if (tables.contains('media_assets')) {
+            await m.addColumn(mediaAssets, mediaAssets.patrolFindingId);
           }
         }
       },

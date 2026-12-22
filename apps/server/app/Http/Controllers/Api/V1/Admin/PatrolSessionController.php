@@ -8,8 +8,11 @@ use App\Models\FaceVerification;
 use App\Models\MediaAsset;
 use App\Models\PatrolEvent;
 use App\Models\PatrolEventMedia;
+use App\Models\PatrolFinding;
+use App\Models\PatrolFindingMedia;
 use App\Models\PatrolSession;
 use App\Models\PatrolSessionCheckpoint;
+use App\Services\Mobile\PatrolFindingService;
 use App\Services\Mobile\PatrolSessionService;
 use App\Services\Mobile\SyncChangeRecorder;
 use App\Support\AuditLogger;
@@ -21,6 +24,7 @@ class PatrolSessionController extends Controller
     public function __construct(
         private readonly PatrolSessionService $patrolSessions,
         private readonly SyncChangeRecorder $changes,
+        private readonly PatrolFindingService $findings,
     ) {}
     private const LIST_FIELDS = [
         'id', 'duty_session_id', 'guard_user_id', 'assignment_id', 'route_id',
@@ -66,6 +70,10 @@ class PatrolSessionController extends Controller
             'events.media.mediaAsset',
             'events.faceVerification',
             'faceVerifications',
+            'findings.media.mediaAsset',
+            'findings.sessionCheckpoint',
+            'findings.checkpoint',
+            'findings.incident',
         ]);
 
         $this->exposeGuard($patrolSession);
@@ -119,6 +127,11 @@ class PatrolSessionController extends Controller
                 ]),
             ],
         ))->unsetRelation('sessionCheckpoints');
+
+        $patrolSession->setRelation(
+            'findings',
+            $patrolSession->findings->map(fn (PatrolFinding $finding) => $this->findings->payload($finding))->values(),
+        );
 
         $patrolSession->setRelation('unlinked_media', $this->unlinkedMedia($patrolSession));
         $patrolSession->unsetRelation('dutySession');
@@ -210,6 +223,7 @@ class PatrolSessionController extends Controller
                 });
             })
             ->whereNotIn('id', PatrolEventMedia::query()->select('media_asset_id'))
+            ->whereNotIn('id', PatrolFindingMedia::query()->select('media_asset_id'))
             ->orderBy('received_at_server')
             ->get()
             ->map(fn (MediaAsset $asset) => [

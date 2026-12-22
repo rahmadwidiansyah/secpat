@@ -12552,6 +12552,17 @@ class $MediaAssetsTable extends MediaAssets
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _patrolFindingIdMeta = const VerificationMeta(
+    'patrolFindingId',
+  );
+  @override
+  late final GeneratedColumn<String> patrolFindingId = GeneratedColumn<String>(
+    'patrol_finding_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _attachmentTypeMeta = const VerificationMeta(
     'attachmentType',
   );
@@ -12632,6 +12643,7 @@ class $MediaAssetsTable extends MediaAssets
     id,
     patrolEventId,
     incidentId,
+    patrolFindingId,
     attachmentType,
     filePath,
     sha256,
@@ -12670,6 +12682,15 @@ class $MediaAssetsTable extends MediaAssets
       context.handle(
         _incidentIdMeta,
         incidentId.isAcceptableOrUnknown(data['incident_id']!, _incidentIdMeta),
+      );
+    }
+    if (data.containsKey('patrol_finding_id')) {
+      context.handle(
+        _patrolFindingIdMeta,
+        patrolFindingId.isAcceptableOrUnknown(
+          data['patrol_finding_id']!,
+          _patrolFindingIdMeta,
+        ),
       );
     }
     if (data.containsKey('attachment_type')) {
@@ -12751,6 +12772,10 @@ class $MediaAssetsTable extends MediaAssets
         DriftSqlType.string,
         data['${effectivePrefix}incident_id'],
       ),
+      patrolFindingId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}patrol_finding_id'],
+      ),
       attachmentType: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}attachment_type'],
@@ -12792,6 +12817,7 @@ class MediaAsset extends DataClass implements Insertable<MediaAsset> {
   final String id;
   final String? patrolEventId;
   final String? incidentId;
+  final String? patrolFindingId;
   final String attachmentType;
   final String filePath;
   final String sha256;
@@ -12803,6 +12829,7 @@ class MediaAsset extends DataClass implements Insertable<MediaAsset> {
     required this.id,
     this.patrolEventId,
     this.incidentId,
+    this.patrolFindingId,
     required this.attachmentType,
     required this.filePath,
     required this.sha256,
@@ -12820,6 +12847,9 @@ class MediaAsset extends DataClass implements Insertable<MediaAsset> {
     }
     if (!nullToAbsent || incidentId != null) {
       map['incident_id'] = Variable<String>(incidentId);
+    }
+    if (!nullToAbsent || patrolFindingId != null) {
+      map['patrol_finding_id'] = Variable<String>(patrolFindingId);
     }
     map['attachment_type'] = Variable<String>(attachmentType);
     map['file_path'] = Variable<String>(filePath);
@@ -12844,6 +12874,9 @@ class MediaAsset extends DataClass implements Insertable<MediaAsset> {
       incidentId: incidentId == null && nullToAbsent
           ? const Value.absent()
           : Value(incidentId),
+      patrolFindingId: patrolFindingId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(patrolFindingId),
       attachmentType: Value(attachmentType),
       filePath: Value(filePath),
       sha256: Value(sha256),
@@ -12867,6 +12900,7 @@ class MediaAsset extends DataClass implements Insertable<MediaAsset> {
       id: serializer.fromJson<String>(json['id']),
       patrolEventId: serializer.fromJson<String?>(json['patrolEventId']),
       incidentId: serializer.fromJson<String?>(json['incidentId']),
+      patrolFindingId: serializer.fromJson<String?>(json['patrolFindingId']),
       attachmentType: serializer.fromJson<String>(json['attachmentType']),
       filePath: serializer.fromJson<String>(json['filePath']),
       sha256: serializer.fromJson<String>(json['sha256']),
@@ -12883,6 +12917,7 @@ class MediaAsset extends DataClass implements Insertable<MediaAsset> {
       'id': serializer.toJson<String>(id),
       'patrolEventId': serializer.toJson<String?>(patrolEventId),
       'incidentId': serializer.toJson<String?>(incidentId),
+      'patrolFindingId': serializer.toJson<String?>(patrolFindingId),
       'attachmentType': serializer.toJson<String>(attachmentType),
       'filePath': serializer.toJson<String>(filePath),
       'sha256': serializer.toJson<String>(sha256),
@@ -12897,6 +12932,7 @@ class MediaAsset extends DataClass implements Insertable<MediaAsset> {
     String? id,
     Value<String?> patrolEventId = const Value.absent(),
     Value<String?> incidentId = const Value.absent(),
+    Value<String?> patrolFindingId = const Value.absent(),
     String? attachmentType,
     String? filePath,
     String? sha256,
@@ -12910,6 +12946,9 @@ class MediaAsset extends DataClass implements Insertable<MediaAsset> {
         ? patrolEventId.value
         : this.patrolEventId,
     incidentId: incidentId.present ? incidentId.value : this.incidentId,
+    patrolFindingId: patrolFindingId.present
+        ? patrolFindingId.value
+        : this.patrolFindingId,
     attachmentType: attachmentType ?? this.attachmentType,
     filePath: filePath ?? this.filePath,
     sha256: sha256 ?? this.sha256,
@@ -12929,6 +12968,9 @@ class MediaAsset extends DataClass implements Insertable<MediaAsset> {
       incidentId: data.incidentId.present
           ? data.incidentId.value
           : this.incidentId,
+      patrolFindingId: data.patrolFindingId.present
+          ? data.patrolFindingId.value
+          : this.patrolFindingId,
       attachmentType: data.attachmentType.present
           ? data.attachmentType.value
           : this.attachmentType,
@@ -12949,6 +12991,7 @@ class MediaAsset extends DataClass implements Insertable<MediaAsset> {
           ..write('id: $id, ')
           ..write('patrolEventId: $patrolEventId, ')
           ..write('incidentId: $incidentId, ')
+          ..write('patrolFindingId: $patrolFindingId, ')
           ..write('attachmentType: $attachmentType, ')
           ..write('filePath: $filePath, ')
           ..write('sha256: $sha256, ')
@@ -12965,6 +13008,7 @@ class MediaAsset extends DataClass implements Insertable<MediaAsset> {
     id,
     patrolEventId,
     incidentId,
+    patrolFindingId,
     attachmentType,
     filePath,
     sha256,
@@ -12980,6 +13024,7 @@ class MediaAsset extends DataClass implements Insertable<MediaAsset> {
           other.id == this.id &&
           other.patrolEventId == this.patrolEventId &&
           other.incidentId == this.incidentId &&
+          other.patrolFindingId == this.patrolFindingId &&
           other.attachmentType == this.attachmentType &&
           other.filePath == this.filePath &&
           other.sha256 == this.sha256 &&
@@ -12993,6 +13038,7 @@ class MediaAssetsCompanion extends UpdateCompanion<MediaAsset> {
   final Value<String> id;
   final Value<String?> patrolEventId;
   final Value<String?> incidentId;
+  final Value<String?> patrolFindingId;
   final Value<String> attachmentType;
   final Value<String> filePath;
   final Value<String> sha256;
@@ -13005,6 +13051,7 @@ class MediaAssetsCompanion extends UpdateCompanion<MediaAsset> {
     this.id = const Value.absent(),
     this.patrolEventId = const Value.absent(),
     this.incidentId = const Value.absent(),
+    this.patrolFindingId = const Value.absent(),
     this.attachmentType = const Value.absent(),
     this.filePath = const Value.absent(),
     this.sha256 = const Value.absent(),
@@ -13018,6 +13065,7 @@ class MediaAssetsCompanion extends UpdateCompanion<MediaAsset> {
     required String id,
     this.patrolEventId = const Value.absent(),
     this.incidentId = const Value.absent(),
+    this.patrolFindingId = const Value.absent(),
     required String attachmentType,
     required String filePath,
     required String sha256,
@@ -13036,6 +13084,7 @@ class MediaAssetsCompanion extends UpdateCompanion<MediaAsset> {
     Expression<String>? id,
     Expression<String>? patrolEventId,
     Expression<String>? incidentId,
+    Expression<String>? patrolFindingId,
     Expression<String>? attachmentType,
     Expression<String>? filePath,
     Expression<String>? sha256,
@@ -13049,6 +13098,7 @@ class MediaAssetsCompanion extends UpdateCompanion<MediaAsset> {
       if (id != null) 'id': id,
       if (patrolEventId != null) 'patrol_event_id': patrolEventId,
       if (incidentId != null) 'incident_id': incidentId,
+      if (patrolFindingId != null) 'patrol_finding_id': patrolFindingId,
       if (attachmentType != null) 'attachment_type': attachmentType,
       if (filePath != null) 'file_path': filePath,
       if (sha256 != null) 'sha256': sha256,
@@ -13064,6 +13114,7 @@ class MediaAssetsCompanion extends UpdateCompanion<MediaAsset> {
     Value<String>? id,
     Value<String?>? patrolEventId,
     Value<String?>? incidentId,
+    Value<String?>? patrolFindingId,
     Value<String>? attachmentType,
     Value<String>? filePath,
     Value<String>? sha256,
@@ -13077,6 +13128,7 @@ class MediaAssetsCompanion extends UpdateCompanion<MediaAsset> {
       id: id ?? this.id,
       patrolEventId: patrolEventId ?? this.patrolEventId,
       incidentId: incidentId ?? this.incidentId,
+      patrolFindingId: patrolFindingId ?? this.patrolFindingId,
       attachmentType: attachmentType ?? this.attachmentType,
       filePath: filePath ?? this.filePath,
       sha256: sha256 ?? this.sha256,
@@ -13099,6 +13151,9 @@ class MediaAssetsCompanion extends UpdateCompanion<MediaAsset> {
     }
     if (incidentId.present) {
       map['incident_id'] = Variable<String>(incidentId.value);
+    }
+    if (patrolFindingId.present) {
+      map['patrol_finding_id'] = Variable<String>(patrolFindingId.value);
     }
     if (attachmentType.present) {
       map['attachment_type'] = Variable<String>(attachmentType.value);
@@ -13133,6 +13188,7 @@ class MediaAssetsCompanion extends UpdateCompanion<MediaAsset> {
           ..write('id: $id, ')
           ..write('patrolEventId: $patrolEventId, ')
           ..write('incidentId: $incidentId, ')
+          ..write('patrolFindingId: $patrolFindingId, ')
           ..write('attachmentType: $attachmentType, ')
           ..write('filePath: $filePath, ')
           ..write('sha256: $sha256, ')
@@ -15617,6 +15673,845 @@ class CheckpointChecklistItemsCompanion
   }
 }
 
+class $PatrolFindingsTable extends PatrolFindings
+    with TableInfo<$PatrolFindingsTable, PatrolFinding> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PatrolFindingsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _patrolSessionIdMeta = const VerificationMeta(
+    'patrolSessionId',
+  );
+  @override
+  late final GeneratedColumn<String> patrolSessionId = GeneratedColumn<String>(
+    'patrol_session_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _checkpointIdMeta = const VerificationMeta(
+    'checkpointId',
+  );
+  @override
+  late final GeneratedColumn<String> checkpointId = GeneratedColumn<String>(
+    'checkpoint_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sourceMeta = const VerificationMeta('source');
+  @override
+  late final GeneratedColumn<String> source = GeneratedColumn<String>(
+    'source',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _noteMeta = const VerificationMeta('note');
+  @override
+  late final GeneratedColumn<String> note = GeneratedColumn<String>(
+    'note',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _urgencyMeta = const VerificationMeta(
+    'urgency',
+  );
+  @override
+  late final GeneratedColumn<String> urgency = GeneratedColumn<String>(
+    'urgency',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _handlingStatusMeta = const VerificationMeta(
+    'handlingStatus',
+  );
+  @override
+  late final GeneratedColumn<String> handlingStatus = GeneratedColumn<String>(
+    'handling_status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _resolutionNoteMeta = const VerificationMeta(
+    'resolutionNote',
+  );
+  @override
+  late final GeneratedColumn<String> resolutionNote = GeneratedColumn<String>(
+    'resolution_note',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _resolvedAtMeta = const VerificationMeta(
+    'resolvedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> resolvedAt = GeneratedColumn<DateTime>(
+    'resolved_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _serverFindingIdMeta = const VerificationMeta(
+    'serverFindingId',
+  );
+  @override
+  late final GeneratedColumn<String> serverFindingId = GeneratedColumn<String>(
+    'server_finding_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _syncStatusMeta = const VerificationMeta(
+    'syncStatus',
+  );
+  @override
+  late final GeneratedColumn<String> syncStatus = GeneratedColumn<String>(
+    'sync_status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('pending'),
+  );
+  static const VerificationMeta _syncErrorMeta = const VerificationMeta(
+    'syncError',
+  );
+  @override
+  late final GeneratedColumn<String> syncError = GeneratedColumn<String>(
+    'sync_error',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _occurredAtDeviceMeta = const VerificationMeta(
+    'occurredAtDevice',
+  );
+  @override
+  late final GeneratedColumn<DateTime> occurredAtDevice =
+      GeneratedColumn<DateTime>(
+        'occurred_at_device',
+        aliasedName,
+        false,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: true,
+      );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    patrolSessionId,
+    checkpointId,
+    source,
+    note,
+    urgency,
+    handlingStatus,
+    resolutionNote,
+    resolvedAt,
+    serverFindingId,
+    syncStatus,
+    syncError,
+    occurredAtDevice,
+    createdAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'patrol_findings';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PatrolFinding> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('patrol_session_id')) {
+      context.handle(
+        _patrolSessionIdMeta,
+        patrolSessionId.isAcceptableOrUnknown(
+          data['patrol_session_id']!,
+          _patrolSessionIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_patrolSessionIdMeta);
+    }
+    if (data.containsKey('checkpoint_id')) {
+      context.handle(
+        _checkpointIdMeta,
+        checkpointId.isAcceptableOrUnknown(
+          data['checkpoint_id']!,
+          _checkpointIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('source')) {
+      context.handle(
+        _sourceMeta,
+        source.isAcceptableOrUnknown(data['source']!, _sourceMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sourceMeta);
+    }
+    if (data.containsKey('note')) {
+      context.handle(
+        _noteMeta,
+        note.isAcceptableOrUnknown(data['note']!, _noteMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_noteMeta);
+    }
+    if (data.containsKey('urgency')) {
+      context.handle(
+        _urgencyMeta,
+        urgency.isAcceptableOrUnknown(data['urgency']!, _urgencyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_urgencyMeta);
+    }
+    if (data.containsKey('handling_status')) {
+      context.handle(
+        _handlingStatusMeta,
+        handlingStatus.isAcceptableOrUnknown(
+          data['handling_status']!,
+          _handlingStatusMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_handlingStatusMeta);
+    }
+    if (data.containsKey('resolution_note')) {
+      context.handle(
+        _resolutionNoteMeta,
+        resolutionNote.isAcceptableOrUnknown(
+          data['resolution_note']!,
+          _resolutionNoteMeta,
+        ),
+      );
+    }
+    if (data.containsKey('resolved_at')) {
+      context.handle(
+        _resolvedAtMeta,
+        resolvedAt.isAcceptableOrUnknown(data['resolved_at']!, _resolvedAtMeta),
+      );
+    }
+    if (data.containsKey('server_finding_id')) {
+      context.handle(
+        _serverFindingIdMeta,
+        serverFindingId.isAcceptableOrUnknown(
+          data['server_finding_id']!,
+          _serverFindingIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('sync_status')) {
+      context.handle(
+        _syncStatusMeta,
+        syncStatus.isAcceptableOrUnknown(data['sync_status']!, _syncStatusMeta),
+      );
+    }
+    if (data.containsKey('sync_error')) {
+      context.handle(
+        _syncErrorMeta,
+        syncError.isAcceptableOrUnknown(data['sync_error']!, _syncErrorMeta),
+      );
+    }
+    if (data.containsKey('occurred_at_device')) {
+      context.handle(
+        _occurredAtDeviceMeta,
+        occurredAtDevice.isAcceptableOrUnknown(
+          data['occurred_at_device']!,
+          _occurredAtDeviceMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_occurredAtDeviceMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  PatrolFinding map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PatrolFinding(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      patrolSessionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}patrol_session_id'],
+      )!,
+      checkpointId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}checkpoint_id'],
+      ),
+      source: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source'],
+      )!,
+      note: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}note'],
+      )!,
+      urgency: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}urgency'],
+      )!,
+      handlingStatus: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}handling_status'],
+      )!,
+      resolutionNote: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}resolution_note'],
+      ),
+      resolvedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}resolved_at'],
+      ),
+      serverFindingId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}server_finding_id'],
+      ),
+      syncStatus: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sync_status'],
+      )!,
+      syncError: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sync_error'],
+      ),
+      occurredAtDevice: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}occurred_at_device'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $PatrolFindingsTable createAlias(String alias) {
+    return $PatrolFindingsTable(attachedDatabase, alias);
+  }
+}
+
+class PatrolFinding extends DataClass implements Insertable<PatrolFinding> {
+  /// Client generated finding UUID, also used as the finding idempotency key.
+  final String id;
+  final String patrolSessionId;
+  final String? checkpointId;
+  final String source;
+  final String note;
+  final String urgency;
+  final String handlingStatus;
+  final String? resolutionNote;
+  final DateTime? resolvedAt;
+  final String? serverFindingId;
+  final String syncStatus;
+  final String? syncError;
+  final DateTime occurredAtDevice;
+  final DateTime createdAt;
+  const PatrolFinding({
+    required this.id,
+    required this.patrolSessionId,
+    this.checkpointId,
+    required this.source,
+    required this.note,
+    required this.urgency,
+    required this.handlingStatus,
+    this.resolutionNote,
+    this.resolvedAt,
+    this.serverFindingId,
+    required this.syncStatus,
+    this.syncError,
+    required this.occurredAtDevice,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['patrol_session_id'] = Variable<String>(patrolSessionId);
+    if (!nullToAbsent || checkpointId != null) {
+      map['checkpoint_id'] = Variable<String>(checkpointId);
+    }
+    map['source'] = Variable<String>(source);
+    map['note'] = Variable<String>(note);
+    map['urgency'] = Variable<String>(urgency);
+    map['handling_status'] = Variable<String>(handlingStatus);
+    if (!nullToAbsent || resolutionNote != null) {
+      map['resolution_note'] = Variable<String>(resolutionNote);
+    }
+    if (!nullToAbsent || resolvedAt != null) {
+      map['resolved_at'] = Variable<DateTime>(resolvedAt);
+    }
+    if (!nullToAbsent || serverFindingId != null) {
+      map['server_finding_id'] = Variable<String>(serverFindingId);
+    }
+    map['sync_status'] = Variable<String>(syncStatus);
+    if (!nullToAbsent || syncError != null) {
+      map['sync_error'] = Variable<String>(syncError);
+    }
+    map['occurred_at_device'] = Variable<DateTime>(occurredAtDevice);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  PatrolFindingsCompanion toCompanion(bool nullToAbsent) {
+    return PatrolFindingsCompanion(
+      id: Value(id),
+      patrolSessionId: Value(patrolSessionId),
+      checkpointId: checkpointId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(checkpointId),
+      source: Value(source),
+      note: Value(note),
+      urgency: Value(urgency),
+      handlingStatus: Value(handlingStatus),
+      resolutionNote: resolutionNote == null && nullToAbsent
+          ? const Value.absent()
+          : Value(resolutionNote),
+      resolvedAt: resolvedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(resolvedAt),
+      serverFindingId: serverFindingId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(serverFindingId),
+      syncStatus: Value(syncStatus),
+      syncError: syncError == null && nullToAbsent
+          ? const Value.absent()
+          : Value(syncError),
+      occurredAtDevice: Value(occurredAtDevice),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory PatrolFinding.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PatrolFinding(
+      id: serializer.fromJson<String>(json['id']),
+      patrolSessionId: serializer.fromJson<String>(json['patrolSessionId']),
+      checkpointId: serializer.fromJson<String?>(json['checkpointId']),
+      source: serializer.fromJson<String>(json['source']),
+      note: serializer.fromJson<String>(json['note']),
+      urgency: serializer.fromJson<String>(json['urgency']),
+      handlingStatus: serializer.fromJson<String>(json['handlingStatus']),
+      resolutionNote: serializer.fromJson<String?>(json['resolutionNote']),
+      resolvedAt: serializer.fromJson<DateTime?>(json['resolvedAt']),
+      serverFindingId: serializer.fromJson<String?>(json['serverFindingId']),
+      syncStatus: serializer.fromJson<String>(json['syncStatus']),
+      syncError: serializer.fromJson<String?>(json['syncError']),
+      occurredAtDevice: serializer.fromJson<DateTime>(json['occurredAtDevice']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'patrolSessionId': serializer.toJson<String>(patrolSessionId),
+      'checkpointId': serializer.toJson<String?>(checkpointId),
+      'source': serializer.toJson<String>(source),
+      'note': serializer.toJson<String>(note),
+      'urgency': serializer.toJson<String>(urgency),
+      'handlingStatus': serializer.toJson<String>(handlingStatus),
+      'resolutionNote': serializer.toJson<String?>(resolutionNote),
+      'resolvedAt': serializer.toJson<DateTime?>(resolvedAt),
+      'serverFindingId': serializer.toJson<String?>(serverFindingId),
+      'syncStatus': serializer.toJson<String>(syncStatus),
+      'syncError': serializer.toJson<String?>(syncError),
+      'occurredAtDevice': serializer.toJson<DateTime>(occurredAtDevice),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  PatrolFinding copyWith({
+    String? id,
+    String? patrolSessionId,
+    Value<String?> checkpointId = const Value.absent(),
+    String? source,
+    String? note,
+    String? urgency,
+    String? handlingStatus,
+    Value<String?> resolutionNote = const Value.absent(),
+    Value<DateTime?> resolvedAt = const Value.absent(),
+    Value<String?> serverFindingId = const Value.absent(),
+    String? syncStatus,
+    Value<String?> syncError = const Value.absent(),
+    DateTime? occurredAtDevice,
+    DateTime? createdAt,
+  }) => PatrolFinding(
+    id: id ?? this.id,
+    patrolSessionId: patrolSessionId ?? this.patrolSessionId,
+    checkpointId: checkpointId.present ? checkpointId.value : this.checkpointId,
+    source: source ?? this.source,
+    note: note ?? this.note,
+    urgency: urgency ?? this.urgency,
+    handlingStatus: handlingStatus ?? this.handlingStatus,
+    resolutionNote: resolutionNote.present
+        ? resolutionNote.value
+        : this.resolutionNote,
+    resolvedAt: resolvedAt.present ? resolvedAt.value : this.resolvedAt,
+    serverFindingId: serverFindingId.present
+        ? serverFindingId.value
+        : this.serverFindingId,
+    syncStatus: syncStatus ?? this.syncStatus,
+    syncError: syncError.present ? syncError.value : this.syncError,
+    occurredAtDevice: occurredAtDevice ?? this.occurredAtDevice,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  PatrolFinding copyWithCompanion(PatrolFindingsCompanion data) {
+    return PatrolFinding(
+      id: data.id.present ? data.id.value : this.id,
+      patrolSessionId: data.patrolSessionId.present
+          ? data.patrolSessionId.value
+          : this.patrolSessionId,
+      checkpointId: data.checkpointId.present
+          ? data.checkpointId.value
+          : this.checkpointId,
+      source: data.source.present ? data.source.value : this.source,
+      note: data.note.present ? data.note.value : this.note,
+      urgency: data.urgency.present ? data.urgency.value : this.urgency,
+      handlingStatus: data.handlingStatus.present
+          ? data.handlingStatus.value
+          : this.handlingStatus,
+      resolutionNote: data.resolutionNote.present
+          ? data.resolutionNote.value
+          : this.resolutionNote,
+      resolvedAt: data.resolvedAt.present
+          ? data.resolvedAt.value
+          : this.resolvedAt,
+      serverFindingId: data.serverFindingId.present
+          ? data.serverFindingId.value
+          : this.serverFindingId,
+      syncStatus: data.syncStatus.present
+          ? data.syncStatus.value
+          : this.syncStatus,
+      syncError: data.syncError.present ? data.syncError.value : this.syncError,
+      occurredAtDevice: data.occurredAtDevice.present
+          ? data.occurredAtDevice.value
+          : this.occurredAtDevice,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PatrolFinding(')
+          ..write('id: $id, ')
+          ..write('patrolSessionId: $patrolSessionId, ')
+          ..write('checkpointId: $checkpointId, ')
+          ..write('source: $source, ')
+          ..write('note: $note, ')
+          ..write('urgency: $urgency, ')
+          ..write('handlingStatus: $handlingStatus, ')
+          ..write('resolutionNote: $resolutionNote, ')
+          ..write('resolvedAt: $resolvedAt, ')
+          ..write('serverFindingId: $serverFindingId, ')
+          ..write('syncStatus: $syncStatus, ')
+          ..write('syncError: $syncError, ')
+          ..write('occurredAtDevice: $occurredAtDevice, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    patrolSessionId,
+    checkpointId,
+    source,
+    note,
+    urgency,
+    handlingStatus,
+    resolutionNote,
+    resolvedAt,
+    serverFindingId,
+    syncStatus,
+    syncError,
+    occurredAtDevice,
+    createdAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PatrolFinding &&
+          other.id == this.id &&
+          other.patrolSessionId == this.patrolSessionId &&
+          other.checkpointId == this.checkpointId &&
+          other.source == this.source &&
+          other.note == this.note &&
+          other.urgency == this.urgency &&
+          other.handlingStatus == this.handlingStatus &&
+          other.resolutionNote == this.resolutionNote &&
+          other.resolvedAt == this.resolvedAt &&
+          other.serverFindingId == this.serverFindingId &&
+          other.syncStatus == this.syncStatus &&
+          other.syncError == this.syncError &&
+          other.occurredAtDevice == this.occurredAtDevice &&
+          other.createdAt == this.createdAt);
+}
+
+class PatrolFindingsCompanion extends UpdateCompanion<PatrolFinding> {
+  final Value<String> id;
+  final Value<String> patrolSessionId;
+  final Value<String?> checkpointId;
+  final Value<String> source;
+  final Value<String> note;
+  final Value<String> urgency;
+  final Value<String> handlingStatus;
+  final Value<String?> resolutionNote;
+  final Value<DateTime?> resolvedAt;
+  final Value<String?> serverFindingId;
+  final Value<String> syncStatus;
+  final Value<String?> syncError;
+  final Value<DateTime> occurredAtDevice;
+  final Value<DateTime> createdAt;
+  final Value<int> rowid;
+  const PatrolFindingsCompanion({
+    this.id = const Value.absent(),
+    this.patrolSessionId = const Value.absent(),
+    this.checkpointId = const Value.absent(),
+    this.source = const Value.absent(),
+    this.note = const Value.absent(),
+    this.urgency = const Value.absent(),
+    this.handlingStatus = const Value.absent(),
+    this.resolutionNote = const Value.absent(),
+    this.resolvedAt = const Value.absent(),
+    this.serverFindingId = const Value.absent(),
+    this.syncStatus = const Value.absent(),
+    this.syncError = const Value.absent(),
+    this.occurredAtDevice = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PatrolFindingsCompanion.insert({
+    required String id,
+    required String patrolSessionId,
+    this.checkpointId = const Value.absent(),
+    required String source,
+    required String note,
+    required String urgency,
+    required String handlingStatus,
+    this.resolutionNote = const Value.absent(),
+    this.resolvedAt = const Value.absent(),
+    this.serverFindingId = const Value.absent(),
+    this.syncStatus = const Value.absent(),
+    this.syncError = const Value.absent(),
+    required DateTime occurredAtDevice,
+    required DateTime createdAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       patrolSessionId = Value(patrolSessionId),
+       source = Value(source),
+       note = Value(note),
+       urgency = Value(urgency),
+       handlingStatus = Value(handlingStatus),
+       occurredAtDevice = Value(occurredAtDevice),
+       createdAt = Value(createdAt);
+  static Insertable<PatrolFinding> custom({
+    Expression<String>? id,
+    Expression<String>? patrolSessionId,
+    Expression<String>? checkpointId,
+    Expression<String>? source,
+    Expression<String>? note,
+    Expression<String>? urgency,
+    Expression<String>? handlingStatus,
+    Expression<String>? resolutionNote,
+    Expression<DateTime>? resolvedAt,
+    Expression<String>? serverFindingId,
+    Expression<String>? syncStatus,
+    Expression<String>? syncError,
+    Expression<DateTime>? occurredAtDevice,
+    Expression<DateTime>? createdAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (patrolSessionId != null) 'patrol_session_id': patrolSessionId,
+      if (checkpointId != null) 'checkpoint_id': checkpointId,
+      if (source != null) 'source': source,
+      if (note != null) 'note': note,
+      if (urgency != null) 'urgency': urgency,
+      if (handlingStatus != null) 'handling_status': handlingStatus,
+      if (resolutionNote != null) 'resolution_note': resolutionNote,
+      if (resolvedAt != null) 'resolved_at': resolvedAt,
+      if (serverFindingId != null) 'server_finding_id': serverFindingId,
+      if (syncStatus != null) 'sync_status': syncStatus,
+      if (syncError != null) 'sync_error': syncError,
+      if (occurredAtDevice != null) 'occurred_at_device': occurredAtDevice,
+      if (createdAt != null) 'created_at': createdAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PatrolFindingsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? patrolSessionId,
+    Value<String?>? checkpointId,
+    Value<String>? source,
+    Value<String>? note,
+    Value<String>? urgency,
+    Value<String>? handlingStatus,
+    Value<String?>? resolutionNote,
+    Value<DateTime?>? resolvedAt,
+    Value<String?>? serverFindingId,
+    Value<String>? syncStatus,
+    Value<String?>? syncError,
+    Value<DateTime>? occurredAtDevice,
+    Value<DateTime>? createdAt,
+    Value<int>? rowid,
+  }) {
+    return PatrolFindingsCompanion(
+      id: id ?? this.id,
+      patrolSessionId: patrolSessionId ?? this.patrolSessionId,
+      checkpointId: checkpointId ?? this.checkpointId,
+      source: source ?? this.source,
+      note: note ?? this.note,
+      urgency: urgency ?? this.urgency,
+      handlingStatus: handlingStatus ?? this.handlingStatus,
+      resolutionNote: resolutionNote ?? this.resolutionNote,
+      resolvedAt: resolvedAt ?? this.resolvedAt,
+      serverFindingId: serverFindingId ?? this.serverFindingId,
+      syncStatus: syncStatus ?? this.syncStatus,
+      syncError: syncError ?? this.syncError,
+      occurredAtDevice: occurredAtDevice ?? this.occurredAtDevice,
+      createdAt: createdAt ?? this.createdAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (patrolSessionId.present) {
+      map['patrol_session_id'] = Variable<String>(patrolSessionId.value);
+    }
+    if (checkpointId.present) {
+      map['checkpoint_id'] = Variable<String>(checkpointId.value);
+    }
+    if (source.present) {
+      map['source'] = Variable<String>(source.value);
+    }
+    if (note.present) {
+      map['note'] = Variable<String>(note.value);
+    }
+    if (urgency.present) {
+      map['urgency'] = Variable<String>(urgency.value);
+    }
+    if (handlingStatus.present) {
+      map['handling_status'] = Variable<String>(handlingStatus.value);
+    }
+    if (resolutionNote.present) {
+      map['resolution_note'] = Variable<String>(resolutionNote.value);
+    }
+    if (resolvedAt.present) {
+      map['resolved_at'] = Variable<DateTime>(resolvedAt.value);
+    }
+    if (serverFindingId.present) {
+      map['server_finding_id'] = Variable<String>(serverFindingId.value);
+    }
+    if (syncStatus.present) {
+      map['sync_status'] = Variable<String>(syncStatus.value);
+    }
+    if (syncError.present) {
+      map['sync_error'] = Variable<String>(syncError.value);
+    }
+    if (occurredAtDevice.present) {
+      map['occurred_at_device'] = Variable<DateTime>(occurredAtDevice.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PatrolFindingsCompanion(')
+          ..write('id: $id, ')
+          ..write('patrolSessionId: $patrolSessionId, ')
+          ..write('checkpointId: $checkpointId, ')
+          ..write('source: $source, ')
+          ..write('note: $note, ')
+          ..write('urgency: $urgency, ')
+          ..write('handlingStatus: $handlingStatus, ')
+          ..write('resolutionNote: $resolutionNote, ')
+          ..write('resolvedAt: $resolvedAt, ')
+          ..write('serverFindingId: $serverFindingId, ')
+          ..write('syncStatus: $syncStatus, ')
+          ..write('syncError: $syncError, ')
+          ..write('occurredAtDevice: $occurredAtDevice, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -15652,6 +16547,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $CheckpointQrCodesTable(this);
   late final $CheckpointChecklistItemsTable checkpointChecklistItems =
       $CheckpointChecklistItemsTable(this);
+  late final $PatrolFindingsTable patrolFindings = $PatrolFindingsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -15682,6 +16578,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     qrSigningKeys,
     checkpointQrCodes,
     checkpointChecklistItems,
+    patrolFindings,
   ];
 }
 
@@ -21650,6 +22547,7 @@ typedef $$MediaAssetsTableCreateCompanionBuilder =
       required String id,
       Value<String?> patrolEventId,
       Value<String?> incidentId,
+      Value<String?> patrolFindingId,
       required String attachmentType,
       required String filePath,
       required String sha256,
@@ -21664,6 +22562,7 @@ typedef $$MediaAssetsTableUpdateCompanionBuilder =
       Value<String> id,
       Value<String?> patrolEventId,
       Value<String?> incidentId,
+      Value<String?> patrolFindingId,
       Value<String> attachmentType,
       Value<String> filePath,
       Value<String> sha256,
@@ -21695,6 +22594,11 @@ class $$MediaAssetsTableFilterComposer
 
   ColumnFilters<String> get incidentId => $composableBuilder(
     column: $table.incidentId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get patrolFindingId => $composableBuilder(
+    column: $table.patrolFindingId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -21758,6 +22662,11 @@ class $$MediaAssetsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get patrolFindingId => $composableBuilder(
+    column: $table.patrolFindingId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get attachmentType => $composableBuilder(
     column: $table.attachmentType,
     builder: (column) => ColumnOrderings(column),
@@ -21813,6 +22722,11 @@ class $$MediaAssetsTableAnnotationComposer
 
   GeneratedColumn<String> get incidentId => $composableBuilder(
     column: $table.incidentId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get patrolFindingId => $composableBuilder(
+    column: $table.patrolFindingId,
     builder: (column) => column,
   );
 
@@ -21876,6 +22790,7 @@ class $$MediaAssetsTableTableManager
                 Value<String> id = const Value.absent(),
                 Value<String?> patrolEventId = const Value.absent(),
                 Value<String?> incidentId = const Value.absent(),
+                Value<String?> patrolFindingId = const Value.absent(),
                 Value<String> attachmentType = const Value.absent(),
                 Value<String> filePath = const Value.absent(),
                 Value<String> sha256 = const Value.absent(),
@@ -21888,6 +22803,7 @@ class $$MediaAssetsTableTableManager
                 id: id,
                 patrolEventId: patrolEventId,
                 incidentId: incidentId,
+                patrolFindingId: patrolFindingId,
                 attachmentType: attachmentType,
                 filePath: filePath,
                 sha256: sha256,
@@ -21902,6 +22818,7 @@ class $$MediaAssetsTableTableManager
                 required String id,
                 Value<String?> patrolEventId = const Value.absent(),
                 Value<String?> incidentId = const Value.absent(),
+                Value<String?> patrolFindingId = const Value.absent(),
                 required String attachmentType,
                 required String filePath,
                 required String sha256,
@@ -21914,6 +22831,7 @@ class $$MediaAssetsTableTableManager
                 id: id,
                 patrolEventId: patrolEventId,
                 incidentId: incidentId,
+                patrolFindingId: patrolFindingId,
                 attachmentType: attachmentType,
                 filePath: filePath,
                 sha256: sha256,
@@ -23230,6 +24148,395 @@ typedef $$CheckpointChecklistItemsTableProcessedTableManager =
       CheckpointChecklistItem,
       PrefetchHooks Function()
     >;
+typedef $$PatrolFindingsTableCreateCompanionBuilder =
+    PatrolFindingsCompanion Function({
+      required String id,
+      required String patrolSessionId,
+      Value<String?> checkpointId,
+      required String source,
+      required String note,
+      required String urgency,
+      required String handlingStatus,
+      Value<String?> resolutionNote,
+      Value<DateTime?> resolvedAt,
+      Value<String?> serverFindingId,
+      Value<String> syncStatus,
+      Value<String?> syncError,
+      required DateTime occurredAtDevice,
+      required DateTime createdAt,
+      Value<int> rowid,
+    });
+typedef $$PatrolFindingsTableUpdateCompanionBuilder =
+    PatrolFindingsCompanion Function({
+      Value<String> id,
+      Value<String> patrolSessionId,
+      Value<String?> checkpointId,
+      Value<String> source,
+      Value<String> note,
+      Value<String> urgency,
+      Value<String> handlingStatus,
+      Value<String?> resolutionNote,
+      Value<DateTime?> resolvedAt,
+      Value<String?> serverFindingId,
+      Value<String> syncStatus,
+      Value<String?> syncError,
+      Value<DateTime> occurredAtDevice,
+      Value<DateTime> createdAt,
+      Value<int> rowid,
+    });
+
+class $$PatrolFindingsTableFilterComposer
+    extends Composer<_$AppDatabase, $PatrolFindingsTable> {
+  $$PatrolFindingsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get patrolSessionId => $composableBuilder(
+    column: $table.patrolSessionId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get checkpointId => $composableBuilder(
+    column: $table.checkpointId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get note => $composableBuilder(
+    column: $table.note,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get urgency => $composableBuilder(
+    column: $table.urgency,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get handlingStatus => $composableBuilder(
+    column: $table.handlingStatus,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get resolutionNote => $composableBuilder(
+    column: $table.resolutionNote,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get resolvedAt => $composableBuilder(
+    column: $table.resolvedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get serverFindingId => $composableBuilder(
+    column: $table.serverFindingId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get syncStatus => $composableBuilder(
+    column: $table.syncStatus,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get syncError => $composableBuilder(
+    column: $table.syncError,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get occurredAtDevice => $composableBuilder(
+    column: $table.occurredAtDevice,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$PatrolFindingsTableOrderingComposer
+    extends Composer<_$AppDatabase, $PatrolFindingsTable> {
+  $$PatrolFindingsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get patrolSessionId => $composableBuilder(
+    column: $table.patrolSessionId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get checkpointId => $composableBuilder(
+    column: $table.checkpointId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get note => $composableBuilder(
+    column: $table.note,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get urgency => $composableBuilder(
+    column: $table.urgency,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get handlingStatus => $composableBuilder(
+    column: $table.handlingStatus,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get resolutionNote => $composableBuilder(
+    column: $table.resolutionNote,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get resolvedAt => $composableBuilder(
+    column: $table.resolvedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get serverFindingId => $composableBuilder(
+    column: $table.serverFindingId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get syncStatus => $composableBuilder(
+    column: $table.syncStatus,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get syncError => $composableBuilder(
+    column: $table.syncError,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get occurredAtDevice => $composableBuilder(
+    column: $table.occurredAtDevice,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$PatrolFindingsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PatrolFindingsTable> {
+  $$PatrolFindingsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get patrolSessionId => $composableBuilder(
+    column: $table.patrolSessionId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get checkpointId => $composableBuilder(
+    column: $table.checkpointId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => column);
+
+  GeneratedColumn<String> get note =>
+      $composableBuilder(column: $table.note, builder: (column) => column);
+
+  GeneratedColumn<String> get urgency =>
+      $composableBuilder(column: $table.urgency, builder: (column) => column);
+
+  GeneratedColumn<String> get handlingStatus => $composableBuilder(
+    column: $table.handlingStatus,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get resolutionNote => $composableBuilder(
+    column: $table.resolutionNote,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get resolvedAt => $composableBuilder(
+    column: $table.resolvedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get serverFindingId => $composableBuilder(
+    column: $table.serverFindingId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get syncStatus => $composableBuilder(
+    column: $table.syncStatus,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get syncError =>
+      $composableBuilder(column: $table.syncError, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get occurredAtDevice => $composableBuilder(
+    column: $table.occurredAtDevice,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+}
+
+class $$PatrolFindingsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PatrolFindingsTable,
+          PatrolFinding,
+          $$PatrolFindingsTableFilterComposer,
+          $$PatrolFindingsTableOrderingComposer,
+          $$PatrolFindingsTableAnnotationComposer,
+          $$PatrolFindingsTableCreateCompanionBuilder,
+          $$PatrolFindingsTableUpdateCompanionBuilder,
+          (
+            PatrolFinding,
+            BaseReferences<_$AppDatabase, $PatrolFindingsTable, PatrolFinding>,
+          ),
+          PatrolFinding,
+          PrefetchHooks Function()
+        > {
+  $$PatrolFindingsTableTableManager(
+    _$AppDatabase db,
+    $PatrolFindingsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PatrolFindingsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PatrolFindingsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PatrolFindingsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> patrolSessionId = const Value.absent(),
+                Value<String?> checkpointId = const Value.absent(),
+                Value<String> source = const Value.absent(),
+                Value<String> note = const Value.absent(),
+                Value<String> urgency = const Value.absent(),
+                Value<String> handlingStatus = const Value.absent(),
+                Value<String?> resolutionNote = const Value.absent(),
+                Value<DateTime?> resolvedAt = const Value.absent(),
+                Value<String?> serverFindingId = const Value.absent(),
+                Value<String> syncStatus = const Value.absent(),
+                Value<String?> syncError = const Value.absent(),
+                Value<DateTime> occurredAtDevice = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PatrolFindingsCompanion(
+                id: id,
+                patrolSessionId: patrolSessionId,
+                checkpointId: checkpointId,
+                source: source,
+                note: note,
+                urgency: urgency,
+                handlingStatus: handlingStatus,
+                resolutionNote: resolutionNote,
+                resolvedAt: resolvedAt,
+                serverFindingId: serverFindingId,
+                syncStatus: syncStatus,
+                syncError: syncError,
+                occurredAtDevice: occurredAtDevice,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String patrolSessionId,
+                Value<String?> checkpointId = const Value.absent(),
+                required String source,
+                required String note,
+                required String urgency,
+                required String handlingStatus,
+                Value<String?> resolutionNote = const Value.absent(),
+                Value<DateTime?> resolvedAt = const Value.absent(),
+                Value<String?> serverFindingId = const Value.absent(),
+                Value<String> syncStatus = const Value.absent(),
+                Value<String?> syncError = const Value.absent(),
+                required DateTime occurredAtDevice,
+                required DateTime createdAt,
+                Value<int> rowid = const Value.absent(),
+              }) => PatrolFindingsCompanion.insert(
+                id: id,
+                patrolSessionId: patrolSessionId,
+                checkpointId: checkpointId,
+                source: source,
+                note: note,
+                urgency: urgency,
+                handlingStatus: handlingStatus,
+                resolutionNote: resolutionNote,
+                resolvedAt: resolvedAt,
+                serverFindingId: serverFindingId,
+                syncStatus: syncStatus,
+                syncError: syncError,
+                occurredAtDevice: occurredAtDevice,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$PatrolFindingsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PatrolFindingsTable,
+      PatrolFinding,
+      $$PatrolFindingsTableFilterComposer,
+      $$PatrolFindingsTableOrderingComposer,
+      $$PatrolFindingsTableAnnotationComposer,
+      $$PatrolFindingsTableCreateCompanionBuilder,
+      $$PatrolFindingsTableUpdateCompanionBuilder,
+      (
+        PatrolFinding,
+        BaseReferences<_$AppDatabase, $PatrolFindingsTable, PatrolFinding>,
+      ),
+      PatrolFinding,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -23287,4 +24594,6 @@ class $AppDatabaseManager {
         _db,
         _db.checkpointChecklistItems,
       );
+  $$PatrolFindingsTableTableManager get patrolFindings =>
+      $$PatrolFindingsTableTableManager(_db, _db.patrolFindings);
 }

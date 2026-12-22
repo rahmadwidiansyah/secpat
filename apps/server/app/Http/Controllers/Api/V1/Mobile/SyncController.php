@@ -66,7 +66,7 @@ class SyncController extends Controller
                     'route', 'checkpoint', 'qr_key', 'shift', 'schedule',
                     'assignment', 'building', 'zone', 'patrol_route_checkpoint',
                 ])->orWhere(function ($query) use ($user) {
-                    $query->whereIn('entity_type', ['patrol_session', 'duty_session'])
+                    $query->whereIn('entity_type', ['patrol_session', 'duty_session', 'patrol_finding'])
                         ->whereRaw("payload->>'guard_user_id' = ?", [$user->id]);
                 })->orWhere(function ($query) use ($user) {
                     $query->where('entity_type', 'face_verification')

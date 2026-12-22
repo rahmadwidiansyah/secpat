@@ -46,4 +46,9 @@ class PatrolSessionCheckpoint extends Model
     {
         return $this->hasMany(PatrolChecklistResult::class, 'session_checkpoint_id');
     }
+
+    public function findings(): HasMany
+    {
+        return $this->hasMany(PatrolFinding::class, 'session_checkpoint_id');
+    }
 }

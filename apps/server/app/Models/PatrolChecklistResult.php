@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
     'session_checkpoint_id', 'checklist_item_id', 'item_key_snapshot',
@@ -30,5 +31,10 @@ class PatrolChecklistResult extends Model
     public function checklistItem(): BelongsTo
     {
         return $this->belongsTo(CheckpointChecklistItem::class, 'checklist_item_id');
+    }
+
+    public function finding(): HasOne
+    {
+        return $this->hasOne(PatrolFinding::class);
     }
 }

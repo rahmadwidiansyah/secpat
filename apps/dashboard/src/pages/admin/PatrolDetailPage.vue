@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
 import { ArrowLeft, ChevronLeft, ChevronRight, Copy, Download, Maximize2 } from '@lucide/vue';
 import { api, apiPathFromDownloadPath } from '../../api/client';
-import { getPatrolSession, forceCompletePatrolSession, type PatrolCheckpointDetail, type PatrolMedia, type PatrolSessionDetail } from '../../api/patrol';
+import { getPatrolSession, forceCompletePatrolSession, promotePatrolFinding, type PatrolCheckpointDetail, type PatrolFinding, type PatrolMedia, type PatrolSessionDetail } from '../../api/patrol';
 import { formatDateTime } from '../../lib/datetime';
 import { geotagLabel } from '../../lib/geotag';
 import { formatStatusLabel, statusBadgeClass } from '../../lib/status';
@@ -74,6 +74,47 @@ async function confirmForceComplete() {
     forceError.value = e?.response?.data?.message ?? 'Gagal menandai selesai. Coba lagi.';
   } finally {
     forcing.value = false;
+  }
+}
+
+const findings = computed<PatrolFinding[]>(() => session.value?.findings ?? []);
+const URGENCY_LABELS: Record<string, string> = {
+  low: 'Rendah',
+  medium: 'Sedang',
+  high: 'Tinggi',
+  urgent: 'Darurat',
+};
+function urgencyLabel(urgency: string) {
+  return URGENCY_LABELS[urgency] ?? formatStatusLabel(urgency);
+}
+function handlingLabel(status: string) {
+  if (status === 'resolved') return 'Sudah ditangani';
+  if (status === 'open') return 'Belum ditangani';
+  return formatStatusLabel(status);
+}
+function sourceLabel(source: string) {
+  return source === 'checklist' ? 'Checklist' : 'Manual';
+}
+
+const promotingId = ref<string | null>(null);
+const promoteError = ref<string | null>(null);
+
+async function promoteFinding(finding: PatrolFinding) {
+  if (!session.value || promotingId.value) return;
+  const confirmed = window.confirm(
+    `Promosikan temuan "${finding.note}" menjadi insiden?`,
+  );
+  if (!confirmed) return;
+  promotingId.value = finding.id;
+  promoteError.value = null;
+  try {
+    await promotePatrolFinding(session.value.id, finding.id);
+    await load();
+  } catch (e: any) {
+    promoteError.value =
+      e?.response?.data?.message ?? 'Gagal mempromosikan temuan. Coba lagi.';
+  } finally {
+    promotingId.value = null;
   }
 }
 
@@ -335,6 +376,50 @@ function stepEvidence(delta: number) {
                   </ul>
                 </div>
                 <button type="button" class="secondary detail-btn" @click="selectedCheckpoint = c">Detail</button>
+              </li>
+            </ul>
+          </section>
+
+          <section class="card" aria-labelledby="findings-title">
+            <h2 id="findings-title">Temuan</h2>
+            <p v-if="promoteError" class="field-error" role="alert">{{ promoteError }}</p>
+            <EmptyState v-if="!findings.length" title="Kosong" message="Tidak ada temuan patroli pada sesi ini." />
+            <ul v-else class="findings-list">
+              <li v-for="f in findings" :key="f.id" class="finding-item" :data-testid="`finding-${f.id}`">
+                <div class="finding-head">
+                  <strong>{{ f.note }}</strong>
+                  <span class="badge" :class="f.urgency === 'urgent' || f.urgency === 'high' ? 'danger' : 'warn'">
+                    Urgensi: {{ urgencyLabel(f.urgency) }}
+                  </span>
+                  <span class="badge" :class="f.handling_status === 'resolved' ? 'success' : 'warn'">
+                    {{ handlingLabel(f.handling_status) }}
+                  </span>
+                  <span class="badge">{{ sourceLabel(f.source) }}</span>
+                </div>
+                <span class="meta">
+                  ID: <span class="mono">{{ f.id }}</span>
+                  <template v-if="f.checkpoint_name"> · {{ f.checkpoint_name }}</template>
+                  <template v-if="f.zone_name"> · {{ f.zone_name }}</template>
+                  · {{ f.photo_count }} foto
+                  <template v-if="f.occurred_at_device"> · {{ formatDateTime(f.occurred_at_device) }}</template>
+                </span>
+                <p v-if="f.resolution_note" class="meta">Penyelesaian: {{ f.resolution_note }}</p>
+                <p v-if="f.incident" class="meta">
+                  Insiden tertaut:
+                  <RouterLink :to="`/admin/incidents/${f.incident.id}`">
+                    {{ f.incident.report_number ?? f.incident.title }}
+                  </RouterLink>
+                  · {{ formatStatusLabel(f.incident.status) }}
+                </p>
+                <button
+                  v-if="f.can_promote"
+                  type="button"
+                  class="secondary detail-btn"
+                  :disabled="promotingId === f.id"
+                  @click="promoteFinding(f)"
+                >
+                  {{ promotingId === f.id ? 'Mempromosikan…' : 'Promosikan ke insiden' }}
+                </button>
               </li>
             </ul>
           </section>
@@ -1015,6 +1100,35 @@ function stepEvidence(delta: number) {
 }
 .checklist-mini {
   margin-top: 2px;
+}
+.findings-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.finding-item {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  background: var(--glass-input);
+  border: 1px solid var(--glass-border-color);
+  border-radius: 10px;
+}
+.finding-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.finding-item .detail-btn {
+  justify-self: start;
+}
+.field-error {
+  color: var(--sem-red);
+  font-size: 13px;
+  margin: 0 0 8px;
 }
 .timeline-facts {
   display: flex;

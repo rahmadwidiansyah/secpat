@@ -13,7 +13,7 @@ use Illuminate\Support\Str;
 
 class MediaService
 {
-    public const MEDIA_ROLES = ['checkpoint_photo', 'random_selfie', 'incident_photo', 'resolution_photo'];
+    public const MEDIA_ROLES = ['checkpoint_photo', 'random_selfie', 'incident_photo', 'resolution_photo', 'finding_photo', 'finding_resolution_photo'];
 
     public const MIME_WHITELIST = ['image/jpeg', 'image/png', 'application/pdf'];
 

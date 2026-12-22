@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\V1\Admin\GuardController;
 use App\Http\Controllers\Api\V1\Admin\IncidentAdminController;
 use App\Http\Controllers\Api\V1\Admin\IncidentDocumentController;
 use App\Http\Controllers\Api\V1\Admin\IncidentPriorityController;
+use App\Http\Controllers\Api\V1\Admin\PatrolFindingController as AdminPatrolFindingController;
 use App\Http\Controllers\Api\V1\Admin\PatrolSessionController as AdminPatrolSessionController;
 use App\Http\Controllers\Api\V1\Admin\PresenceController as AdminPresenceController;
 use App\Http\Controllers\Api\V1\Admin\OverviewController;
@@ -34,6 +35,7 @@ use App\Http\Controllers\Api\V1\Mobile\FaceVerificationController as MobileFaceV
 use App\Http\Controllers\Api\V1\Mobile\IncidentController;
 use App\Http\Controllers\Api\V1\Mobile\MasterDataController;
 use App\Http\Controllers\Api\V1\Mobile\MediaController;
+use App\Http\Controllers\Api\V1\Mobile\PatrolFindingController;
 use App\Http\Controllers\Api\V1\Mobile\PatrolSessionController;
 use App\Http\Controllers\Api\V1\Mobile\PresenceController;
 use App\Http\Controllers\Api\V1\Mobile\SosController;
@@ -81,6 +83,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
 
             Route::post('patrol-sessions', [PatrolSessionController::class, 'store']);
             Route::post('patrol-sessions/{patrolSession}/events', [PatrolSessionController::class, 'events']);
+            Route::post('patrol-sessions/{patrolSession}/findings', [PatrolFindingController::class, 'store']);
             Route::post('patrol-sessions/{patrolSession}/complete', [PatrolSessionController::class, 'complete']);
         });
 
@@ -155,6 +158,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::get('presences', [AdminPresenceController::class, 'index']);
             Route::get('patrol-sessions', [AdminPatrolSessionController::class, 'index']);
             Route::get('patrol-sessions/{patrolSession}', [AdminPatrolSessionController::class, 'show']);
+            Route::post('patrol-sessions/{patrolSession}/findings/{finding}/promote', [AdminPatrolFindingController::class, 'promote']);
             Route::post('patrol-sessions/{patrolSession}/force-complete', [AdminPatrolSessionController::class, 'forceComplete']);
             Route::get('overview', [OverviewController::class, 'index']);
             Route::get('reports/operations', [OperationsReportController::class, 'index']);

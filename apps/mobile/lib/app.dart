@@ -50,8 +50,10 @@ import 'package:secpat_mobile/features/presence/data/presence_repository.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/complete_patrol_usecase.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/get_active_patrol_session_usecase.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/get_patrol_events_usecase.dart';
+import 'package:secpat_mobile/features/patrol/domain/usecases/get_patrol_findings_usecase.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/get_route_checkpoints_usecase.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/record_checklist_usecase.dart';
+import 'package:secpat_mobile/features/patrol/domain/usecases/record_finding_usecase.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/record_patrol_event_usecase.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/scan_checkpoint_usecase.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/start_patrol_usecase.dart';
@@ -182,6 +184,7 @@ class _SecPatAppState extends State<SecPatApp> {
       database.checkpointsDao,
       database.routesDao,
       database.routeCheckpointsDao,
+      patrolFindingsDao: database.patrolFindingsDao,
     );
     final dutyRepository = DutyRepositoryImpl(
       DutyLocalDataSourceImpl(
@@ -230,6 +233,8 @@ class _SecPatAppState extends State<SecPatApp> {
       completePatrolUseCase: CompletePatrolUseCase(patrolRepository),
       recordPatrolEventUseCase: RecordPatrolEventUseCase(patrolRepository),
       recordChecklistUseCase: RecordChecklistUseCase(patrolRepository),
+      recordFindingUseCase: RecordFindingUseCase(patrolRepository),
+      getPatrolFindingsUseCase: GetPatrolFindingsUseCase(patrolRepository),
       getActivePatrolSessionUseCase:
           GetActivePatrolSessionUseCase(patrolRepository),
       watchActivePatrolSessionUseCase:
@@ -311,6 +316,7 @@ class _SecPatAppState extends State<SecPatApp> {
         await incidentRepository.getIncidentHistory();
       },
       incidentsDao: database.incidentsDao,
+      patrolFindingsDao: database.patrolFindingsDao,
       dutySessionsDao: database.dutySessionsDao,
       assignmentsDao: database.assignmentsDao,
       presenceHeartbeat: presenceRepository.heartbeat,

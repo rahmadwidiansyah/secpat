@@ -11,8 +11,10 @@ import 'package:secpat_mobile/features/patrol/domain/entities/scan_result.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/complete_patrol_usecase.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/get_active_patrol_session_usecase.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/get_patrol_events_usecase.dart';
+import 'package:secpat_mobile/features/patrol/domain/usecases/get_patrol_findings_usecase.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/get_route_checkpoints_usecase.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/record_checklist_usecase.dart';
+import 'package:secpat_mobile/features/patrol/domain/usecases/record_finding_usecase.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/record_patrol_event_usecase.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/scan_checkpoint_usecase.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/start_patrol_usecase.dart';
@@ -52,6 +54,11 @@ class _MockTakeSelfieUseCase extends Mock implements TakeSelfieUseCase {}
 
 class _MockRecordChecklistUseCase extends Mock
     implements RecordChecklistUseCase {}
+
+class _MockRecordFindingUseCase extends Mock implements RecordFindingUseCase {}
+
+class _MockGetPatrolFindingsUseCase extends Mock
+    implements GetPatrolFindingsUseCase {}
 
 void main() {
   const session = PatrolSession(
@@ -112,6 +119,8 @@ void main() {
   late _MockTakePhotoUseCase takePhotoUseCase;
   late _MockTakeSelfieUseCase takeSelfieUseCase;
   late _MockRecordChecklistUseCase recordChecklistUseCase;
+  late _MockRecordFindingUseCase recordFindingUseCase;
+  late _MockGetPatrolFindingsUseCase getPatrolFindingsUseCase;
 
   setUpAll(() {
     registerFallbackValue(Uint8List(0));
@@ -130,6 +139,8 @@ void main() {
     takePhotoUseCase = _MockTakePhotoUseCase();
     takeSelfieUseCase = _MockTakeSelfieUseCase();
     recordChecklistUseCase = _MockRecordChecklistUseCase();
+    recordFindingUseCase = _MockRecordFindingUseCase();
+    getPatrolFindingsUseCase = _MockGetPatrolFindingsUseCase();
   });
 
   PatrolBloc buildBloc() {
@@ -138,6 +149,8 @@ void main() {
       completePatrolUseCase: completePatrolUseCase,
       recordPatrolEventUseCase: recordPatrolEventUseCase,
       recordChecklistUseCase: recordChecklistUseCase,
+      recordFindingUseCase: recordFindingUseCase,
+      getPatrolFindingsUseCase: getPatrolFindingsUseCase,
       getActivePatrolSessionUseCase: getActivePatrolSessionUseCase,
       watchActivePatrolSessionUseCase: watchActivePatrolSessionUseCase,
       getRouteCheckpointsUseCase: getRouteCheckpointsUseCase,

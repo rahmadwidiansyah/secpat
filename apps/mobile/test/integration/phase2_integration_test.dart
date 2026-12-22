@@ -196,6 +196,7 @@ void main() {
           label: 'Kondisi area',
           result: 'fail',
           note: 'Lampu mati',
+          urgency: 'medium',
         ),
       ],
       checkedAt: DateTime.now().toUtc(),
@@ -206,10 +207,11 @@ void main() {
         .where((event) => event['event_type'] == 'checklist.submitted')
         .toList();
     expect(checklistEvents, hasLength(1));
-    expect(
-      (checklistEvents.single['data'] as Map)['results'],
-      hasLength(1),
-    );
+    final pushedResults =
+        (checklistEvents.single['data'] as Map)['results'] as List;
+    expect(pushedResults, hasLength(1));
+    expect((pushedResults.single as Map)['urgency'], 'medium');
+    expect((pushedResults.single as Map)['finding_id'], isNotNull);
 
     final mediaAssets = await harness.db.select(harness.db.mediaAssets).get();
     expect(mediaAssets, hasLength(3));
@@ -574,6 +576,7 @@ class _Harness {
       db.checkpointsDao,
       db.routesDao,
       db.routeCheckpointsDao,
+      patrolFindingsDao: db.patrolFindingsDao,
     );
 
     authRepository = AuthRepositoryImpl(
@@ -621,6 +624,7 @@ class _Harness {
         remoteDataSource: syncRemote,
       ),
       incidentsDao: db.incidentsDao,
+      patrolFindingsDao: db.patrolFindingsDao,
     );
     syncMasterData = SyncMasterDataUseCase(
       MasterSyncRepositoryImpl(
@@ -1261,6 +1265,15 @@ class _FakeSyncRemote implements SyncRemoteDataSource {
     incidentCreateCalls++;
     incidentMediaIds.addAll(mediaIds);
     return 'server-incident-${++_sequence}';
+  }
+
+  @override
+  Future<Map<String, dynamic>> createPatrolFinding({
+    required String patrolSessionId,
+    required Map<String, dynamic> payload,
+  }) async {
+    _ensureOnline();
+    return {'id': 'server-finding-${++_sequence}'};
   }
 
   @override

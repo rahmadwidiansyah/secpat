@@ -26,6 +26,7 @@ void main() {
         db.checkpointsDao,
         db.routesDao,
         db.routeCheckpointsDao,
+        patrolFindingsDao: db.patrolFindingsDao,
       ),
       _MockPatrolRemoteDataSource(),
       db.outboxDao,
@@ -195,6 +196,7 @@ void main() {
           label: 'Kondisi pintu',
           result: 'fail',
           note: 'Kunci rusak',
+          urgency: 'medium',
         ),
       ],
       checkedAt: DateTime.utc(2026, 12, 7, 12),
@@ -235,6 +237,154 @@ void main() {
 
     final outbox = await db.select(db.outbox).get();
     expect(outbox.single.payloadJson, contains('photo_media_asset_ids'));
+  });
+
+  test('menyimpan temuan manual terbuka beserta media dan outbox', () async {
+    final finding = await repository.recordFinding(
+      patrolSessionId: 'ps-1',
+      checkpointId: 'cp-1',
+      note: 'Jendela rusak',
+      urgency: 'high',
+      handlingStatus: 'open',
+      occurredAt: DateTime.utc(2026, 12, 7, 12),
+      photos: const [
+        CapturedPhoto(path: '/photo-1.jpg', sha256: 'aaa', fileSize: 10),
+      ],
+    );
+
+    final rows = await db.select(db.patrolFindings).get();
+    expect(rows, hasLength(1));
+    expect(rows.single.id, finding.id);
+    expect(rows.single.source, 'manual');
+    expect(rows.single.handlingStatus, 'open');
+    expect(rows.single.checkpointId, 'cp-1');
+
+    final assets = await db.select(db.mediaAssets).get();
+    expect(assets, hasLength(1));
+    expect(assets.single.attachmentType, 'finding_photo');
+    expect(assets.single.patrolFindingId, finding.id);
+    expect(assets.single.patrolEventId, isNull);
+
+    final uploads = await db.select(db.outboxUploads).get();
+    expect(uploads, hasLength(1));
+    expect(uploads.single.mediaAssetId, assets.single.id);
+
+    final outbox = await db.select(db.outbox).get();
+    expect(outbox, hasLength(1));
+    expect(outbox.single.eventType, 'patrol.finding_created');
+    expect(outbox.single.idempotencyKey, finding.id);
+    final payload = jsonDecode(outbox.single.payloadJson) as Map;
+    expect(payload['finding_id'], finding.id);
+    expect(payload['patrol_session_id'], 'ps-1');
+    expect(payload['urgency'], 'high');
+    expect(payload['handling_status'], 'open');
+    expect(payload['photo_media_ids'], [assets.single.id]);
+  });
+
+  test('temuan langsung selesai wajib punya catatan penyelesaian', () async {
+    await expectLater(
+      repository.recordFinding(
+        patrolSessionId: 'ps-1',
+        note: 'Lampu mati',
+        urgency: 'low',
+        handlingStatus: 'resolved',
+        occurredAt: DateTime.utc(2026, 12, 7, 12),
+      ),
+      throwsA(predicate((error) =>
+          error.toString().contains('RESOLUTION_NOTE_REQUIRED'))),
+    );
+    expect(await db.select(db.patrolFindings).get(), isEmpty);
+    expect(await db.select(db.outbox).get(), isEmpty);
+  });
+
+  test('temuan selesai menyimpan catatan dan foto sesudahnya', () async {
+    final finding = await repository.recordFinding(
+      patrolSessionId: 'ps-1',
+      note: 'Lampu mati',
+      urgency: 'low',
+      handlingStatus: 'resolved',
+      resolutionNote: 'Lampu diganti',
+      occurredAt: DateTime.utc(2026, 12, 7, 12),
+      resolutionPhotos: const [
+        CapturedPhoto(path: '/after.jpg', sha256: 'bbb', fileSize: 20),
+      ],
+    );
+
+    final row = await db.patrolFindingsDao.getFinding(finding.id);
+    expect(row!.handlingStatus, 'resolved');
+    expect(row.resolutionNote, 'Lampu diganti');
+    expect(row.resolvedAt, isNotNull);
+
+    final assets = await db.select(db.mediaAssets).get();
+    expect(assets.single.attachmentType, 'finding_resolution_photo');
+    expect(assets.single.patrolFindingId, finding.id);
+
+    final payload =
+        jsonDecode((await db.select(db.outbox).get()).single.payloadJson)
+            as Map;
+    expect(payload['resolution_note'], 'Lampu diganti');
+    expect(payload['resolution_photo_media_ids'], [assets.single.id]);
+  });
+
+  test('checklist gagal menyimpan temuan dengan metadata dan media', () async {
+    await repository.recordChecklistResults(
+      patrolSessionId: 'ps-1',
+      checkpointId: 'cp-1',
+      results: [
+        ChecklistResult(
+          itemKey: 'pintu',
+          label: 'Kondisi pintu',
+          result: 'fail',
+          note: 'Kunci rusak',
+          urgency: 'medium',
+          handlingStatus: 'resolved',
+          resolutionNote: 'Kunci diamankan',
+          photos: const [
+            CapturedPhoto(path: '/finding.jpg', sha256: 'ccc', fileSize: 30),
+          ],
+        ),
+      ],
+      checkedAt: DateTime.utc(2026, 12, 7, 12),
+    );
+
+    final rows = await db.select(db.patrolFindings).get();
+    expect(rows, hasLength(1));
+    expect(rows.single.source, 'checklist');
+    expect(rows.single.urgency, 'medium');
+    expect(rows.single.handlingStatus, 'resolved');
+
+    final assets = await db.select(db.mediaAssets).get();
+    expect(assets.single.attachmentType, 'finding_photo');
+    expect(assets.single.patrolFindingId, rows.single.id);
+
+    final payload =
+        jsonDecode((await db.select(db.outbox).get()).single.payloadJson)
+            as Map;
+    final result = (payload['results'] as List).single as Map;
+    expect(result['finding_id'], rows.single.id);
+    expect(result['urgency'], 'medium');
+    expect(result['handling_status'], 'resolved');
+    expect(result['resolution_note'], 'Kunci diamankan');
+    expect(result['photo_media_ids'], [assets.single.id]);
+  });
+
+  test('checklist lulus tidak membuat temuan', () async {
+    await repository.recordChecklistResults(
+      patrolSessionId: 'ps-1',
+      checkpointId: 'cp-1',
+      results: const [
+        ChecklistResult(itemKey: 'pintu', label: 'Kondisi pintu', result: 'pass'),
+      ],
+      checkedAt: DateTime.utc(2026, 12, 7, 12),
+    );
+
+    expect(await db.select(db.patrolFindings).get(), isEmpty);
+    expect(await db.select(db.mediaAssets).get(), isEmpty);
+    final payload =
+        jsonDecode((await db.select(db.outbox).get()).single.payloadJson)
+            as Map;
+    final result = (payload['results'] as List).single as Map;
+    expect(result.containsKey('finding_id'), isFalse);
   });
 
   test('nomor putaran dihitung per rute dalam satu sesi tugas', () async {
@@ -308,6 +458,7 @@ void main() {
         db.checkpointsDao,
         db.routesDao,
         db.routeCheckpointsDao,
+        patrolFindingsDao: db.patrolFindingsDao,
       ),
       _MockPatrolRemoteDataSource(),
       db.outboxDao,

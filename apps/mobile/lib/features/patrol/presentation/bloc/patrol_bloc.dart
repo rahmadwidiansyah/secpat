@@ -8,8 +8,10 @@ import 'package:secpat_mobile/features/patrol/domain/entities/route_checkpoint.d
 import 'package:secpat_mobile/features/patrol/domain/usecases/complete_patrol_usecase.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/get_active_patrol_session_usecase.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/get_patrol_events_usecase.dart';
+import 'package:secpat_mobile/features/patrol/domain/usecases/get_patrol_findings_usecase.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/get_route_checkpoints_usecase.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/record_checklist_usecase.dart';
+import 'package:secpat_mobile/features/patrol/domain/usecases/record_finding_usecase.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/record_patrol_event_usecase.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/scan_checkpoint_usecase.dart';
 import 'package:secpat_mobile/features/patrol/domain/usecases/start_patrol_usecase.dart';
@@ -24,10 +26,12 @@ class PatrolBloc extends Bloc<PatrolEvent, PatrolState> {
   final CompletePatrolUseCase _completePatrolUseCase;
   final RecordPatrolEventUseCase _recordPatrolEventUseCase;
   final RecordChecklistUseCase _recordChecklistUseCase;
+  final RecordFindingUseCase _recordFindingUseCase;
   final GetActivePatrolSessionUseCase _getActivePatrolSessionUseCase;
   final WatchActivePatrolSessionUseCase _watchActivePatrolSessionUseCase;
   final GetRouteCheckpointsUseCase _getRouteCheckpointsUseCase;
   final GetPatrolEventsUseCase _getPatrolEventsUseCase;
+  final GetPatrolFindingsUseCase _getPatrolFindingsUseCase;
   final ScanCheckpointUseCase _scanCheckpointUseCase;
   final TakeCheckpointPhotoUseCase _takePhotoUseCase;
   final TakeSelfieUseCase _takeSelfieUseCase;
@@ -41,10 +45,12 @@ class PatrolBloc extends Bloc<PatrolEvent, PatrolState> {
     required CompletePatrolUseCase completePatrolUseCase,
     required RecordPatrolEventUseCase recordPatrolEventUseCase,
     required RecordChecklistUseCase recordChecklistUseCase,
+    required RecordFindingUseCase recordFindingUseCase,
     required GetActivePatrolSessionUseCase getActivePatrolSessionUseCase,
     required WatchActivePatrolSessionUseCase watchActivePatrolSessionUseCase,
     required GetRouteCheckpointsUseCase getRouteCheckpointsUseCase,
     required GetPatrolEventsUseCase getPatrolEventsUseCase,
+    required GetPatrolFindingsUseCase getPatrolFindingsUseCase,
     required ScanCheckpointUseCase scanCheckpointUseCase,
     required TakeCheckpointPhotoUseCase takePhotoUseCase,
     required TakeSelfieUseCase takeSelfieUseCase,
@@ -52,10 +58,12 @@ class PatrolBloc extends Bloc<PatrolEvent, PatrolState> {
         _completePatrolUseCase = completePatrolUseCase,
         _recordPatrolEventUseCase = recordPatrolEventUseCase,
         _recordChecklistUseCase = recordChecklistUseCase,
+        _recordFindingUseCase = recordFindingUseCase,
         _getActivePatrolSessionUseCase = getActivePatrolSessionUseCase,
         _watchActivePatrolSessionUseCase = watchActivePatrolSessionUseCase,
         _getRouteCheckpointsUseCase = getRouteCheckpointsUseCase,
         _getPatrolEventsUseCase = getPatrolEventsUseCase,
+        _getPatrolFindingsUseCase = getPatrolFindingsUseCase,
         _scanCheckpointUseCase = scanCheckpointUseCase,
         _takePhotoUseCase = takePhotoUseCase,
         _takeSelfieUseCase = takeSelfieUseCase,
@@ -64,6 +72,7 @@ class PatrolBloc extends Bloc<PatrolEvent, PatrolState> {
     on<CompletePatrolRequested>(_onCompletePatrolRequested);
     on<RecordPatrolEventRequested>(_onRecordPatrolEventRequested);
     on<RecordChecklistRequested>(_onRecordChecklistRequested);
+    on<RecordFindingRequested>(_onRecordFindingRequested);
     on<ScanQrRequested>(_onScanQrRequested);
     on<CaptureCheckpointMediaRequested>(_onCaptureCheckpointMediaRequested);
     on<ActivePatrolSessionLoaded>(_onActivePatrolSessionLoaded);
@@ -168,6 +177,36 @@ class PatrolBloc extends Bloc<PatrolEvent, PatrolState> {
     }
   }
 
+  Future<void> _onRecordFindingRequested(
+    RecordFindingRequested event,
+    Emitter<PatrolState> emit,
+  ) async {
+    try {
+      final finding = await _recordFindingUseCase(
+        patrolSessionId: event.patrolSessionId,
+        checkpointId: event.checkpointId,
+        note: event.note,
+        urgency: event.urgency,
+        handlingStatus: event.handlingStatus,
+        resolutionNote: event.resolutionNote,
+        occurredAt: event.occurredAt,
+        photos: event.photos,
+        resolutionPhotos: event.resolutionPhotos,
+      );
+      final current = state;
+      if (current is PatrolActive) {
+        emit(PatrolActive(
+          patrolSession: current.patrolSession,
+          routeCheckpoints: current.routeCheckpoints,
+          completedEvents: current.completedEvents,
+          findings: [...current.findings, finding],
+        ));
+      }
+    } catch (e) {
+      emit(PatrolError('Menyimpan temuan gagal: $e'));
+    }
+  }
+
   Future<void> _onScanQrRequested(
     ScanQrRequested event,
     Emitter<PatrolState> emit,
@@ -256,6 +295,7 @@ class PatrolBloc extends Bloc<PatrolEvent, PatrolState> {
         patrolSession: current.patrolSession,
         routeCheckpoints: current.routeCheckpoints,
         completedEvents: List.from(_cachedEvents),
+        findings: current.findings,
       ));
     } else if (current is PatrolScanResultState) {
       emit(PatrolActive(
@@ -282,11 +322,13 @@ class PatrolBloc extends Bloc<PatrolEvent, PatrolState> {
         final routeCheckpoints = await _getRouteCheckpointsUseCase(patrolSession.routeId);
         _cachedRouteCheckpoints = routeCheckpoints;
         _cachedEvents = await _getPatrolEventsUseCase(patrolSession.id);
+        final findings = await _getPatrolFindingsUseCase(patrolSession.id);
 
         emit(PatrolActive(
           patrolSession: patrolSession,
           routeCheckpoints: routeCheckpoints,
           completedEvents: List.from(_cachedEvents),
+          findings: findings,
         ));
       }
     } catch (e) {

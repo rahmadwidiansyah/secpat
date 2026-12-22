@@ -19,6 +19,7 @@ import 'package:secpat_mobile/features/patrol/presentation/bloc/patrol_bloc.dart
 import 'package:secpat_mobile/features/patrol/presentation/bloc/patrol_event.dart';
 import 'package:secpat_mobile/features/patrol/presentation/bloc/patrol_state.dart';
 import 'package:secpat_mobile/features/patrol/presentation/widgets/checkpoint_camera_screen.dart';
+import 'package:secpat_mobile/features/patrol/presentation/widgets/finding_form_sheet.dart';
 import 'package:secpat_mobile/core/theme/app_theme.dart';
 import 'package:secpat_mobile/core/widgets/photo_preview.dart';
 
@@ -577,6 +578,14 @@ class _QrScannerScreenState extends State<QrScannerScreen>
     final notes = <String, TextEditingController>{
       for (final item in valid.checklistItems) item.itemKey: TextEditingController(),
     };
+    final urgencies = <String, String>{};
+    final handlingStatuses = <String, String>{};
+    final resolutionNotes = <String, TextEditingController>{
+      for (final item in valid.checklistItems)
+        item.itemKey: TextEditingController(),
+    };
+    final findingPhotos = <String, List<CapturedPhoto>>{};
+    final resolutionPhotos = <String, List<CapturedPhoto>>{};
     final photos = <CapturedPhoto>[];
     String? photoUnavailableReason;
     var errors = <String>[];
@@ -599,6 +608,14 @@ class _QrScannerScreenState extends State<QrScannerScreen>
                           label: item.label,
                           result: results[item.itemKey]!,
                           note: notes[item.itemKey]?.text,
+                          urgency: urgencies[item.itemKey],
+                          handlingStatus:
+                              handlingStatuses[item.itemKey] ?? 'open',
+                          resolutionNote:
+                              resolutionNotes[item.itemKey]?.text,
+                          photos: findingPhotos[item.itemKey] ?? const [],
+                          resolutionPhotos:
+                              resolutionPhotos[item.itemKey] ?? const [],
                         ),
                   ],
                   photos: List.of(photos),
@@ -616,6 +633,26 @@ class _QrScannerScreenState extends State<QrScannerScreen>
               );
               if (captured == null || captured.isEmpty) return;
               setSheetState(() => photos.addAll(captured));
+            }
+
+            Future<void> addFindingPhoto(
+              String itemKey, {
+              required bool resolution,
+            }) async {
+              final captured = await Navigator.push<List<CapturedPhoto>>(
+                context,
+                SlidePageRoute(
+                  builder: (_) => CheckpointCameraScreen(
+                    title: resolution ? 'Foto sesudah' : 'Foto temuan',
+                  ),
+                ),
+              );
+              if (captured == null || captured.isEmpty) return;
+              setSheetState(() {
+                final target =
+                    resolution ? resolutionPhotos : findingPhotos;
+                target.putIfAbsent(itemKey, () => []).addAll(captured);
+              });
             }
 
             final glass = GlassColors.of(sheetContext);
@@ -712,6 +749,120 @@ class _QrScannerScreenState extends State<QrScannerScreen>
                                     border: OutlineInputBorder(),
                                   ),
                                   maxLines: 2,
+                                ),
+                                const SizedBox(height: 10),
+                                Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: Text(
+                                    'Urgensi temuan',
+                                    style: Theme.of(sheetContext)
+                                        .textTheme
+                                        .labelLarge,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Wrap(
+                                  spacing: 8,
+                                  children: [
+                                    for (final option
+                                        in findingUrgencyLabels.entries)
+                                      ChoiceChip(
+                                        label: Text(option.value),
+                                        selected:
+                                            urgencies[item.itemKey] ==
+                                                option.key,
+                                        onSelected: (_) => setSheetState(
+                                          () => urgencies[item.itemKey] =
+                                              option.key,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                Wrap(
+                                  spacing: 8,
+                                  children: [
+                                    ChoiceChip(
+                                      label: const Text('Belum ditangani'),
+                                      selected:
+                                          (handlingStatuses[item.itemKey] ??
+                                                  'open') ==
+                                              'open',
+                                      onSelected: (_) => setSheetState(
+                                        () => handlingStatuses[item.itemKey] =
+                                            'open',
+                                      ),
+                                    ),
+                                    ChoiceChip(
+                                      label: const Text(
+                                        'Sudah ditangani langsung',
+                                      ),
+                                      selected:
+                                          handlingStatuses[item.itemKey] ==
+                                              'resolved',
+                                      onSelected: (_) => setSheetState(
+                                        () => handlingStatuses[item.itemKey] =
+                                            'resolved',
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                if (handlingStatuses[item.itemKey] ==
+                                    'resolved') ...[
+                                  const SizedBox(height: 8),
+                                  TextField(
+                                    controller: resolutionNotes[item.itemKey],
+                                    decoration: const InputDecoration(
+                                      labelText: 'Catatan penyelesaian',
+                                      border: OutlineInputBorder(),
+                                    ),
+                                    maxLines: 2,
+                                  ),
+                                ],
+                                const SizedBox(height: 8),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: [
+                                    OutlinedButton.icon(
+                                      onPressed: () => addFindingPhoto(
+                                        item.itemKey,
+                                        resolution: false,
+                                      ),
+                                      icon: const Icon(
+                                        Icons.photo_camera_outlined,
+                                        size: 18,
+                                      ),
+                                      label: Text(
+                                        (findingPhotos[item.itemKey]
+                                                    ?.length ??
+                                                0) ==
+                                            0
+                                            ? 'Foto temuan'
+                                            : 'Foto temuan (${findingPhotos[item.itemKey]!.length})',
+                                      ),
+                                    ),
+                                    if (handlingStatuses[item.itemKey] ==
+                                        'resolved')
+                                      OutlinedButton.icon(
+                                        onPressed: () => addFindingPhoto(
+                                          item.itemKey,
+                                          resolution: true,
+                                        ),
+                                        icon: const Icon(
+                                          Icons.photo_outlined,
+                                          size: 18,
+                                        ),
+                                        label: Text(
+                                          (resolutionPhotos[item.itemKey]
+                                                      ?.length ??
+                                                  0) ==
+                                              0
+                                              ? 'Foto sesudah'
+                                              : 'Foto sesudah (${resolutionPhotos[item.itemKey]!.length})',
+                                        ),
+                                      ),
+                                  ],
                                 ),
                               ],
                               const Divider(height: 24),
@@ -906,6 +1057,12 @@ class _QrScannerScreenState extends State<QrScannerScreen>
                                     for (final entry in notes.entries)
                                       entry.key: entry.value.text,
                                   },
+                                  urgencies: urgencies,
+                                  handlingStatuses: handlingStatuses,
+                                  resolutionNotes: {
+                                    for (final entry in resolutionNotes.entries)
+                                      entry.key: entry.value.text,
+                                  },
                                 );
                                 if (found.isNotEmpty) {
                                   setSheetState(() => errors = found);
@@ -938,6 +1095,9 @@ class _QrScannerScreenState extends State<QrScannerScreen>
 
     sheet.whenComplete(() {
       for (final controller in notes.values) {
+        controller.dispose();
+      }
+      for (final controller in resolutionNotes.values) {
         controller.dispose();
       }
     });

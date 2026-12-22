@@ -38,6 +38,7 @@ void main() {
         items: items,
         results: {'pintu': 'fail'},
         notes: {'pintu': '   '},
+        urgencies: {'pintu': 'low'},
       ),
       ['Catatan temuan untuk Label pintu wajib diisi.'],
     );
@@ -46,6 +47,51 @@ void main() {
         items: items,
         results: {'pintu': 'fail'},
         notes: {'pintu': 'Kunci rusak'},
+        urgencies: {'pintu': 'low'},
+      ),
+      isEmpty,
+    );
+  });
+
+  test('a finding requires an urgency', () {
+    expect(
+      validateChecklistAnswers(
+        items: items,
+        results: {'pintu': 'fail'},
+        notes: {'pintu': 'Kunci rusak'},
+      ),
+      ['Urgensi temuan untuk Label pintu wajib dipilih.'],
+    );
+    expect(
+      validateChecklistAnswers(
+        items: items,
+        results: {'pintu': 'fail'},
+        notes: {'pintu': 'Kunci rusak'},
+        urgencies: {'pintu': 'high'},
+      ),
+      isEmpty,
+    );
+  });
+
+  test('a resolved finding requires a resolution note', () {
+    expect(
+      validateChecklistAnswers(
+        items: items,
+        results: {'pintu': 'fail'},
+        notes: {'pintu': 'Kunci rusak'},
+        urgencies: {'pintu': 'high'},
+        handlingStatuses: {'pintu': 'resolved'},
+      ),
+      ['Catatan penyelesaian untuk Label pintu wajib diisi.'],
+    );
+    expect(
+      validateChecklistAnswers(
+        items: items,
+        results: {'pintu': 'fail'},
+        notes: {'pintu': 'Kunci rusak'},
+        urgencies: {'pintu': 'high'},
+        handlingStatuses: {'pintu': 'resolved'},
+        resolutionNotes: {'pintu': 'Kunci diganti'},
       ),
       isEmpty,
     );

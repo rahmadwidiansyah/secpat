@@ -47,6 +47,27 @@ describe('PatrolDetailPage contract', () => {
     }
   });
 
+  it('groups findings and promotes only open unpromoted ones', () => {
+    for (const token of [
+      'Temuan',
+      'findings',
+      'promotePatrolFinding',
+      'can_promote',
+      'photo_count',
+      'resolution_note',
+      'report_number',
+      'Rendah',
+      'Sedang',
+      'Tinggi',
+      'Darurat',
+      'Belum ditangani',
+      'Sudah ditangani',
+      'Promosikan ke insiden',
+    ]) {
+      expect(page).toContain(token);
+    }
+  });
+
   it('is routed from the monitor list', () => {
     expect(router).toContain('admin/patrol/:id');
     expect(monitor).toContain('admin/patrol/');

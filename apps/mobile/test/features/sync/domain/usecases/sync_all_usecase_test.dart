@@ -153,6 +153,15 @@ class _FakeSyncRemoteDataSource implements SyncRemoteDataSource {
   }
 
   @override
+  Future<Map<String, dynamic>> createPatrolFinding({
+    required String patrolSessionId,
+    required Map<String, dynamic> payload,
+  }) async {
+    calls.add('finding.create');
+    return {'id': 'server-finding-1'};
+  }
+
+  @override
   Future<void> acknowledgeIncident(String serverIncidentId, {String? note}) async {
     calls.add('incident.acknowledge');
   }

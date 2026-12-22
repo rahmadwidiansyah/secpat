@@ -10,10 +10,12 @@ import 'package:secpat_mobile/features/duty/presentation/bloc/duty_state.dart';
 import 'package:secpat_mobile/features/patrol/domain/entities/patrol_session.dart';
 import 'package:secpat_mobile/features/patrol/domain/entities/patrol_event.dart'
     as domain_patrol;
+import 'package:secpat_mobile/features/patrol/domain/entities/patrol_finding.dart';
 import 'package:secpat_mobile/features/patrol/domain/entities/route_checkpoint.dart';
 import 'package:secpat_mobile/features/patrol/presentation/bloc/patrol_bloc.dart';
 import 'package:secpat_mobile/features/patrol/presentation/bloc/patrol_event.dart';
 import 'package:secpat_mobile/features/patrol/presentation/bloc/patrol_state.dart';
+import 'package:secpat_mobile/features/patrol/presentation/widgets/finding_form_sheet.dart';
 import 'package:secpat_mobile/features/patrol/presentation/widgets/qr_scanner_widget.dart';
 import 'package:secpat_mobile/core/theme/app_theme.dart';
 import 'package:secpat_mobile/core/widgets/glass_card.dart';
@@ -154,8 +156,9 @@ class _PatrolScreenState extends State<PatrolScreen> {
                   patrolSession: final session,
                   routeCheckpoints: final checkpoints,
                   completedEvents: final events,
+                  findings: final findings,
                 ) =>
-                  _buildActive(session, checkpoints, events),
+                  _buildActive(session, checkpoints, events, findings),
                 PatrolCompleteProgress() => _buildCompleteProgress(),
                 PatrolCompleted(patrolSession: final session) =>
                   _buildCompleted(session),
@@ -264,8 +267,9 @@ class _PatrolScreenState extends State<PatrolScreen> {
   Widget _buildActive(
     PatrolSession session,
     List<RouteCheckpoint> checkpoints,
-    List<domain_patrol.PatrolEvent> events,
-  ) {
+    List<domain_patrol.PatrolEvent> events, [
+    List<PatrolFinding> findings = const [],
+  ]) {
     final glass = GlassColors.of(context);
     final requiredCheckpoints = checkpoints
         .where((checkpoint) => checkpoint.isRequired)
@@ -480,6 +484,23 @@ class _PatrolScreenState extends State<PatrolScreen> {
                 ),
               );
             },
+          ),
+        ),
+
+        // Manual finding outside a checkpoint
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: OutlinedButton.icon(
+            onPressed: () => _recordFinding(session),
+            icon: const Icon(Icons.report_problem_outlined),
+            label: Text(
+              findings.isEmpty
+                  ? 'Catat Temuan'
+                  : 'Catat Temuan (${findings.length} tercatat)',
+            ),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(double.infinity, 48),
+            ),
           ),
         ),
 
@@ -701,6 +722,30 @@ class _PatrolScreenState extends State<PatrolScreen> {
     return '${dateTime.day.toString().padLeft(2, '0')}/${dateTime.month.toString().padLeft(2, '0')}/${dateTime.year} ${dateTime.hour.toString().padLeft(2, '0')}:${dateTime.minute.toString().padLeft(2, '0')}';
   }
 
+  Future<void> _recordFinding(
+    PatrolSession session, {
+    String? checkpointId,
+    String? checkpointLabel,
+  }) async {
+    final draft = await showFindingFormSheet(
+      context,
+      title: 'Catat Temuan',
+      subtitle: checkpointLabel,
+    );
+    if (draft == null || !mounted) return;
+    context.read<PatrolBloc>().add(RecordFindingRequested(
+          patrolSessionId: session.id,
+          checkpointId: checkpointId,
+          note: draft.note,
+          urgency: draft.urgency,
+          handlingStatus: draft.handlingStatus,
+          resolutionNote: draft.resolutionNote,
+          occurredAt: DateTime.now(),
+          photos: draft.photos,
+          resolutionPhotos: draft.resolutionPhotos,
+        ));
+  }
+
   void _showCheckpointDialog(RouteCheckpoint rc, PatrolSession session) {
     showDialog(
       context: context,
@@ -716,6 +761,18 @@ class _PatrolScreenState extends State<PatrolScreen> {
           ],
         ),
         actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              _recordFinding(
+                session,
+                checkpointId: rc.checkpointId,
+                checkpointLabel:
+                    'Checkpoint ${rc.sequenceOrder}: ${rc.displayName}',
+              );
+            },
+            child: const Text('Catat Temuan'),
+          ),
           TextButton(
             onPressed: () => Navigator.pop(context),
             child: const Text('Batal'),

@@ -172,6 +172,10 @@ class MediaUploadCoordinator {
   }
 
   static String _resolveRole(String eventType, String attachmentType) {
+    if (attachmentType == 'finding_photo') return 'finding_photo';
+    if (attachmentType == 'finding_resolution_photo') {
+      return 'finding_resolution_photo';
+    }
     if (eventType == 'incident.created') return 'incident_photo';
     if (attachmentType == 'selfie') return 'random_selfie';
     return 'checkpoint_photo';

@@ -185,6 +185,12 @@ abstract class SyncRemoteDataSource {
   // Insiden (REST, bukan batch /sync)
   Future<String> createIncident(Map<String, dynamic> payload, List<String> mediaIds);
 
+  // Temuan patroli (REST, idempoten lewat finding_id)
+  Future<Map<String, dynamic>> createPatrolFinding({
+    required String patrolSessionId,
+    required Map<String, dynamic> payload,
+  });
+
   Future<void> acknowledgeIncident(String serverIncidentId, {String? note});
 
   // Verifikasi wajah (REST, bukan batch /sync)
@@ -383,6 +389,18 @@ class SyncRemoteDataSourceImpl implements SyncRemoteDataSource {
       data: {...payload, 'media_ids': mediaIds},
     );
     return _data(response.data)['id'] as String;
+  }
+
+  @override
+  Future<Map<String, dynamic>> createPatrolFinding({
+    required String patrolSessionId,
+    required Map<String, dynamic> payload,
+  }) async {
+    final response = await _apiClient.post(
+      '/api/v1/patrol-sessions/$patrolSessionId/findings',
+      data: payload,
+    );
+    return _data(response.data);
   }
 
   @override

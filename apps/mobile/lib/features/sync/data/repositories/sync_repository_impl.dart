@@ -8,6 +8,7 @@ import 'package:secpat_mobile/core/database/dao/duty_sessions_dao.dart';
 import 'package:secpat_mobile/core/database/dao/incidents_dao.dart';
 import 'package:secpat_mobile/core/database/dao/schedules_dao.dart';
 import 'package:secpat_mobile/core/database/dao/outbox_dao.dart';
+import 'package:secpat_mobile/core/database/dao/patrol_findings_dao.dart';
 import 'package:secpat_mobile/core/database/dao/sync_state_dao.dart';
 import 'package:secpat_mobile/core/network/friendly_error.dart';
 import 'package:uuid/uuid.dart';
@@ -39,6 +40,7 @@ class SyncRepositoryImpl implements SyncRepository {
     'duty.ended',
     'duty.completed',
   };
+  static const _supportedFindingCreateEvents = {'patrol.finding_created'};
   static const _supportedIncidentCreateEvents = {'incident.created'};
   static const _supportedIncidentAckEvents = {'incident.acknowledged'};
   static const _supportedIncidentBroadcastEvents = {'incident.urgent_broadcast'};
@@ -55,6 +57,7 @@ class SyncRepositoryImpl implements SyncRepository {
   final UrgentIncidentPuller? _urgentIncidentPuller;
   final IncidentPuller? _incidentPuller;
   final IncidentsDao? _incidentsDao;
+  final PatrolFindingsDao? _patrolFindingsDao;
   final DutySessionsDao? _dutySessionsDao;
   final AssignmentsDao? _assignmentsDao;
   final Future<void> Function()? _presenceHeartbeat;
@@ -75,6 +78,7 @@ class SyncRepositoryImpl implements SyncRepository {
     UrgentIncidentPuller? urgentIncidentPuller,
     IncidentPuller? incidentPuller,
     IncidentsDao? incidentsDao,
+    PatrolFindingsDao? patrolFindingsDao,
     DutySessionsDao? dutySessionsDao,
     AssignmentsDao? assignmentsDao,
     Future<void> Function()? presenceHeartbeat,
@@ -88,6 +92,7 @@ class SyncRepositoryImpl implements SyncRepository {
         _urgentIncidentPuller = urgentIncidentPuller,
         _incidentPuller = incidentPuller,
         _incidentsDao = incidentsDao,
+        _patrolFindingsDao = patrolFindingsDao,
         _dutySessionsDao = dutySessionsDao,
         _assignmentsDao = assignmentsDao,
         _presenceHeartbeat = presenceHeartbeat,
@@ -343,6 +348,9 @@ class SyncRepositoryImpl implements SyncRepository {
               eventMapChanged = true;
             }
             await markSynced(item.entry);
+            if (item.entry.eventType == 'patrol.checklist') {
+              await _markChecklistFindingsSynced(item.entry);
+            }
           } else if (status == 'rejected') {
             await markRejected(item.entry, errorCode ?? 'REJECTED', code: errorCode);
           } else if (status == 'retryable_error' || retryableFlag) {
@@ -725,6 +733,92 @@ class SyncRepositoryImpl implements SyncRepository {
         continue;
       }
 
+      if (_supportedFindingCreateEvents.contains(type)) {
+        final payload = _tryPayload(entry);
+        if (payload == null) {
+          await markRejected(entry, 'INVALID_EVENT_JSON');
+          continue;
+        }
+
+        final localFindingId = _string(payload['finding_id']);
+        if (localFindingId == null) {
+          await markRejected(entry, 'MISSING_FINDING_ID');
+          continue;
+        }
+
+        final findingIdMap = await _readIdMap('patrol_finding_id_map');
+        if (findingIdMap.containsKey(localFindingId)) {
+          await markSynced(entry);
+          continue;
+        }
+
+        final localPatrolId = _string(payload['patrol_session_id']);
+        final serverPatrolId =
+            localPatrolId == null ? null : patrolIdMap[localPatrolId];
+        if (serverPatrolId == null) {
+          await markRetry(entry, 'MISSING_PATROL_SESSION_ID_MAPPING');
+          continue;
+        }
+
+        final coordinator = _mediaUploadCoordinator;
+        if (coordinator != null) {
+          await coordinator.processUploadsForOutbox(entry.id);
+          final uploads = await coordinator.uploadsForOutbox(entry.id);
+          final unfinished =
+              uploads.where((u) => u.status != 'completed').toList();
+          if (unfinished.isNotEmpty) {
+            await markRetry(entry, 'FINDING_MEDIA_PENDING');
+            continue;
+          }
+        }
+
+        try {
+          final body = <String, dynamic>{
+            for (final key in const [
+              'finding_id',
+              'checkpoint_id',
+              'note',
+              'urgency',
+              'handling_status',
+              'resolution_note',
+              'occurred_at_device',
+              'latitude',
+              'longitude',
+              'gps_accuracy_m',
+              'photo_media_ids',
+              'resolution_photo_media_ids',
+            ])
+              if (payload[key] != null) key: payload[key],
+          };
+          final result = await _remoteDataSource.createPatrolFinding(
+            patrolSessionId: serverPatrolId,
+            payload: body,
+          );
+          final serverFindingId = _string(result['id']);
+          if (serverFindingId == null) {
+            await markRetry(entry, 'NO_SERVER_FINDING_ID');
+            continue;
+          }
+          findingIdMap[localFindingId] = serverFindingId;
+          await _writeIdMap('patrol_finding_id_map', findingIdMap);
+          await _patrolFindingsDao?.markSynced(
+            localFindingId,
+            serverFindingId: serverFindingId,
+          );
+          await markSynced(entry);
+        } catch (e) {
+          final status = e is DioException ? e.response?.statusCode : null;
+          if (status != null && status >= 400 && status < 500 && status != 401) {
+            final reason = 'FINDING_CREATE: HTTP_$status';
+            await markRejected(entry, reason);
+            await _patrolFindingsDao?.markRejected(localFindingId, reason);
+          } else {
+            await markRetry(entry, _errorMessage('FINDING_CREATE_FAILED', e));
+          }
+        }
+        continue;
+      }
+
       if (_supportedIncidentCreateEvents.contains(type)) {
         final payload = _tryPayload(entry);
         if (payload == null) {
@@ -877,6 +971,24 @@ class SyncRepositoryImpl implements SyncRepository {
       rejected: rejected,
       retryable: retryable,
     );
+  }
+
+  /// A checklist event carries its fail findings inline; once the event is
+  /// accepted their local history rows are no longer pending.
+  Future<void> _markChecklistFindingsSynced(OutboxData entry) async {
+    final dao = _patrolFindingsDao;
+    if (dao == null) return;
+    final payload = _tryPayload(entry);
+    final results = payload?['results'];
+    if (results is! List) return;
+    final ids = <String>[];
+    for (final item in results) {
+      if (item is Map) {
+        final id = _string(item['finding_id']);
+        if (id != null) ids.add(id);
+      }
+    }
+    await dao.markSyncedByIds(ids);
   }
 
   Future<void> _setIncidentAcknowledgement(

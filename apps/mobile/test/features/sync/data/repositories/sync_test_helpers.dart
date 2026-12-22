@@ -115,6 +115,13 @@ class FakeSyncRemote implements SyncRemoteDataSource {
   ) => throw UnimplementedError();
 
   @override
+  Future<Map<String, dynamic>> createPatrolFinding({
+    required String patrolSessionId,
+    required Map<String, dynamic> payload,
+  }) async =>
+      {'id': 'server-finding-${payload['finding_id']}'};
+
+  @override
   Future<void> acknowledgeIncident(String serverIncidentId, {String? note}) =>
       throw UnimplementedError();
 

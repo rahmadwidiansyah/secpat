@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 import 'package:secpat_mobile/features/patrol/domain/entities/patrol_session.dart';
 import 'package:secpat_mobile/features/patrol/domain/entities/patrol_event.dart';
+import 'package:secpat_mobile/features/patrol/domain/entities/patrol_finding.dart';
 import 'package:secpat_mobile/features/patrol/domain/entities/route_checkpoint.dart';
 import 'package:secpat_mobile/features/patrol/domain/entities/scan_result.dart';
 
@@ -27,15 +28,18 @@ class PatrolActive extends PatrolState {
   final PatrolSession patrolSession;
   final List<RouteCheckpoint> routeCheckpoints;
   final List<PatrolEvent> completedEvents;
+  final List<PatrolFinding> findings;
 
   const PatrolActive({
     required this.patrolSession,
     required this.routeCheckpoints,
     required this.completedEvents,
+    this.findings = const [],
   });
 
   @override
-  List<Object?> get props => [patrolSession, routeCheckpoints, completedEvents];
+  List<Object?> get props =>
+      [patrolSession, routeCheckpoints, completedEvents, findings];
 
   // Helper to check if a checkpoint is completed
   bool isCheckpointCompleted(String checkpointId) {

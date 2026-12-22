@@ -1,6 +1,7 @@
 import '../entities/checkpoint.dart';
 import '../entities/checklist_item.dart';
 import '../entities/patrol_event.dart';
+import '../entities/patrol_finding.dart';
 import '../entities/patrol_session.dart';
 import '../entities/route.dart';
 import '../entities/route_checkpoint.dart';
@@ -53,6 +54,20 @@ abstract class PatrolRepository {
     required DateTime checkedAt,
   });
   Future<void> savePatrolEvent(PatrolEvent event);
+
+  // Patrol Findings
+  Future<PatrolFinding> recordFinding({
+    required String patrolSessionId,
+    String? checkpointId,
+    required String note,
+    required String urgency,
+    required String handlingStatus,
+    String? resolutionNote,
+    required DateTime occurredAt,
+    List<CapturedPhoto> photos,
+    List<CapturedPhoto> resolutionPhotos,
+  });
+  Future<List<PatrolFinding>> getFindings(String patrolSessionId);
 
   // Checkpoints
   Future<Checkpoint?> getCheckpoint(String id);

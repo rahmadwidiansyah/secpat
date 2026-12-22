@@ -23,6 +23,7 @@ class EventIngestionService
     public function __construct(
         private readonly SyncChangeRecorder $changes,
         private readonly PatrolSessionService $patrolSessions,
+        private readonly PatrolFindingService $findings,
     ) {}
 
     /**
@@ -412,6 +413,7 @@ class EventIngestionService
     ): array {
         $result = DB::transaction(function () use ($actor, $device, $session, $sessionCheckpoint, $data, $occurredAt, $hash) {
             $results = $data['data']['results'] ?? [];
+            $gps = is_array($data['data']['gps'] ?? null) ? $data['data']['gps'] : [];
 
             foreach ($results as $result) {
                 $item = CheckpointChecklistItem::query()
@@ -419,7 +421,7 @@ class EventIngestionService
                     ->where('item_key', $result['item_key'])
                     ->first();
 
-                PatrolChecklistResult::updateOrCreate(
+                $checklistResult = PatrolChecklistResult::updateOrCreate(
                     [
                         'session_checkpoint_id' => $sessionCheckpoint->id,
                         'checklist_item_id' => $item?->id,
@@ -432,6 +434,19 @@ class EventIngestionService
                         'checked_at_device' => $occurredAt,
                     ],
                 );
+
+                if (($result['result'] ?? null) === 'fail') {
+                    $this->findings->createFromChecklistFail(
+                        $actor,
+                        $device,
+                        $session,
+                        $sessionCheckpoint,
+                        $checklistResult,
+                        $result,
+                        $occurredAt,
+                        $gps,
+                    );
+                }
             }
 
             $event = $this->persistEvent($actor, $device, $session, $data, [

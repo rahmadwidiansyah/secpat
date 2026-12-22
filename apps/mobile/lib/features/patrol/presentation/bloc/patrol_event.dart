@@ -10,6 +10,43 @@ sealed class PatrolEvent extends Equatable {
   List<Object?> get props => [];
 }
 
+class RecordFindingRequested extends PatrolEvent {
+  final String patrolSessionId;
+  final String? checkpointId;
+  final String note;
+  final String urgency;
+  final String handlingStatus;
+  final String? resolutionNote;
+  final DateTime occurredAt;
+  final List<CapturedPhoto> photos;
+  final List<CapturedPhoto> resolutionPhotos;
+
+  const RecordFindingRequested({
+    required this.patrolSessionId,
+    this.checkpointId,
+    required this.note,
+    required this.urgency,
+    required this.handlingStatus,
+    this.resolutionNote,
+    required this.occurredAt,
+    this.photos = const [],
+    this.resolutionPhotos = const [],
+  });
+
+  @override
+  List<Object?> get props => [
+        patrolSessionId,
+        checkpointId,
+        note,
+        urgency,
+        handlingStatus,
+        resolutionNote,
+        occurredAt,
+        photos,
+        resolutionPhotos,
+      ];
+}
+
 class StartPatrolRequested extends PatrolEvent {
   final String dutySessionId;
   final String guardUserId;

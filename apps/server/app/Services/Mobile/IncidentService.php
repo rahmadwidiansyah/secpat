@@ -50,7 +50,7 @@ class IncidentService
     /**
      * @param  array<string, mixed>  $data
      */
-    public function create(User $reporter, array $data): Incident
+    public function create(User $reporter, array $data, ?User $actor = null): Incident
     {
         $priority = $this->resolvePriority($data['priority'] ?? $data['priority_id'] ?? null);
         $category = $this->resolveCategory($data['category'] ?? $data['category_id'] ?? null);
@@ -110,7 +110,7 @@ class IncidentService
         AuditLogger::log('incident.created', $incident, [], [
             'report_number' => $incident->report_number,
             'priority' => $priority?->code,
-        ], $reporter);
+        ], $actor ?? $reporter);
 
         return $incident->fresh(['category', 'priority', 'recipients']);
     }

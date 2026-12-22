@@ -27,6 +27,43 @@ export interface PatrolEventDetail {
   latitude?: number | null; longitude?: number | null; gps_accuracy_m?: number | null;
   payload?: unknown; media: PatrolMedia[]; face_verification?: PatrolFaceVerification | null;
 }
+export interface PatrolFindingPhoto extends PatrolMedia {
+  id: string;
+  media_role: string;
+}
+export interface PatrolFindingIncident {
+  id: string; report_number?: string | null; title: string; status: string;
+}
+export interface PatrolFinding {
+  id: string;
+  client_finding_uuid?: string | null;
+  patrol_session_id: string;
+  duty_session_id?: string | null;
+  source: string;
+  checklist_item_key?: string | null;
+  checkpoint_id?: string | null;
+  session_checkpoint_id?: string | null;
+  checkpoint_name?: string | null;
+  zone_name?: string | null;
+  building_name?: string | null;
+  checkpoint?: {
+    id: string; session_checkpoint_id?: string | null; code: string; name: string;
+    zone_name?: string | null; building_name?: string | null;
+  } | null;
+  note: string;
+  urgency: string;
+  handling_status: string;
+  resolution_note?: string | null;
+  resolved_at?: string | null;
+  occurred_at_device?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  gps_accuracy_m?: number | null;
+  photo_count: number;
+  photos: PatrolFindingPhoto[];
+  can_promote: boolean;
+  incident: PatrolFindingIncident | null;
+}
 export interface PatrolSessionDetail {
   id: string; status: string; guard_user_id: string;
   guard?: { id: string; name: string; username: string } | null;
@@ -38,6 +75,7 @@ export interface PatrolSessionDetail {
   checkpoints: PatrolCheckpointDetail[]; events: PatrolEventDetail[];
   unlinked_media?: PatrolMedia[];
   face_verifications: PatrolFaceVerification[];
+  findings?: PatrolFinding[];
 }
 export interface PatrolSessionRow {
   id: string; guard_user_id: string; route_id: string; status: string; run_number: number;
@@ -56,6 +94,17 @@ export async function listPatrolSessions(params?: PatrolFilters): Promise<Patrol
 
 export async function getPatrolSession(id: string): Promise<PatrolSessionDetail> {
   const { data } = await api.get(`/admin/patrol-sessions/${id}`);
+  return data.data;
+}
+
+/** Promotes an open finding into a linked incident. Admin/supervisor only. */
+export async function promotePatrolFinding(
+  sessionId: string,
+  findingId: string,
+): Promise<PatrolFinding> {
+  const { data } = await api.post(
+    `/admin/patrol-sessions/${sessionId}/findings/${findingId}/promote`,
+  );
   return data.data;
 }
 

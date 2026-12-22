@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
     'report_number', 'reporter_user_id', 'duty_session_id', 'patrol_session_id',
@@ -90,5 +91,10 @@ class Incident extends Model
     public function documents(): HasMany
     {
         return $this->hasMany(IncidentDocument::class);
+    }
+
+    public function finding(): HasOne
+    {
+        return $this->hasOne(PatrolFinding::class);
     }
 }

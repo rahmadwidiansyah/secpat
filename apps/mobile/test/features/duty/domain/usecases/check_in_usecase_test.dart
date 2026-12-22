@@ -16,6 +16,7 @@ import 'package:secpat_mobile/features/patrol/domain/entities/patrol_session.dar
 import 'package:secpat_mobile/features/patrol/domain/entities/route.dart' as domain_route;
 import 'package:secpat_mobile/features/patrol/domain/entities/route_checkpoint.dart' as domain_rcp;
 import 'package:secpat_mobile/features/patrol/domain/entities/checklist_item.dart' as domain_cl;
+import 'package:secpat_mobile/features/patrol/domain/entities/patrol_finding.dart' as domain_finding;
 
 class _FakeDutyRemoteDataSource implements DutyRemoteDataSource {
   @override
@@ -78,6 +79,16 @@ class _FakePatrolLocalDataSource implements PatrolLocalDataSource {
 
   @override
   Future<domain_cp.Checkpoint?> getCheckpoint(String id) => throw UnimplementedError();
+
+  @override
+  Future<void> insertFinding(domain_finding.PatrolFinding finding) =>
+      throw UnimplementedError();
+
+  @override
+  Future<List<domain_finding.PatrolFinding>> getFindings(
+    String patrolSessionId,
+  ) =>
+      throw UnimplementedError();
 
   @override
   Future<List<domain_cp.Checkpoint>> getCheckpointsByRoute(String routeId) => throw UnimplementedError();

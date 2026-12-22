@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
     'duty_session_id', 'guard_user_id', 'assignment_id', 'assignment_route_id', 'route_id',
@@ -68,5 +69,15 @@ class PatrolSession extends Model
     public function faceVerifications(): HasMany
     {
         return $this->hasMany(FaceVerification::class);
+    }
+
+    public function findings(): HasMany
+    {
+        return $this->hasMany(PatrolFinding::class)->orderBy('created_at');
+    }
+
+    public function finding(): HasOne
+    {
+        return $this->hasOne(PatrolFinding::class);
     }
 }

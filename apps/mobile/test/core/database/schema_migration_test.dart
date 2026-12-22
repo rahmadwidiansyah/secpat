@@ -14,8 +14,8 @@ void main() {
       await db.close();
     });
 
-    test('schemaVersion is 10', () {
-      expect(db.schemaVersion, 10);
+    test('schemaVersion is 11', () {
+      expect(db.schemaVersion, 11);
     });
 
     test('assignment_routes table exists after migration', () async {
@@ -88,6 +88,43 @@ void main() {
       expect(columnNames, contains('face_result'));
       expect(columnNames, contains('face_liveness'));
       expect(columnNames, contains('face_model_version'));
+    });
+
+    test('patrol_findings table exists after migration', () async {
+      final tables = await db.customSelect(
+        'SELECT name FROM sqlite_master WHERE type="table" AND name="patrol_findings"',
+      ).get();
+      expect(tables, isNotEmpty);
+    });
+
+    test('patrol_findings has finding columns', () async {
+      final columns = await db.customSelect(
+        'PRAGMA table_info(patrol_findings)',
+      ).get();
+      final columnNames = columns.map((c) => c.data['name'] as String).toSet();
+      expect(columnNames, containsAll(<String>[
+        'id',
+        'patrol_session_id',
+        'checkpoint_id',
+        'source',
+        'note',
+        'urgency',
+        'handling_status',
+        'resolution_note',
+        'resolved_at',
+        'server_finding_id',
+        'sync_status',
+        'occurred_at_device',
+        'created_at',
+      ]));
+    });
+
+    test('media_assets table has patrol_finding_id column', () async {
+      final columns = await db.customSelect(
+        'PRAGMA table_info(media_assets)',
+      ).get();
+      final columnNames = columns.map((c) => c.data['name'] as String).toSet();
+      expect(columnNames, contains('patrol_finding_id'));
     });
 
     test('sync_state table can store new keys', () async {

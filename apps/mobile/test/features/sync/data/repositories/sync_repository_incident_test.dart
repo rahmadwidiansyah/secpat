@@ -132,6 +132,12 @@ class _FakeSyncRemote implements SyncRemoteDataSource {
   }
 
   @override
+  Future<Map<String, dynamic>> createPatrolFinding({
+    required String patrolSessionId,
+    required Map<String, dynamic> payload,
+  }) => throw UnimplementedError();
+
+  @override
   Future<void> acknowledgeIncident(String serverIncidentId, {String? note}) async {
     if (ack403) {
       throw _dio4xx(403, '/incidents/$serverIncidentId/acknowledge',

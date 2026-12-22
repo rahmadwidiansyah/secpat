@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:secpat_mobile/core/database/app_database.dart' as db;
 import 'package:secpat_mobile/core/database/dao/patrol_events_dao.dart';
+import 'package:secpat_mobile/core/database/dao/patrol_findings_dao.dart';
 import 'package:secpat_mobile/core/database/dao/patrol_sessions_dao.dart';
 import 'package:secpat_mobile/core/database/dao/checkpoints_dao.dart';
 import 'package:secpat_mobile/core/database/dao/routes_dao.dart';
@@ -12,6 +13,7 @@ import 'package:secpat_mobile/features/patrol/domain/entities/patrol_session.dar
 import 'package:secpat_mobile/features/patrol/domain/entities/route.dart';
 import 'package:secpat_mobile/features/patrol/domain/entities/route_checkpoint.dart';
 import 'package:secpat_mobile/features/patrol/domain/entities/checklist_item.dart';
+import 'package:secpat_mobile/features/patrol/domain/entities/patrol_finding.dart';
 
 abstract class PatrolLocalDataSource {
   // Patrol Session
@@ -35,6 +37,10 @@ abstract class PatrolLocalDataSource {
   Future<List<domain_patrol.PatrolEvent>> getPatrolEvents(String patrolSessionId);
   Future<domain_patrol.PatrolEvent?> getPatrolEvent(String id);
 
+  // Patrol Findings
+  Future<void> insertFinding(PatrolFinding finding);
+  Future<List<PatrolFinding>> getFindings(String patrolSessionId);
+
   // Checkpoints
   Future<Checkpoint?> getCheckpoint(String id);
   Future<List<Checkpoint>> getCheckpointsByRoute(String routeId);
@@ -55,14 +61,16 @@ class PatrolLocalDataSourceImpl implements PatrolLocalDataSource {
   final CheckpointsDao _checkpointsDao;
   final RoutesDao _routesDao;
   final RouteCheckpointsDao _routeCheckpointsDao;
+  final PatrolFindingsDao? _patrolFindingsDao;
 
   PatrolLocalDataSourceImpl(
     this._patrolSessionsDao,
     this._patrolEventsDao,
     this._checkpointsDao,
     this._routesDao,
-    this._routeCheckpointsDao,
-  );
+    this._routeCheckpointsDao, {
+    PatrolFindingsDao? patrolFindingsDao,
+  }) : _patrolFindingsDao = patrolFindingsDao;
 
   @override
   Future<PatrolSession?> getActivePatrolSession(String guardUserId) async {
@@ -137,6 +145,52 @@ class PatrolLocalDataSourceImpl implements PatrolLocalDataSource {
     final dbEvent = await _patrolEventsDao.getPatrolEvent(id);
     if (dbEvent == null) return null;
     return _mapPatrolEventToEntity(dbEvent);
+  }
+
+  @override
+  Future<void> insertFinding(PatrolFinding finding) async {
+    final dao = _patrolFindingsDao;
+    if (dao == null) throw StateError('PatrolFindingsDao is not configured');
+    await dao.insertFinding(db.PatrolFindingsCompanion.insert(
+      id: finding.id,
+      patrolSessionId: finding.patrolSessionId,
+      checkpointId: Value(finding.checkpointId),
+      source: finding.source,
+      note: finding.note,
+      urgency: finding.urgency,
+      handlingStatus: finding.handlingStatus,
+      resolutionNote: Value(finding.resolutionNote),
+      resolvedAt: Value(finding.resolvedAt),
+      serverFindingId: Value(finding.serverFindingId),
+      syncStatus: Value(finding.syncStatus),
+      occurredAtDevice: finding.occurredAtDevice,
+      createdAt: DateTime.now(),
+    ));
+  }
+
+  @override
+  Future<List<PatrolFinding>> getFindings(String patrolSessionId) async {
+    final dao = _patrolFindingsDao;
+    if (dao == null) throw StateError('PatrolFindingsDao is not configured');
+    final rows = await dao.getFindingsBySession(patrolSessionId);
+    return rows.map(_mapFindingToEntity).toList();
+  }
+
+  PatrolFinding _mapFindingToEntity(db.PatrolFinding row) {
+    return PatrolFinding(
+      id: row.id,
+      patrolSessionId: row.patrolSessionId,
+      checkpointId: row.checkpointId,
+      source: row.source,
+      note: row.note,
+      urgency: row.urgency,
+      handlingStatus: row.handlingStatus,
+      resolutionNote: row.resolutionNote,
+      resolvedAt: row.resolvedAt,
+      serverFindingId: row.serverFindingId,
+      syncStatus: row.syncStatus,
+      occurredAtDevice: row.occurredAtDevice,
+    );
   }
 
   @override

@@ -80,6 +80,12 @@ class _FakeSyncRemote implements SyncRemoteDataSource {
   ) => throw UnimplementedError();
 
   @override
+  Future<Map<String, dynamic>> createPatrolFinding({
+    required String patrolSessionId,
+    required Map<String, dynamic> payload,
+  }) => throw UnimplementedError();
+
+  @override
   Future<void> acknowledgeIncident(String serverIncidentId, {String? note}) =>
       throw UnimplementedError();
 
@@ -170,6 +176,42 @@ void main() {
 
       final asset = await db.mediaAssetsDao.getMediaAsset('media-incident.created');
       expect(asset?.serverMediaId, 'media-incident.created');
+
+      await db.close();
+    });
+
+    test('finding foto -> role finding_photo tanpa owner event', () async {
+      final db = AppDatabase.forTesting();
+      await _seedMedia(
+        db: db,
+        eventType: 'patrol.finding_created',
+        attachmentType: 'finding_photo',
+      );
+      final remote = _FakeSyncRemote();
+      final coordinator = MediaUploadCoordinator(db: db, remoteDataSource: remote);
+
+      await coordinator.processUploadsForOutbox('ob-patrol.finding_created');
+
+      expect(remote.lastCreateRole, 'finding_photo');
+      expect(remote.lastPutRole, 'finding_photo');
+      expect(remote.lastOwnerEventId, isNull);
+
+      await db.close();
+    });
+
+    test('finding foto penyelesaian -> role finding_resolution_photo', () async {
+      final db = AppDatabase.forTesting();
+      await _seedMedia(
+        db: db,
+        eventType: 'patrol.finding_created',
+        attachmentType: 'finding_resolution_photo',
+      );
+      final remote = _FakeSyncRemote();
+      final coordinator = MediaUploadCoordinator(db: db, remoteDataSource: remote);
+
+      await coordinator.processUploadsForOutbox('ob-patrol.finding_created');
+
+      expect(remote.lastCreateRole, 'finding_resolution_photo');
 
       await db.close();
     });

@@ -14,6 +14,7 @@ import 'package:secpat_mobile/features/patrol/data/datasources/patrol_remote_dat
 import 'package:secpat_mobile/features/patrol/domain/entities/checkpoint.dart';
 import 'package:secpat_mobile/features/patrol/domain/entities/checklist_item.dart';
 import 'package:secpat_mobile/features/patrol/domain/entities/patrol_event.dart';
+import 'package:secpat_mobile/features/patrol/domain/entities/patrol_finding.dart';
 import 'package:secpat_mobile/features/patrol/domain/entities/patrol_session.dart';
 import 'package:secpat_mobile/features/patrol/domain/entities/route.dart';
 import 'package:secpat_mobile/features/patrol/domain/entities/route_checkpoint.dart';
@@ -371,7 +372,8 @@ class PatrolRepositoryImpl implements PatrolRepository {
   }
 
   Future<String?> _insertMediaAsset({
-    required String patrolEventId,
+    String? patrolEventId,
+    String? patrolFindingId,
     required String attachmentType,
     String? filePath,
     String? sha256,
@@ -389,8 +391,122 @@ class PatrolRepositoryImpl implements PatrolRepository {
       fileSize: fileSize ?? 0,
       createdAt: DateTime.now(),
       patrolEventId: Value(patrolEventId),
+      patrolFindingId: Value(patrolFindingId),
     ));
     return id;
+  }
+
+  static const _urgencies = {'low', 'medium', 'high', 'urgent'};
+
+  @override
+  Future<PatrolFinding> recordFinding({
+    required String patrolSessionId,
+    String? checkpointId,
+    required String note,
+    required String urgency,
+    required String handlingStatus,
+    String? resolutionNote,
+    required DateTime occurredAt,
+    List<CapturedPhoto> photos = const [],
+    List<CapturedPhoto> resolutionPhotos = const [],
+  }) async {
+    final trimmedNote = note.trim();
+    if (trimmedNote.isEmpty) {
+      throw Exception('FINDING_NOTE_REQUIRED');
+    }
+    if (!_urgencies.contains(urgency)) {
+      throw Exception('FINDING_URGENCY_INVALID');
+    }
+    if (handlingStatus != 'open' && handlingStatus != 'resolved') {
+      throw Exception('FINDING_HANDLING_STATUS_INVALID');
+    }
+
+    final trimmedResolution = resolutionNote?.trim();
+    if (handlingStatus == 'resolved') {
+      if (trimmedResolution == null || trimmedResolution.isEmpty) {
+        throw Exception('RESOLUTION_NOTE_REQUIRED');
+      }
+    } else {
+      if (trimmedResolution != null && trimmedResolution.isNotEmpty) {
+        throw Exception('RESOLUTION_NOTE_NOT_ALLOWED');
+      }
+      if (resolutionPhotos.isNotEmpty) {
+        throw Exception('RESOLUTION_PHOTO_NOT_ALLOWED');
+      }
+    }
+
+    final findingId = _uuid.v7();
+    final finding = PatrolFinding(
+      id: findingId,
+      patrolSessionId: patrolSessionId,
+      checkpointId: checkpointId,
+      source: 'manual',
+      note: trimmedNote,
+      urgency: urgency,
+      handlingStatus: handlingStatus,
+      resolutionNote:
+          handlingStatus == 'resolved' ? trimmedResolution : null,
+      resolvedAt: handlingStatus == 'resolved' ? occurredAt : null,
+      occurredAtDevice: occurredAt,
+    );
+
+    await _localDataSource.insertFinding(finding);
+
+    final photoIds = await _insertFindingPhotos(
+      findingId,
+      'finding_photo',
+      photos,
+    );
+    final resolutionIds = await _insertFindingPhotos(
+      findingId,
+      'finding_resolution_photo',
+      resolutionPhotos,
+    );
+
+    await _addToOutbox(
+      'patrol.finding_created',
+      {
+        'finding_id': findingId,
+        'patrol_session_id': patrolSessionId,
+        if (checkpointId != null) 'checkpoint_id': checkpointId,
+        'note': trimmedNote,
+        'urgency': urgency,
+        'handling_status': handlingStatus,
+        'resolution_note':
+            handlingStatus == 'resolved' ? trimmedResolution : null,
+        'occurred_at_device': occurredAt.toIso8601String(),
+        'photo_media_ids': photoIds,
+        'resolution_photo_media_ids': resolutionIds,
+      },
+      idempotencyKey: findingId,
+      mediaAssetIds: [...photoIds, ...resolutionIds],
+    );
+
+    return finding;
+  }
+
+  Future<List<String>> _insertFindingPhotos(
+    String findingId,
+    String attachmentType,
+    List<CapturedPhoto> photos,
+  ) async {
+    final ids = <String>[];
+    for (final photo in photos) {
+      final assetId = await _insertMediaAsset(
+        patrolFindingId: findingId,
+        attachmentType: attachmentType,
+        filePath: photo.path,
+        sha256: photo.sha256,
+        fileSize: photo.fileSize,
+      );
+      if (assetId != null) ids.add(assetId);
+    }
+    return ids;
+  }
+
+  @override
+  Future<List<PatrolFinding>> getFindings(String patrolSessionId) {
+    return _localDataSource.getFindings(patrolSessionId);
   }
 
   @override
@@ -447,12 +563,69 @@ class PatrolRepositoryImpl implements PatrolRepository {
     required List<ChecklistResult> results,
     required DateTime checkedAt,
   }) async {
-    await _addToOutbox('patrol.checklist', {
-      'patrol_session_id': patrolSessionId,
-      'checkpoint_id': checkpointId,
-      'checked_at': checkedAt.toIso8601String(),
-      'results': results.map((result) => result.toJson()).toList(),
-    });
+    final prepared = <ChecklistResult>[];
+    final mediaAssetIds = <String>[];
+
+    for (final result in results) {
+      if (result.result != 'fail') {
+        prepared.add(result);
+        continue;
+      }
+
+      final note = result.note?.trim() ?? '';
+      if (note.isEmpty) throw Exception('FINDING_NOTE_REQUIRED');
+      final urgency = result.urgency;
+      if (urgency == null || !_urgencies.contains(urgency)) {
+        throw Exception('FINDING_URGENCY_REQUIRED');
+      }
+      final resolutionNote = result.resolutionNote?.trim();
+      if (result.handlingStatus == 'resolved' &&
+          (resolutionNote == null || resolutionNote.isEmpty)) {
+        throw Exception('RESOLUTION_NOTE_REQUIRED');
+      }
+
+      final findingId = result.findingId ?? _uuid.v7();
+      await _localDataSource.insertFinding(PatrolFinding(
+        id: findingId,
+        patrolSessionId: patrolSessionId,
+        checkpointId: checkpointId,
+        source: 'checklist',
+        note: note,
+        urgency: urgency,
+        handlingStatus: result.handlingStatus,
+        resolutionNote:
+            result.handlingStatus == 'resolved' ? resolutionNote : null,
+        resolvedAt:
+            result.handlingStatus == 'resolved' ? checkedAt : null,
+        occurredAtDevice: checkedAt,
+      ));
+
+      final photoIds =
+          await _insertFindingPhotos(findingId, 'finding_photo', result.photos);
+      final resolutionIds = await _insertFindingPhotos(
+        findingId,
+        'finding_resolution_photo',
+        result.resolutionPhotos,
+      );
+      mediaAssetIds.addAll([...photoIds, ...resolutionIds]);
+
+      prepared.add(result.copyWith(
+        findingId: findingId,
+        photoMediaIds: photoIds,
+        resolutionPhotoMediaIds: resolutionIds,
+      ));
+    }
+
+    await _addToOutbox(
+      'patrol.checklist',
+      {
+        'patrol_session_id': patrolSessionId,
+        'checkpoint_id': checkpointId,
+        'checked_at': checkedAt.toIso8601String(),
+        'results': prepared.map((result) => result.toJson()).toList(),
+      },
+      mediaAssetIds: mediaAssetIds,
+    );
   }
 
   @override

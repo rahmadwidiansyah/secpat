@@ -60,4 +60,9 @@ class MediaAsset extends Model
     {
         return $this->hasMany(PatrolEventMedia::class);
     }
+
+    public function patrolFindingLinks(): HasMany
+    {
+        return $this->hasMany(PatrolFindingMedia::class, 'media_asset_id');
+    }
 }
