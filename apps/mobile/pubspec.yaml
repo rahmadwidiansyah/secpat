@@ -1,7 +1,7 @@
 name: secpat_mobile
 description: Security Patrol Management — Android App (Phase 0 PoC)
 publish_to: none
-version: 0.2.1+12
+version: 0.2.2+13
 
 environment:
   sdk: ">=3.13.0 <4.0.0"
