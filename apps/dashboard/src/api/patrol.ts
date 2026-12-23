@@ -65,7 +65,7 @@ export interface PatrolFinding {
   incident: PatrolFindingIncident | null;
 }
 export interface PatrolSessionDetail {
-  id: string; status: string; guard_user_id: string;
+  id: string; status: string; guard_user_id: string; run_number?: number | null;
   guard?: { id: string; name: string; username: string } | null;
   route?: { id: string; code: string; name: string } | null;
   started_at_device?: string | null; started_at_server?: string | null;

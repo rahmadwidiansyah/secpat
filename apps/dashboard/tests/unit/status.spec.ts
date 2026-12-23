@@ -13,6 +13,9 @@ describe('status badge and label helpers', () => {
     expect(statusBadgeClass('rejected')).toBe('badge-red');
     expect(statusBadgeClass('revoked')).toBe('badge-red');
     expect(statusBadgeClass('cancelled')).toBe('badge-red');
+    expect(statusBadgeClass('valid')).toBe('badge-green');
+    expect(statusBadgeClass('warning')).toBe('badge-amber');
+    expect(statusBadgeClass('invalid')).toBe('badge-red');
     expect(statusBadgeClass('unknown_custom')).toBe('badge-neutral');
   });
 
@@ -21,6 +24,14 @@ describe('status badge and label helpers', () => {
     expect(formatStatusLabel('in_progress')).toBe('Dalam proses');
     expect(formatStatusLabel('submitted')).toBe('Terkirim');
     expect(formatStatusLabel('revoked')).toBe('Dicabut');
+    expect(formatStatusLabel('fixed')).toBe('Berurutan');
+    expect(formatStatusLabel('flexible')).toBe('Fleksibel');
+    expect(formatStatusLabel('not_required')).toBe('Tidak diperlukan');
+    expect(formatStatusLabel('inconclusive')).toBe('Tidak konklusif');
+    expect(formatStatusLabel('not_checked')).toBe('Tidak diperiksa');
+    expect(formatStatusLabel('warning')).toBe('Peringatan');
+    expect(formatStatusLabel('valid')).toBe('Valid');
+    expect(formatStatusLabel('pending_server_validation')).toBe('Menunggu validasi server');
     expect(formatStatusLabel('custom_status')).toBe('custom status');
     expect(formatStatusLabel(null)).toBe('-');
   });

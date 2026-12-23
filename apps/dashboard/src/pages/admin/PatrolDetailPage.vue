@@ -3,9 +3,17 @@ import { computed, onMounted, ref } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
 import { ArrowLeft, ChevronLeft, ChevronRight, Copy, Download, Maximize2 } from '@lucide/vue';
 import { api, apiPathFromDownloadPath } from '../../api/client';
-import { getPatrolSession, forceCompletePatrolSession, promotePatrolFinding, type PatrolCheckpointDetail, type PatrolFinding, type PatrolMedia, type PatrolSessionDetail } from '../../api/patrol';
+import {
+  getPatrolSession,
+  forceCompletePatrolSession,
+  promotePatrolFinding,
+  type PatrolCheckpointDetail,
+  type PatrolEventDetail,
+  type PatrolFinding,
+  type PatrolMedia,
+  type PatrolSessionDetail,
+} from '../../api/patrol';
 import { formatDateTime } from '../../lib/datetime';
-import { geotagLabel } from '../../lib/geotag';
 import { formatStatusLabel, statusBadgeClass } from '../../lib/status';
 import AuthorizedImage from '../../components/media/AuthorizedImage.vue';
 import PageTopbar from '../../components/layout/PageTopbar.vue';
@@ -32,6 +40,12 @@ async function load() {
 }
 onMounted(load);
 
+const pageSubtitle = computed(() => {
+  if (!session.value) return 'Checkpoint, temuan, bukti, dan timeline';
+  const parts = [session.value.route?.code, session.value.route?.name].filter(Boolean);
+  return parts.length ? parts.join(' · ') : 'Detail sesi patroli';
+});
+
 // Supervisor safety valve: the guard's device may be stuck (system error), so
 // the round can be closed from here with a mandatory reason.
 const canForceComplete = computed(() => session.value?.status === 'in_progress');
@@ -41,11 +55,59 @@ const forceCompleted = computed(() => {
     ? raw as { reason?: string; by_user_id?: string; at?: string }
     : null;
 });
+
+function durationFromSeconds(totalSeconds: number) {
+  const minutes = Math.max(0, Math.round(totalSeconds / 60));
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return hours > 0 ? `${hours} jam ${rest} menit` : `${rest} menit`;
+}
+
+const durationLabel = computed(() => {
+  const start = session.value?.started_at_server;
+  const end = session.value?.completed_at_server;
+  if (!start) return '-';
+  if (!end) return session.value?.status === 'in_progress' ? 'Sedang berjalan' : '-';
+  const ms = new Date(end).getTime() - new Date(start).getTime();
+  if (Number.isNaN(ms) || ms < 0) return '-';
+  return durationFromSeconds(ms / 1000);
+});
+
+const SUMMARY_LABELS: Record<string, string> = {
+  total_checkpoints: 'Total checkpoint',
+  visited: 'Dikunjungi',
+  skipped: 'Dilewati',
+  exception: 'Eksepsi',
+  pending: 'Menunggu',
+  photo_exceptions: 'Foto tidak tersedia',
+  selfie_exceptions: 'Selfie tidak tersedia',
+  sequence_mode: 'Mode urutan',
+  duration_seconds: 'Durasi',
+};
+const SUMMARY_HIDDEN = new Set([
+  'force_completed',
+  'forced_by_supervisor',
+  'sequence_mode',
+  'duration_seconds',
+]);
+
+function formatSummaryValue(key: string, value: unknown): string {
+  if (typeof value === 'boolean') return value ? 'Ya' : 'Tidak';
+  if (key === 'sequence_mode') return formatStatusLabel(String(value));
+  if (key === 'duration_seconds' && typeof value === 'number') return durationFromSeconds(value);
+  return String(value ?? '-');
+}
+
 const summaryEntries = computed(() =>
-  Object.entries(session.value?.completion_summary ?? {}).filter(
-    ([key, value]) => key !== 'force_completed' && typeof value !== 'object',
-  ),
+  Object.entries(session.value?.completion_summary ?? {})
+    .filter(([key, value]) => !SUMMARY_HIDDEN.has(key) && value !== null && typeof value !== 'object')
+    .map(([key, value]) => ({
+      key,
+      label: SUMMARY_LABELS[key] ?? formatStatusLabel(key),
+      value: formatSummaryValue(key, value),
+    })),
 );
+
 const forceOpen = ref(false);
 const forceReason = ref('');
 const forcing = ref(false);
@@ -78,14 +140,28 @@ async function confirmForceComplete() {
 }
 
 const findings = computed<PatrolFinding[]>(() => session.value?.findings ?? []);
+const openFindings = computed(() =>
+  findings.value.filter((finding) => finding.handling_status !== 'resolved'),
+);
 const URGENCY_LABELS: Record<string, string> = {
   low: 'Rendah',
   medium: 'Sedang',
   high: 'Tinggi',
   urgent: 'Darurat',
 };
+const URGENCY_RANK: Record<string, number> = {
+  urgent: 4,
+  high: 3,
+  medium: 2,
+  low: 1,
+};
 function urgencyLabel(urgency: string) {
   return URGENCY_LABELS[urgency] ?? formatStatusLabel(urgency);
+}
+function urgencyBadgeClass(urgency: string) {
+  if (urgency === 'urgent' || urgency === 'high') return 'badge-red';
+  if (urgency === 'medium') return 'badge-amber';
+  return 'badge-neutral';
 }
 function handlingLabel(status: string) {
   if (status === 'resolved') return 'Sudah ditangani';
@@ -95,6 +171,17 @@ function handlingLabel(status: string) {
 function sourceLabel(source: string) {
   return source === 'checklist' ? 'Checklist' : 'Manual';
 }
+const sortedFindings = computed(() =>
+  [...findings.value].sort((a, b) => {
+    const aOpen = a.handling_status === 'resolved' ? 1 : 0;
+    const bOpen = b.handling_status === 'resolved' ? 1 : 0;
+    if (aOpen !== bOpen) return aOpen - bOpen;
+    const rank = (URGENCY_RANK[b.urgency] ?? 0) - (URGENCY_RANK[a.urgency] ?? 0);
+    if (rank !== 0) return rank;
+    return new Date(b.occurred_at_device ?? 0).getTime()
+      - new Date(a.occurred_at_device ?? 0).getTime();
+  }),
+);
 
 const promotingId = ref<string | null>(null);
 const promoteError = ref<string | null>(null);
@@ -134,9 +221,24 @@ const filteredEvidence = computed(() =>
     ? evidence.value
     : evidence.value.filter(item => item.media_role === evidenceFilter.value),
 );
-function needsReview(item: Evidence) {
-  return item.faceResult === 'failed' || item.faceResult === 'manual_review' || item.faceReviewStatus === 'pending';
+
+function faceNeedsReview(face: { result?: string | null; review_status?: string | null }) {
+  if (face.review_status === 'pending') return true;
+  if (face.review_status === 'reviewed') return false;
+  return face.result === 'failed' || face.result === 'manual_review';
 }
+
+function needsReview(item: Evidence) {
+  return faceNeedsReview({ result: item.faceResult, review_status: item.faceReviewStatus });
+}
+
+function eventNeedsReview(event: PatrolEventDetail) {
+  return event.face_verification ? faceNeedsReview(event.face_verification) : false;
+}
+
+const pendingFaceReviews = computed(() =>
+  (session.value?.face_verifications ?? []).filter((face) => faceNeedsReview(face)),
+);
 
 const evidenceRoles = [
   { value: 'all', label: 'Semua' },
@@ -150,10 +252,12 @@ function evidenceCount(role: string) {
     : evidence.value.filter(item => item.media_role === role).length;
 }
 
-function roleLabel(role: string) {
+function roleLabel(role?: string | null) {
   if (role === 'checkpoint_photo') return 'Foto checkpoint';
   if (role === 'random_selfie') return 'Selfie acak';
-  return role;
+  if (role === 'finding_photo') return 'Foto temuan';
+  if (role === 'finding_resolution_photo') return 'Foto penyelesaian';
+  return role ? role.replace(/_/g, ' ') : 'Bukti belum tertaut';
 }
 
 function shortHash(hash: string) {
@@ -162,20 +266,26 @@ function shortHash(hash: string) {
 
 function gpsLabel(item: { latitude?: number | null; longitude?: number | null; gps_accuracy_m?: number | null }) {
   if (item.latitude == null || item.longitude == null) return 'Tidak tersedia';
-  const accuracy = item.gps_accuracy_m ? ` ±${item.gps_accuracy_m}m` : '';
+  const accuracy = item.gps_accuracy_m != null ? ` ±${item.gps_accuracy_m} m` : '';
   return `${item.latitude}, ${item.longitude}${accuracy}`;
 }
 
-function timeOnly(value?: string | null) {
-  if (!value) return '-';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? '-'
-    : date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+function eventGpsLabel(event: PatrolEventDetail) {
+  if (event.latitude == null || event.longitude == null) return 'tidak tersedia';
+  const accuracy = event.gps_accuracy_m != null ? ` ±${event.gps_accuracy_m} m` : '';
+  return `${event.latitude}, ${event.longitude}${accuracy}`;
 }
 
 const selectedEvidence = ref<Evidence | null>(null);
 const copiedHash = ref<string | null>(null);
+
+function openEventMedia(event: PatrolEventDetail, media: PatrolMedia) {
+  selectedEvidence.value = {
+    ...media,
+    faceResult: event.face_verification?.result ?? null,
+    faceReviewStatus: event.face_verification?.review_status ?? null,
+  };
+}
 
 async function copyHash(hash?: string | null) {
   if (!hash) return;
@@ -199,7 +309,7 @@ async function downloadEvidence(item: PatrolMedia) {
     const url = URL.createObjectURL(data as Blob);
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = `${item.media_role}-${item.id}.${item.mime_type?.split('/')[1] ?? 'bin'}`;
+    anchor.download = `${item.media_role ?? 'bukti'}-${item.media_id ?? item.id}.${item.mime_type?.split('/')[1] ?? 'bin'}`;
     anchor.click();
     URL.revokeObjectURL(url);
   } catch {
@@ -229,17 +339,64 @@ const progressPercent = computed(() =>
   totalCheckpoints.value ? Math.round((visitedCount.value / totalCheckpoints.value) * 100) : 0,
 );
 
-const durationLabel = computed(() => {
-  const start = session.value?.started_at_server;
-  const end = session.value?.completed_at_server;
-  if (!start || !end) return '-';
-  const ms = new Date(end).getTime() - new Date(start).getTime();
-  if (Number.isNaN(ms) || ms < 0) return '-';
-  const minutes = Math.round(ms / 60000);
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  return hours > 0 ? `${hours} jam ${rest} menit` : `${rest} menit`;
+const checkpointStatusSummary = computed(() => {
+  const list = session.value?.checkpoints ?? [];
+  const skipped = list.filter((checkpoint) => checkpoint.status === 'skipped').length;
+  const exception = list.filter((checkpoint) => checkpoint.status === 'exception').length;
+  const pending = list.filter((checkpoint) => checkpoint.status === 'pending').length;
+  const parts: string[] = [];
+  if (skipped) parts.push(`${skipped} dilewati`);
+  if (exception) parts.push(`${exception} eksepsi`);
+  if (pending) parts.push(`${pending} menunggu`);
+  if (!parts.length && list.length && visitedCount.value >= list.length) {
+    return 'Semua checkpoint selesai';
+  }
+  return parts.join(' · ');
 });
+
+const attentionItems = computed(() => {
+  const items: Array<{ target: string; label: string; count: number }> = [];
+  if (openFindings.value.length) {
+    items.push({
+      target: 'findings-section',
+      label: 'Temuan terbuka',
+      count: openFindings.value.length,
+    });
+  }
+  if (pendingFaceReviews.value.length) {
+    items.push({
+      target: 'face-section',
+      label: 'Verifikasi wajah perlu review',
+      count: pendingFaceReviews.value.length,
+    });
+  }
+  const flaggedEvents = (session.value?.events ?? []).filter((event) =>
+    ['warning', 'rejected', 'invalid'].includes(event.validation_status),
+  );
+  if (flaggedEvents.length) {
+    items.push({
+      target: 'timeline-section',
+      label: 'Event perlu dicek',
+      count: flaggedEvents.length,
+    });
+  }
+  const unlinkedCount = session.value?.unlinked_media?.length ?? 0;
+  if (unlinkedCount) {
+    items.push({
+      target: 'unlinked-section',
+      label: 'Bukti belum tertaut',
+      count: unlinkedCount,
+    });
+  }
+  return items;
+});
+
+function jumpToSection(id: string) {
+  const target = document.getElementById(id);
+  if (!target) return;
+  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  target.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+}
 
 const EVENT_TYPE_LABELS: Record<string, string> = {
   session_started: 'Sesi dimulai',
@@ -250,20 +407,35 @@ const EVENT_TYPE_LABELS: Record<string, string> = {
   photo_captured: 'Foto diambil',
   selfie_challenge: 'Tantangan selfie',
   incident_reported: 'Insiden dilaporkan',
+  'patrol.started': 'Patroli dimulai',
+  'patrol.completed': 'Patroli selesai',
+  'patrol.force_completed': 'Dihentikan supervisor',
+  'patrol.checkpoint_scanned': 'Checkpoint dipindai',
+  'patrol.checkpoint_skipped': 'Checkpoint dilewati',
+  'checklist.submitted': 'Checklist dikirim',
+  'patrol.checklist': 'Checklist dikirim',
+  'face.verification_completed': 'Verifikasi wajah lulus',
+  'face.verification_failed': 'Verifikasi wajah gagal',
+  'face.verification_recorded': 'Verifikasi wajah dicatat',
+  'patrol.finding_created': 'Temuan dicatat',
+  'patrol.finding_recorded': 'Temuan dicatat',
+  'patrol.finding_promoted': 'Temuan dipromosikan',
 };
 
-function eventTypeLabel(type: string): string {
-  return EVENT_TYPE_LABELS[type] ?? type.replace(/_/g, ' ');
-}
-
-const VALIDATION_LABELS: Record<string, string> = {
-  valid: 'Valid',
-  invalid: 'Tidak valid',
-  warning: 'Peringatan',
+const FACE_RESULT_EVENT_LABELS: Record<string, string> = {
+  passed: 'Verifikasi wajah lulus',
+  failed: 'Verifikasi wajah gagal',
+  manual_review: 'Verifikasi wajah tinjau manual',
+  unavailable: 'Verifikasi wajah tidak tersedia',
 };
 
-function validationLabel(status: string): string {
-  return VALIDATION_LABELS[status] ?? formatStatusLabel(status);
+function eventTypeLabel(type: string, faceResult?: string | null): string {
+  if (type.startsWith('face.verification') && faceResult && FACE_RESULT_EVENT_LABELS[faceResult]) {
+    return FACE_RESULT_EVENT_LABELS[faceResult];
+  }
+  if (EVENT_TYPE_LABELS[type]) return EVENT_TYPE_LABELS[type];
+  const fallback = type.replace(/[._]+/g, ' ').trim();
+  return fallback ? fallback.charAt(0).toUpperCase() + fallback.slice(1) : '-';
 }
 
 const CHECKLIST_RESULT_LABELS: Record<string, string> = {
@@ -278,6 +450,12 @@ const CHECKLIST_RESULT_LABELS: Record<string, string> = {
 
 function checklistResultLabel(result: string): string {
   return CHECKLIST_RESULT_LABELS[result] ?? formatStatusLabel(result);
+}
+
+function checklistResultClass(result: string) {
+  if (['fail', 'failed', 'no'].includes(result)) return 'result-fail';
+  if (['pass', 'passed', 'ok', 'yes'].includes(result)) return 'result-pass';
+  return '';
 }
 
 const evidenceIndex = computed(() =>
@@ -295,7 +473,7 @@ function stepEvidence(delta: number) {
 
 <template>
   <main>
-    <PageTopbar title="Detail patroli" :subtitle="session ? `${session.route?.code ?? ''} ${session.route?.name ?? ''}` : 'Rincian checkpoint, timeline, dan bukti'">
+    <PageTopbar title="Detail patroli" :subtitle="pageSubtitle">
       <template #actions>
         <RouterLink to="/admin/patrol" class="secondary">
           <ArrowLeft class="icon-xs" aria-hidden="true" /> Kembali ke monitor
@@ -305,16 +483,18 @@ function stepEvidence(delta: number) {
 
     <LoadingState v-if="loading" />
     <ErrorState v-else-if="error" :message="error" @retry="load" />
-    <EmptyState v-else-if="!session" title="Tidak ditemukan" message="Sesi patroli tidak ditemukan." />
+    <EmptyState v-else-if="!session" title="Tidak ditemukan" message="Sesi patroli tidak ditemukan" />
     <template v-else>
       <section class="card session-head">
-        <div class="detail-heading">
+        <div class="session-top">
           <div class="guard-head">
             <span class="guard-avatar" aria-hidden="true">{{ (session.guard?.name ?? '?').slice(0, 1) }}</span>
-            <div>
+            <div class="guard-info">
               <h2>{{ session.guard?.name ?? session.guard_user_id }}</h2>
-              <p class="meta">
-                <span class="mono">{{ session.route?.code }}</span> {{ session.route?.name }} · Mode {{ formatStatusLabel(session.sequence_mode_snapshot) }}
+              <p class="meta guard-meta">
+                <span class="mono">{{ session.route?.code ?? '-' }}</span>
+                {{ session.route?.name ?? '-' }}
+                <template v-if="session.run_number != null"> · Putaran {{ session.run_number }}</template>
               </p>
             </div>
           </div>
@@ -331,6 +511,10 @@ function stepEvidence(delta: number) {
           </div>
         </div>
         <div class="progress-row">
+          <div class="progress-copy">
+            <strong class="progress-title">{{ visitedCount }} dari {{ totalCheckpoints }} checkpoint dikunjungi</strong>
+            <span v-if="checkpointStatusSummary" class="meta">{{ checkpointStatusSummary }}</span>
+          </div>
           <div
             class="progress-track"
             role="progressbar"
@@ -341,350 +525,457 @@ function stepEvidence(delta: number) {
           >
             <div class="progress-fill" :style="{ width: `${progressPercent}%` }" />
           </div>
-          <span class="meta">{{ visitedCount }} dari {{ totalCheckpoints }} checkpoint dikunjungi</span>
+          <span class="progress-percent mono">{{ progressPercent }}%</span>
+        </div>
+      </section>
+
+      <section v-if="attentionItems.length" class="card attention-strip" aria-label="Perlu perhatian">
+        <span class="attention-label">Perlu perhatian</span>
+        <div class="attention-links">
+          <button
+            v-for="item in attentionItems"
+            :key="item.target"
+            type="button"
+            class="attention-link"
+            @click="jumpToSection(item.target)"
+          >
+            <span class="attention-dot" aria-hidden="true" />
+            {{ item.label }}
+            <strong>{{ item.count }}</strong>
+          </button>
         </div>
       </section>
 
       <div class="detail-layout">
         <div class="detail-main">
-          <section class="card" aria-labelledby="checkpoints-title">
-            <h2 id="checkpoints-title">Checkpoint</h2>
-            <EmptyState v-if="!session.checkpoints.length" title="Kosong" message="Sesi ini tidak punya checkpoint." />
-            <ul v-else class="checkpoint-list">
+          <section id="checkpoints-section" class="card" aria-labelledby="checkpoints-title">
+            <div class="section-head">
+              <div>
+                <h2 id="checkpoints-title">Checkpoint</h2>
+                <p class="meta">Urutan kunjungan dan hasil checklist lapangan</p>
+              </div>
+            </div>
+            <EmptyState v-if="!session.checkpoints.length" title="Belum ada checkpoint" message="Sesi ini tidak memiliki checkpoint" />
+            <ol v-else class="checkpoint-list">
               <li v-for="c in session.checkpoints" :key="c.id" class="checkpoint-item">
                 <span class="checkpoint-order mono">{{ c.planned_order ?? '-' }}</span>
                 <div class="checkpoint-main">
                   <div class="checkpoint-title">
-                    <strong><span class="mono">{{ c.code }}</span> {{ c.name }}</strong>
+                    <div class="checkpoint-name">
+                      <span class="mono checkpoint-code">{{ c.code }}</span>
+                      <strong>{{ c.name }}</strong>
+                    </div>
                     <span class="badge" :class="statusBadgeClass(c.status)">{{ formatStatusLabel(c.status) }}</span>
                   </div>
-                  <span class="meta">
-                    {{ c.zone_name ?? '-' }} / {{ c.building_name ?? '-' }}
-                    <template v-if="c.visited_at_device"> · {{ formatDateTime(c.visited_at_device) }}</template>
-                  </span>
+                  <div class="checkpoint-meta">
+                    <span>{{ c.zone_name ?? '-' }} / {{ c.building_name ?? '-' }}</span>
+                    <span v-if="c.visited_at_device" class="mono">{{ formatDateTime(c.visited_at_device) }}</span>
+                  </div>
                   <div v-if="checkpointRequirements(c).length" class="chip-row">
                     <span
                       v-for="requirement in checkpointRequirements(c)"
                       :key="requirement"
-                      class="status-chip warn"
+                      class="status-chip"
                     >{{ requirement }}</span>
                   </div>
-                  <ul v-if="c.checklist_results.length" class="stack checklist-mini">
+                  <ul v-if="c.checklist_results.length" class="checklist-mini">
                     <li v-for="r in c.checklist_results" :key="r.item_key">
-                      <span>{{ r.label }}: <strong>{{ checklistResultLabel(r.result) }}</strong><span v-if="r.note"> ({{ r.note }})</span></span>
+                      <span class="checklist-label">{{ r.label }}</span>
+                      <span class="checklist-result" :class="checklistResultClass(r.result)">{{ checklistResultLabel(r.result) }}</span>
+                      <span v-if="r.note" class="checklist-note">Catatan: {{ r.note }}</span>
                     </li>
                   </ul>
                 </div>
-                <button type="button" class="secondary detail-btn" @click="selectedCheckpoint = c">Detail</button>
+                <button
+                  type="button"
+                  class="secondary compact-btn checkpoint-btn"
+                  @click="selectedCheckpoint = c"
+                >
+                  Detail
+                </button>
               </li>
-            </ul>
+            </ol>
           </section>
 
-          <section class="card" aria-labelledby="findings-title">
-            <h2 id="findings-title">Temuan</h2>
+          <section id="findings-section" class="card" aria-labelledby="findings-title">
+            <div class="section-head">
+              <div>
+                <h2 id="findings-title">Temuan</h2>
+                <p class="meta">{{ findings.length }} temuan · {{ openFindings.length }} belum ditangani</p>
+              </div>
+            </div>
             <p v-if="promoteError" class="field-error" role="alert">{{ promoteError }}</p>
-            <EmptyState v-if="!findings.length" title="Kosong" message="Tidak ada temuan patroli pada sesi ini." />
+            <EmptyState v-if="!findings.length" title="Tidak ada temuan" message="Tidak ada temuan patroli pada sesi ini" />
             <ul v-else class="findings-list">
-              <li v-for="f in findings" :key="f.id" class="finding-item" :data-testid="`finding-${f.id}`">
-                <div class="finding-head">
-                  <strong>{{ f.note }}</strong>
-                  <span class="badge" :class="f.urgency === 'urgent' || f.urgency === 'high' ? 'danger' : 'warn'">
-                    Urgensi: {{ urgencyLabel(f.urgency) }}
-                  </span>
-                  <span class="badge" :class="f.handling_status === 'resolved' ? 'success' : 'warn'">
-                    {{ handlingLabel(f.handling_status) }}
-                  </span>
-                  <span class="badge">{{ sourceLabel(f.source) }}</span>
+              <li
+                v-for="f in sortedFindings"
+                :key="f.id"
+                class="finding-item"
+                :class="{ 'is-open': f.handling_status !== 'resolved' }"
+                :data-testid="`finding-${f.id}`"
+              >
+                <div class="finding-top">
+                  <strong class="finding-note">{{ f.note }}</strong>
+                  <div class="finding-badges">
+                    <span class="badge" :class="urgencyBadgeClass(f.urgency)">
+                      Urgensi: {{ urgencyLabel(f.urgency) }}
+                    </span>
+                    <span class="badge" :class="f.handling_status === 'resolved' ? 'badge-green' : 'badge-amber'">
+                      {{ handlingLabel(f.handling_status) }}
+                    </span>
+                  </div>
                 </div>
-                <span class="meta">
-                  ID: <span class="mono">{{ f.id }}</span>
-                  <template v-if="f.checkpoint_name"> · {{ f.checkpoint_name }}</template>
-                  <template v-if="f.zone_name"> · {{ f.zone_name }}</template>
-                  · {{ f.photo_count }} foto
-                  <template v-if="f.occurred_at_device"> · {{ formatDateTime(f.occurred_at_device) }}</template>
-                </span>
-                <p v-if="f.resolution_note" class="meta">Penyelesaian: {{ f.resolution_note }}</p>
-                <p v-if="f.incident" class="meta">
-                  Insiden tertaut:
+                <div class="finding-meta">
+                  <span v-if="f.checkpoint_name">{{ f.checkpoint_name }}<template v-if="f.zone_name"> · {{ f.zone_name }}</template></span>
+                  <span>{{ sourceLabel(f.source) }}</span>
+                  <span>{{ f.photo_count }} foto</span>
+                  <span v-if="f.occurred_at_device" class="mono">{{ formatDateTime(f.occurred_at_device) }}</span>
+                  <span class="mono finding-id" :title="f.id">{{ f.id.slice(0, 8) }}</span>
+                </div>
+                <p v-if="f.resolution_note" class="finding-line">
+                  <span class="meta">Penyelesaian</span>
+                  {{ f.resolution_note }}
+                </p>
+                <p v-if="f.incident" class="finding-line">
+                  <span class="meta">Insiden tertaut</span>
                   <RouterLink :to="`/admin/incidents/${f.incident.id}`">
                     {{ f.incident.report_number ?? f.incident.title }}
                   </RouterLink>
-                  · {{ formatStatusLabel(f.incident.status) }}
+                  <span class="meta">· {{ formatStatusLabel(f.incident.status) }}</span>
                 </p>
-                <button
-                  v-if="f.can_promote"
-                  type="button"
-                  class="secondary detail-btn"
-                  :disabled="promotingId === f.id"
-                  @click="promoteFinding(f)"
-                >
-                  {{ promotingId === f.id ? 'Mempromosikan…' : 'Promosikan ke insiden' }}
-                </button>
+                <div v-if="f.can_promote" class="finding-actions">
+                  <button
+                    type="button"
+                    class="secondary compact-btn"
+                    :disabled="promotingId === f.id"
+                    @click="promoteFinding(f)"
+                  >
+                    {{ promotingId === f.id ? 'Mempromosikan…' : 'Promosikan ke insiden' }}
+                  </button>
+                </div>
               </li>
             </ul>
           </section>
 
-          <section class="card" aria-labelledby="timeline-title">
-            <h2 id="timeline-title">Timeline event</h2>
-            <EmptyState v-if="!session.events.length" title="Kosong" message="Belum ada event pada sesi ini." />
-            <ol v-else class="timeline">
-              <li v-for="e in session.events" :key="e.id" class="timeline-item">
-                <div class="timeline-dot" aria-hidden="true" />
-                <div class="timeline-content">
-                  <div class="timeline-header">
-                    <strong class="timeline-type">{{ eventTypeLabel(e.event_type) }}</strong>
-                    <span class="meta timeline-meta mono">
-                      {{ timeOnly(e.occurred_at_device) }} · {{ formatDateTime(e.received_at_server) }}
+          <section id="gallery-section" class="card" aria-labelledby="gallery-title">
+            <div class="section-head">
+              <div>
+                <h2 id="gallery-title">Galeri bukti</h2>
+                <p class="meta">{{ evidence.length }} bukti · klik untuk memperbesar, salin hash, atau unduh</p>
+              </div>
+              <div class="filter-tabs" role="group" aria-label="Filter bukti">
+                <button
+                  v-for="role in evidenceRoles"
+                  :key="role.value"
+                  type="button"
+                  class="filter-tab"
+                  :class="{ active: evidenceFilter === role.value }"
+                  :aria-pressed="evidenceFilter === role.value"
+                  @click="evidenceFilter = role.value"
+                >
+                  {{ role.label }}
+                  <span class="filter-count">{{ evidenceCount(role.value) }}</span>
+                </button>
+              </div>
+            </div>
+            <EmptyState v-if="!filteredEvidence.length" title="Belum ada bukti" message="Belum ada bukti foto pada filter ini" />
+            <div v-else class="evidence-grid">
+              <article
+                v-for="(item, index) in filteredEvidence"
+                :key="item.id"
+                class="card evidence-card"
+                :class="{ 'needs-review': needsReview(item) }"
+                :data-testid="needsReview(item) ? 'evidence-needs-review' : 'evidence-item'"
+              >
+                <button
+                  type="button"
+                  class="evidence-cover"
+                  :aria-label="`Lihat bukti ${roleLabel(item.media_role)}`"
+                  @click="selectedEvidence = item"
+                >
+                  <AuthorizedImage
+                    v-if="item.mime_type?.startsWith('image/') && item.download_path"
+                    :path="item.download_path"
+                    :alt="`Bukti ${roleLabel(item.media_role)}`"
+                  />
+                  <span v-else class="evidence-cover-empty">Media tidak tersedia</span>
+                </button>
+                <div class="evidence-body">
+                  <div class="evidence-top">
+                    <span class="meta evidence-role">{{ roleLabel(item.media_role) }} · #{{ index + 1 }}</span>
+                    <span v-if="needsReview(item)" class="status-chip warn">Perlu review</span>
+                  </div>
+                  <strong class="evidence-caption">{{ item.caption || roleLabel(item.media_role) }}</strong>
+                  <div class="evidence-meta">
+                    <span class="mono">{{ formatDateTime(item.captured_at_device) }}</span>
+                    <span class="mono">GPS {{ gpsLabel(item) }}</span>
+                  </div>
+                  <button
+                    v-if="item.sha256"
+                    type="button"
+                    class="hash-row"
+                    title="Klik untuk menyalin SHA-256 lengkap"
+                    @click="copyHash(item.sha256)"
+                  >
+                    <span class="meta">SHA-256</span>
+                    <span class="mono">{{ copiedHash === item.sha256 ? 'Tersalin' : shortHash(item.sha256) }}</span>
+                    <Copy class="icon-xs" aria-hidden="true" />
+                  </button>
+                  <div class="evidence-actions">
+                    <button type="button" class="secondary compact-btn" @click="selectedEvidence = item">
+                      <Maximize2 class="icon-xs" aria-hidden="true" /> Detail
+                    </button>
+                    <button
+                      v-if="item.download_path"
+                      type="button"
+                      class="secondary compact-btn"
+                      @click="downloadEvidence(item)"
+                    >
+                      <Download class="icon-xs" aria-hidden="true" /> Unduh
+                    </button>
+                  </div>
+                </div>
+              </article>
+            </div>
+          </section>
+
+          <section
+            v-if="session.unlinked_media?.length"
+            id="unlinked-section"
+            class="card"
+            aria-labelledby="unlinked-title"
+          >
+            <div class="section-head">
+              <div>
+                <h2 id="unlinked-title">Bukti belum tertaut</h2>
+                <p class="meta">{{ session.unlinked_media.length }} media belum terhubung ke checkpoint</p>
+              </div>
+            </div>
+            <div class="evidence-grid">
+              <article
+                v-for="item in session.unlinked_media"
+                :key="item.media_id ?? item.id"
+                class="card evidence-card"
+                data-testid="unlinked-evidence"
+              >
+                <button
+                  type="button"
+                  class="evidence-cover"
+                  aria-label="Lihat bukti belum tertaut"
+                  @click="selectedEvidence = { ...item, faceResult: null, faceReviewStatus: null }"
+                >
+                  <AuthorizedImage
+                    v-if="item.mime_type?.startsWith('image/') && item.download_path"
+                    :path="item.download_path"
+                    alt="Bukti belum tertaut"
+                  />
+                  <span v-else class="evidence-cover-empty">Media tidak tersedia</span>
+                </button>
+                <div class="evidence-body">
+                  <div class="evidence-top">
+                    <span class="meta evidence-role">Belum tertaut</span>
+                  </div>
+                  <strong class="evidence-caption">{{ item.caption || 'Bukti belum tertaut' }}</strong>
+                  <div class="evidence-meta">
+                    <span class="mono">{{ formatDateTime(item.captured_at_device) }}</span>
+                    <span class="mono">GPS {{ gpsLabel(item) }}</span>
+                  </div>
+                  <button
+                    v-if="item.sha256"
+                    type="button"
+                    class="hash-row"
+                    title="Klik untuk menyalin SHA-256 lengkap"
+                    @click="copyHash(item.sha256)"
+                  >
+                    <span class="meta">SHA-256</span>
+                    <span class="mono">{{ copiedHash === item.sha256 ? 'Tersalin' : shortHash(item.sha256) }}</span>
+                    <Copy class="icon-xs" aria-hidden="true" />
+                  </button>
+                  <div class="evidence-actions">
+                    <button
+                      type="button"
+                      class="secondary compact-btn"
+                      @click="selectedEvidence = { ...item, faceResult: null, faceReviewStatus: null }"
+                    >
+                      <Maximize2 class="icon-xs" aria-hidden="true" /> Detail
+                    </button>
+                    <button
+                      v-if="item.download_path"
+                      type="button"
+                      class="secondary compact-btn"
+                      @click="downloadEvidence(item)"
+                    >
+                      <Download class="icon-xs" aria-hidden="true" /> Unduh
+                    </button>
+                  </div>
+                </div>
+              </article>
+            </div>
+          </section>
+
+          <section id="timeline-section" class="card" aria-labelledby="timeline-title">
+            <div class="section-head">
+              <div>
+                <h2 id="timeline-title">Timeline event</h2>
+                <p class="meta">{{ session.events.length }} event tercatat · waktu perangkat dan server</p>
+              </div>
+            </div>
+            <EmptyState v-if="!session.events.length" title="Belum ada event" message="Belum ada event tercatat pada sesi ini" />
+            <ol v-else class="event-timeline">
+              <li
+                v-for="e in session.events"
+                :key="e.id"
+                class="event-item"
+                :class="`validation-${e.validation_status}`"
+              >
+                <span class="event-dot" aria-hidden="true" />
+                <div class="event-body">
+                  <div class="event-head">
+                    <strong class="event-title">{{ eventTypeLabel(e.event_type, e.face_verification?.result) }}</strong>
+                    <span class="badge" :class="statusBadgeClass(e.validation_status)">
+                      {{ formatStatusLabel(e.validation_status) }}
+                    </span>
+                    <span class="event-time">
+                      <span class="meta-label">Perangkat</span>
+                      <span class="mono">{{ formatDateTime(e.occurred_at_device) }}</span>
                     </span>
                   </div>
-                  <div class="timeline-facts">
-                    <span class="badge" :class="statusBadgeClass(e.validation_status)">{{ validationLabel(e.validation_status) }}</span>
-                    <span v-if="e.validation_reason" class="meta">{{ e.validation_reason }}</span>
-                    <span class="meta mono">
-                      GPS {{ e.latitude ?? '-' }}, {{ e.longitude ?? '-' }}<template v-if="e.gps_accuracy_m"> ±{{ e.gps_accuracy_m }}m</template>
-                    </span>
-                    <span v-if="e.face_verification" class="meta">
-                      Wajah: {{ formatStatusLabel(e.face_verification.result) }}
-                      <span
-                        v-if="e.face_verification.review_status === 'pending' || e.face_verification.result === 'failed' || e.face_verification.result === 'manual_review'"
-                        class="status-chip warn"
-                      >
-                        Perlu review
-                      </span>
-                    </span>
+                  <p v-if="e.validation_reason" class="event-reason">{{ e.validation_reason }}</p>
+                  <div class="event-meta">
+                    <span><span class="meta-label">Server</span> <span class="mono">{{ formatDateTime(e.received_at_server) }}</span></span>
+                    <span class="mono">GPS {{ eventGpsLabel(e) }}</span>
                   </div>
-                  <div v-if="e.media.length" class="timeline-media">
+                  <div v-if="e.face_verification" class="event-face">
+                    <span class="meta-label">Wajah</span>
+                    <span class="badge" :class="statusBadgeClass(e.face_verification.result)">
+                      {{ formatStatusLabel(e.face_verification.result) }}
+                    </span>
+                    <span v-if="eventNeedsReview(e)" class="status-chip warn">Perlu review</span>
+                    <span v-else class="meta">Review: {{ formatStatusLabel(e.face_verification.review_status) }}</span>
+                  </div>
+                  <div v-if="e.media.length" class="event-media">
                     <template v-for="m in e.media" :key="m.id">
                       <button
                         v-if="m.mime_type?.startsWith('image/') && m.download_path"
                         type="button"
-                        class="evidence-open-btn"
-                        :aria-label="`Lihat bukti ${roleLabel(m.media_role)}`"
-                        @click="selectedEvidence = { ...m, faceResult: e.face_verification?.result ?? null, faceReviewStatus: e.face_verification?.review_status ?? null }"
+                        class="media-action"
+                        @click="openEventMedia(e, m)"
                       >
-                        <AuthorizedImage
-                          :path="m.download_path"
-                          :alt="`Bukti ${roleLabel(m.media_role)}`"
-                          class="timeline-thumb"
-                        />
+                        <Maximize2 class="icon-xs" aria-hidden="true" />
+                        Lihat {{ roleLabel(m.media_role).toLowerCase() }}
                       </button>
                       <button
                         v-if="m.download_path"
                         type="button"
-                        class="secondary"
+                        class="media-action"
                         @click="downloadEvidence(m)"
                       >
-                        <Download class="icon-xs" aria-hidden="true" /> {{ roleLabel(m.media_role) }}
+                        <Download class="icon-xs" aria-hidden="true" />
+                        Unduh {{ roleLabel(m.media_role).toLowerCase() }}
                       </button>
-                      <span v-else class="meta">{{ roleLabel(m.media_role) }} (media tidak tersedia)</span>
+                      <span v-else class="meta">{{ roleLabel(m.media_role) }} tidak tersedia</span>
                     </template>
                   </div>
                 </div>
               </li>
             </ol>
           </section>
-
-      <section class="card" aria-labelledby="gallery-title">
-        <div class="detail-heading" style="margin-bottom: 14px;">
-          <div>
-            <h2 id="gallery-title">Galeri bukti</h2>
-            <p class="meta">Verifikasi hash dan unduh dokumentasi lapangan.</p>
-          </div>
-          <div class="filter-tabs" role="tablist" aria-label="Filter bukti">
-            <button
-              v-for="role in evidenceRoles"
-              :key="role.value"
-              type="button"
-              role="tab"
-              class="filter-tab"
-              :class="{ active: evidenceFilter === role.value }"
-              :aria-selected="evidenceFilter === role.value"
-              @click="evidenceFilter = role.value"
-            >
-              {{ role.label }} ({{ evidenceCount(role.value) }})
-            </button>
-          </div>
-        </div>
-        <EmptyState v-if="!filteredEvidence.length" title="Kosong" message="Belum ada bukti foto pada sesi ini." />
-        <div v-else class="evidence-grid">
-          <article
-            v-for="(item, index) in filteredEvidence"
-            :key="item.id"
-            class="card evidence-card"
-            :class="{ 'needs-review': needsReview(item) }"
-            :data-testid="needsReview(item) ? 'evidence-needs-review' : 'evidence-item'"
-          >
-            <button type="button" class="evidence-cover" @click="selectedEvidence = item">
-              <AuthorizedImage
-                v-if="item.mime_type?.startsWith('image/') && item.download_path"
-                :path="item.download_path"
-                :alt="`Bukti ${roleLabel(item.media_role)}`"
-              />
-              <span v-else class="evidence-cover-empty">Media tidak tersedia</span>
-              <span class="evidence-cover-overlay">
-                <span class="evidence-cover-badges">
-                  <span class="badge">{{ roleLabel(item.media_role) }}</span>
-                  <span class="badge mono">#{{ index + 1 }}</span>
-                </span>
-                <span class="evidence-cover-caption">
-                  <strong>{{ item.caption || roleLabel(item.media_role) }}</strong>
-                  <small>Klik untuk perbesar bukti</small>
-                  <small v-if="geotagLabel(item)" class="mono evidence-geotag">{{ geotagLabel(item) }}</small>
-                </span>
-              </span>
-            </button>
-            <div class="evidence-body">
-              <div class="evidence-facts">
-                <span>GPS: <strong class="mono">{{ gpsLabel(item) }}</strong></span>
-                <span class="mono">{{ timeOnly(item.captured_at_device) }}</span>
-              </div>
-              <button
-                v-if="item.sha256"
-                type="button"
-                class="hash-pill"
-                :title="`Klik untuk menyalin SHA-256 lengkap`"
-                @click="copyHash(item.sha256)"
-              >
-                <span class="mono">
-                  {{ copiedHash === item.sha256 ? 'Hash tersalin' : `SHA: ${shortHash(item.sha256)}` }}
-                </span>
-                <Copy class="icon-xs" aria-hidden="true" />
-              </button>
-              <div class="evidence-actions">
-                <button type="button" class="secondary" @click="selectedEvidence = item">
-                  <Maximize2 class="icon-xs" aria-hidden="true" /> Detail
-                </button>
-                <button
-                  v-if="item.download_path"
-                  type="button"
-                  class="secondary"
-                  @click="downloadEvidence(item)"
-                >
-                  <Download class="icon-xs" aria-hidden="true" /> Unduh
-                </button>
-              </div>
-            </div>
-          </article>
-        </div>
-      </section>
-
-      <section class="card" aria-labelledby="unlinked-title">
-        <div class="detail-heading" style="margin-bottom: 14px;">
-          <div>
-            <h2 id="unlinked-title">Bukti belum tertaut</h2>
-            <p class="meta">Foto/selfie yang terunggah tetapi belum bisa dihubungkan ke checkpoint tertentu.</p>
-          </div>
-        </div>
-        <EmptyState
-          v-if="!session.unlinked_media?.length"
-          title="Kosong"
-          message="Semua bukti sesi ini sudah tertaut ke event patroli."
-        />
-        <div v-else class="evidence-grid">
-          <article
-            v-for="item in session.unlinked_media"
-            :key="item.media_id ?? item.id"
-            class="card evidence-card"
-            data-testid="unlinked-evidence"
-          >
-            <button type="button" class="evidence-cover" @click="selectedEvidence = { ...item, faceResult: null, faceReviewStatus: null }">
-              <AuthorizedImage
-                v-if="item.mime_type?.startsWith('image/') && item.download_path"
-                :path="item.download_path"
-                alt="Bukti belum tertaut"
-              />
-              <span v-else class="evidence-cover-empty">Media tidak tersedia</span>
-              <span class="evidence-cover-overlay">
-                <span class="evidence-cover-badges">
-                  <span class="badge">{{ roleLabel(item.media_role ?? 'media') }}</span>
-                </span>
-                <span class="evidence-cover-caption">
-                  <strong>Belum tertaut</strong>
-                  <small>Klik untuk perbesar bukti</small>
-                  <small v-if="geotagLabel(item)" class="mono evidence-geotag">{{ geotagLabel(item) }}</small>
-                </span>
-              </span>
-            </button>
-            <div class="evidence-body">
-              <div class="evidence-facts">
-                <span>GPS: <strong class="mono">{{ gpsLabel(item) }}</strong></span>
-                <span class="mono">{{ timeOnly(item.captured_at_device) }}</span>
-              </div>
-              <button
-                v-if="item.sha256"
-                type="button"
-                class="hash-pill"
-                title="Klik untuk menyalin SHA-256 lengkap"
-                @click="copyHash(item.sha256)"
-              >
-                <span class="mono">
-                  {{ copiedHash === item.sha256 ? 'Hash tersalin' : `SHA: ${shortHash(item.sha256)}` }}
-                </span>
-                <Copy class="icon-xs" aria-hidden="true" />
-              </button>
-              <div class="evidence-actions">
-                <button
-                  v-if="item.download_path"
-                  type="button"
-                  class="secondary"
-                  @click="downloadEvidence(item)"
-                >
-                  <Download class="icon-xs" aria-hidden="true" /> Unduh
-                </button>
-              </div>
-            </div>
-          </article>
-        </div>
-      </section>
-
         </div>
 
         <div class="detail-aside">
-          <section class="card" aria-labelledby="summary-title">
-            <h2 id="summary-title">Ringkasan sesi</h2>
-            <dl class="facts aside-facts">
-              <div><dt>Mulai (perangkat)</dt><dd class="mono">{{ formatDateTime(session.started_at_device) }}</dd></div>
-              <div><dt>Mulai (server)</dt><dd class="mono">{{ formatDateTime(session.started_at_server) }}</dd></div>
-              <div><dt>Selesai (perangkat)</dt><dd class="mono">{{ formatDateTime(session.completed_at_device) }}</dd></div>
-              <div><dt>Selesai (server)</dt><dd class="mono">{{ formatDateTime(session.completed_at_server) }}</dd></div>
-              <div><dt>Durasi</dt><dd>{{ durationLabel }}</dd></div>
-              <div><dt>Mode urutan</dt><dd>{{ formatStatusLabel(session.sequence_mode_snapshot) }}</dd></div>
-              <div v-for="([key, value]) in summaryEntries" :key="key">
-                <dt>{{ formatStatusLabel(String(key)) }}</dt>
-                <dd>{{ typeof value === 'boolean' ? (value ? 'Ya' : 'Tidak') : value }}</dd>
+          <section id="face-section" class="card" aria-labelledby="face-title">
+            <div class="section-head">
+              <div>
+                <h2 id="face-title">Verifikasi wajah</h2>
+                <p class="meta">{{ session.face_verifications.length }} pemeriksaan</p>
               </div>
-              <div v-if="forceCompleted">
-                <dt>Dihentikan supervisor</dt>
-                <dd>
-                  {{ forceCompleted.reason }}
-                  <span class="meta mono">· {{ formatDateTime(forceCompleted.at) }}</span>
-                </dd>
-              </div>
-            </dl>
-          </section>
-
-          <section class="card" aria-labelledby="face-title">
-            <h2 id="face-title">Verifikasi wajah</h2>
-            <EmptyState v-if="!session.face_verifications.length" title="Kosong" message="Tidak ada verifikasi wajah pada sesi ini." />
-            <ul v-else class="stack">
-              <li v-for="f in session.face_verifications" :key="f.id" class="face-item">
-                <span class="badge" :class="statusBadgeClass(f.result)">{{ formatStatusLabel(f.result) }}</span>
-                <span class="meta">Liveness {{ formatStatusLabel(f.liveness_result ?? '-') }} · {{ f.model_version ?? '-' }}</span>
-                <span class="meta mono">{{ formatDateTime(f.performed_at_device) }}</span>
-                <span
-                  v-if="f.review_status === 'pending' || f.result === 'failed' || f.result === 'manual_review'"
-                  class="status-chip warn"
-                >
-                  Perlu review
-                </span>
-                <span v-else class="meta">Review: {{ formatStatusLabel(f.review_status) }}</span>
-                <p v-if="f.review_note" class="meta face-note">{{ f.review_note }}</p>
+              <span v-if="pendingFaceReviews.length" class="status-chip warn">Perlu review {{ pendingFaceReviews.length }}</span>
+            </div>
+            <EmptyState v-if="!session.face_verifications.length" title="Belum ada verifikasi" message="Tidak ada verifikasi wajah pada sesi ini" />
+            <ul v-else class="face-list">
+              <li
+                v-for="f in session.face_verifications"
+                :key="f.id"
+                class="face-item"
+                :class="{ 'needs-review': faceNeedsReview(f) }"
+              >
+                <div class="face-top">
+                  <span class="badge" :class="statusBadgeClass(f.result)">{{ formatStatusLabel(f.result) }}</span>
+                  <span v-if="faceNeedsReview(f)" class="status-chip warn">Perlu review</span>
+                  <span v-else class="meta">Review: {{ formatStatusLabel(f.review_status) }}</span>
+                </div>
+                <div class="face-meta">
+                  <span>Liveness: {{ formatStatusLabel(f.liveness_result ?? '-') }}</span>
+                  <span class="mono">{{ f.model_version ?? '-' }}</span>
+                  <span class="mono">{{ formatDateTime(f.performed_at_device) }}</span>
+                </div>
+                <p v-if="f.review_note" class="face-note">{{ f.review_note }}</p>
               </li>
             </ul>
+          </section>
+
+          <section id="summary-section" class="card" aria-labelledby="summary-title">
+            <div class="section-head">
+              <div>
+                <h2 id="summary-title">Ringkasan sesi</h2>
+                <p class="meta">Waktu perangkat dan server</p>
+              </div>
+            </div>
+            <div v-if="forceCompleted" class="force-note">
+              <strong>Dihentikan supervisor</strong>
+              <p>{{ forceCompleted.reason }}</p>
+              <span class="meta mono">{{ formatDateTime(forceCompleted.at) }}</span>
+            </div>
+            <dl class="summary-list">
+              <div class="summary-row">
+                <dt>Mulai</dt>
+                <dd>
+                  <span class="summary-line">
+                    <span class="summary-tag">Perangkat</span>
+                    <span class="mono">{{ formatDateTime(session.started_at_device) }}</span>
+                  </span>
+                  <span class="summary-line">
+                    <span class="summary-tag">Server</span>
+                    <span class="mono">{{ formatDateTime(session.started_at_server) }}</span>
+                  </span>
+                </dd>
+              </div>
+              <div class="summary-row">
+                <dt>Selesai</dt>
+                <dd>
+                  <span class="summary-line">
+                    <span class="summary-tag">Perangkat</span>
+                    <span class="mono">{{ formatDateTime(session.completed_at_device) }}</span>
+                  </span>
+                  <span class="summary-line">
+                    <span class="summary-tag">Server</span>
+                    <span class="mono">{{ formatDateTime(session.completed_at_server) }}</span>
+                  </span>
+                </dd>
+              </div>
+              <div class="summary-row">
+                <dt>Durasi</dt>
+                <dd>{{ durationLabel }}</dd>
+              </div>
+              <div class="summary-row">
+                <dt>Mode urutan</dt>
+                <dd>{{ formatStatusLabel(session.sequence_mode_snapshot) }}</dd>
+              </div>
+            </dl>
+            <div v-if="summaryEntries.length" class="summary-extra">
+              <h3 class="summary-subtitle">Ringkasan penyelesaian</h3>
+              <dl class="summary-grid">
+                <div v-for="entry in summaryEntries" :key="entry.key">
+                  <dt>{{ entry.label }}</dt>
+                  <dd>{{ entry.value }}</dd>
+                </div>
+              </dl>
+            </div>
           </section>
         </div>
       </div>
     </template>
+
     <ModalDialog
       :open="selectedCheckpoint !== null"
       :title="selectedCheckpoint ? `${selectedCheckpoint.code} · ${selectedCheckpoint.name}` : 'Detail checkpoint'"
@@ -709,7 +1000,7 @@ function stepEvidence(delta: number) {
                 <span
                   v-for="requirement in checkpointRequirements(selectedCheckpoint)"
                   :key="requirement"
-                  class="status-chip warn"
+                  class="status-chip"
                 >{{ requirement }}</span>
               </span>
               <span v-else class="meta">-</span>
@@ -717,14 +1008,18 @@ function stepEvidence(delta: number) {
           </div>
         </dl>
         <h3 class="modal-sub">Hasil checklist</h3>
-        <p v-if="!selectedCheckpoint.checklist_results.length" class="meta">Tidak ada hasil checklist.</p>
-        <ul v-else class="stack">
+        <p v-if="!selectedCheckpoint.checklist_results.length" class="meta">Tidak ada hasil checklist</p>
+        <ul v-else class="modal-checklist">
           <li v-for="r in selectedCheckpoint.checklist_results" :key="r.item_key">
-            <span>{{ r.label }}: <strong>{{ checklistResultLabel(r.result) }}</strong><span v-if="r.note"> ({{ r.note }})</span></span>
+            <div class="check-row">
+              <span>{{ r.label }}</span>
+              <span class="checklist-result" :class="checklistResultClass(r.result)">{{ checklistResultLabel(r.result) }}</span>
+              <span v-if="r.note" class="checklist-note">{{ r.note }}</span>
+            </div>
             <span class="meta mono">{{ formatDateTime(r.checked_at_device) }}</span>
           </li>
         </ul>
-        <div class="actions">
+        <div class="modal-actions">
           <button type="button" class="secondary" @click="selectedCheckpoint = null">Tutup</button>
         </div>
       </template>
@@ -745,10 +1040,6 @@ function stepEvidence(delta: number) {
             :alt="`Bukti ${roleLabel(selectedEvidence.media_role)}`"
           />
           <span v-else class="evidence-cover-empty">Media tidak tersedia</span>
-          <span
-            v-if="geotagLabel(selectedEvidence)"
-            class="mono evidence-geotag modal-chip"
-          >{{ geotagLabel(selectedEvidence) }}</span>
         </div>
         <dl class="facts">
           <div><dt>Jenis</dt><dd>{{ roleLabel(selectedEvidence.media_role) }}</dd></div>
@@ -759,7 +1050,7 @@ function stepEvidence(delta: number) {
             <dd class="mono hash-full">{{ selectedEvidence.sha256 }}</dd>
           </div>
         </dl>
-        <div class="evidence-actions" style="margin-top: 14px;">
+        <div class="modal-actions">
           <button
             v-if="evidenceIndex >= 0 && filteredEvidence.length > 1"
             type="button"
@@ -803,19 +1094,19 @@ function stepEvidence(delta: number) {
     <ModalDialog
       :open="forceOpen"
       title="Tandai sesi patroli selesai"
-      subtitle="Gunakan hanya saat perangkat satpam bermasalah dan putaran tidak bisa diselesaikan sendiri."
+      subtitle="Gunakan hanya saat perangkat petugas bermasalah dan putaran tidak bisa diselesaikan sendiri"
       @update:open="(open: boolean) => { if (!open) forceOpen = false; }"
     >
-      <label for="force-reason" class="meta">Alasan (tercatat di audit log)</label>
+      <label for="force-reason" class="force-label">Alasan (tercatat di audit log)</label>
       <textarea
         id="force-reason"
         v-model="forceReason"
         rows="3"
         maxlength="500"
-        placeholder="Contoh: aplikasi satpam force close saat scan checkpoint terakhir."
+        placeholder="Contoh: aplikasi petugas force close saat scan checkpoint terakhir"
       />
-      <p v-if="forceError" class="meta" role="alert">{{ forceError }}</p>
-      <div class="actions">
+      <p v-if="forceError" class="field-error force-error" role="alert">{{ forceError }}</p>
+      <div class="modal-actions">
         <button type="button" class="secondary" :disabled="forcing" @click="forceOpen = false">
           Batal
         </button>
@@ -828,24 +1119,415 @@ function stepEvidence(delta: number) {
 </template>
 
 <style scoped>
+/* Shared section rhythm */
+.detail-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 16px;
+  align-items: start;
+}
+.detail-main {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.detail-aside {
+  position: sticky;
+  top: 76px;
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+section[id] {
+  scroll-margin-top: 96px;
+}
+.section-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+}
+.section-head h2 {
+  margin: 0;
+}
+.section-head h2 + p {
+  margin-top: 2px;
+}
+.compact-btn {
+  min-height: 32px;
+  padding: 4px 12px;
+  font-size: 12px;
+}
+.field-error {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--sem-red-border);
+  border-radius: var(--radius-sm);
+  background: var(--sem-red-bg);
+  color: var(--sem-red);
+  font-size: 12.5px;
+}
+
+/* Session header */
+.session-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+}
+.guard-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.guard-avatar {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-sm);
+  display: grid;
+  place-items: center;
+  background: var(--glass-elevated);
+  border: 1px solid var(--glass-border-color);
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+.guard-info {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.guard-info h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.guard-info h2 + p {
+  margin-top: 0;
+}
+.guard-meta {
+  overflow-wrap: anywhere;
+}
+.head-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.progress-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--divider-color);
+}
+.progress-copy {
+  display: grid;
+  gap: 2px;
+  flex: 0 1 auto;
+}
+.progress-title {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+.progress-track {
+  flex: 1 1 160px;
+  height: 6px;
+  border-radius: var(--radius-xs);
+  background: var(--glass-input);
+  overflow: hidden;
+}
+.progress-fill {
+  height: 100%;
+  border-radius: var(--radius-xs);
+  background: var(--sem-green);
+}
+.progress-percent {
+  flex: 0 0 auto;
+  min-width: 32px;
+  text-align: right;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Attention strip */
+.attention-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding: 12px 16px;
+}
+.attention-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.attention-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.attention-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+.attention-link:hover {
+  background: var(--glass-hover);
+  color: var(--text-primary);
+}
+.attention-link strong {
+  color: var(--text-primary);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.attention-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--sem-amber);
+  flex-shrink: 0;
+}
+
+/* Checkpoints */
+.checkpoint-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.checkpoint-item {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: start;
+  padding: 12px 0;
+  border-top: 1px solid var(--divider-color);
+}
+.checkpoint-item:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.checkpoint-item:last-child {
+  padding-bottom: 0;
+}
+.checkpoint-order {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  background: var(--glass-input);
+  border: 1px solid var(--glass-border-color);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.checkpoint-main {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.checkpoint-title {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.checkpoint-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.checkpoint-name strong {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.checkpoint-code {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.checkpoint-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.checkpoint-btn {
+  align-self: start;
+}
+.checklist-mini {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 8px 0 0;
+  border-top: 1px dashed var(--divider-color);
+  display: grid;
+  gap: 4px;
+}
+.checklist-mini li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  font-size: 12px;
+}
+.checklist-label {
+  color: var(--text-secondary);
+}
+.checklist-result {
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.checklist-result.result-pass {
+  color: var(--sem-green);
+}
+.checklist-result.result-fail {
+  color: var(--sem-red);
+}
+.checklist-note {
+  color: var(--text-muted);
+}
+
+/* Findings */
+.findings-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.finding-item {
+  display: grid;
+  gap: 8px;
+  padding: 12px 0 12px 12px;
+  border-top: 1px solid var(--divider-color);
+  border-left: 2px solid transparent;
+}
+.finding-item:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.finding-item:last-child {
+  padding-bottom: 0;
+}
+.finding-item.is-open {
+  border-left-color: var(--sem-amber);
+}
+.finding-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.finding-note {
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.finding-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.finding-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.finding-meta .mono {
+  font-size: 11.5px;
+}
+.finding-id {
+  color: var(--text-muted);
+}
+.finding-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  font-size: 12.5px;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.finding-line .meta {
+  color: var(--text-muted);
+}
+.finding-line a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.finding-actions {
+  margin-top: 2px;
+}
+
+/* Evidence */
 .filter-tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
 }
 .filter-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 12px;
   border: 1px solid var(--glass-border-color);
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-secondary);
-  border-radius: 6px;
-  padding: 6px 12px;
   font-size: 12px;
-  cursor: pointer;
+  font-weight: 500;
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+.filter-tab:hover {
+  background: var(--glass-hover);
+  color: var(--text-primary);
 }
 .filter-tab.active {
   background: var(--primary-bg);
   color: var(--primary-fg);
   border-color: transparent;
+}
+.filter-count {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.filter-tab.active .filter-count {
+  color: inherit;
+  opacity: 0.75;
+}
+.evidence-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
 }
 .evidence-card {
   display: flex;
@@ -853,17 +1535,21 @@ function stepEvidence(delta: number) {
   overflow: hidden;
   padding: 0;
 }
+.evidence-card.needs-review {
+  border-color: var(--sem-amber-border);
+}
 .evidence-cover {
   position: relative;
   display: block;
   width: 100%;
-  height: 140px;
+  aspect-ratio: 16 / 10;
+  min-height: 140px;
   padding: 0;
   border: 0;
-  border-bottom: 1px solid var(--glass-border-color);
-  background: #0b111e;
+  border-bottom: 1px solid var(--divider-color);
+  background: var(--glass-input);
   overflow: hidden;
-  cursor: pointer;
+  cursor: zoom-in;
   color: inherit;
 }
 .evidence-cover img {
@@ -878,83 +1564,94 @@ function stepEvidence(delta: number) {
   align-items: center;
   justify-content: center;
   height: 100%;
-  min-height: 80px;
+  min-height: 140px;
   color: var(--text-muted);
   font-size: 12px;
 }
-.evidence-cover-overlay {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: 10px;
-  text-align: left;
-  background: linear-gradient(to top, rgba(9, 13, 22, 0.85), rgba(9, 13, 22, 0.15) 55%, rgba(9, 13, 22, 0.45));
-}
-.evidence-cover-badges {
-  display: flex;
-  justify-content: space-between;
-  gap: 6px;
-}
-.evidence-cover-caption strong {
-  display: block;
-  color: #f8fafc;
-  font-size: 12px;
-}
-.evidence-cover-caption small {
-  color: #cbd5e1;
-  font-size: 10.5px;
-}
 .evidence-body {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
+  display: grid;
   gap: 8px;
-  padding: 12px 14px;
+  padding: 12px;
 }
-.evidence-facts {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 11.5px;
-  color: var(--text-secondary);
-}
-.hash-pill {
+.evidence-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.evidence-role {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.evidence-caption {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.evidence-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 8px;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+}
+.evidence-meta .mono {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.hash-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   width: 100%;
-  padding: 6px 8px;
-  border: 1px dashed var(--glass-border-color);
+  padding: 4px 8px;
+  border: 1px solid var(--glass-border-color);
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-secondary);
   font-size: 11px;
+  text-align: left;
   cursor: pointer;
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
 }
-.hash-pill:hover {
+.hash-row:hover {
+  background: var(--glass-hover);
   color: var(--text-primary);
-  border-style: solid;
+}
+.hash-row .meta {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.hash-row .mono {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--text-secondary);
 }
 .evidence-actions {
   display: flex;
-  gap: 6px;
-  margin-top: auto;
+  gap: 8px;
+  margin-top: 4px;
 }
 .evidence-actions > * {
   flex: 1;
-  justify-content: center;
 }
 .evidence-modal-preview {
-  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   height: 340px;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
   border: 1px solid var(--glass-border-color);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   overflow: hidden;
-  background: #090d16;
+  background: var(--glass-input);
 }
 .evidence-modal-preview img {
   display: block;
@@ -965,222 +1662,389 @@ function stepEvidence(delta: number) {
 .hash-full {
   word-break: break-all;
   font-size: 11.5px;
-}
-.evidence-geotag {
-  display: inline-block;
-  margin-top: 3px;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: rgba(9, 13, 22, 0.55);
-  color: #e2e8f0;
-  font-size: 10px;
-}
-.evidence-geotag.modal-chip {
-  position: absolute;
-  left: 10px;
-  bottom: 10px;
-  margin-top: 0;
-}
-@media (max-width: 640px) {
-  .evidence-facts {
-    flex-direction: column;
-  }
+  font-weight: 400;
 }
 
-.detail-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
-  gap: 12px;
-  align-items: start;
-}
-.head-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.detail-main {
-  display: grid;
-  gap: 12px;
-  min-width: 0;
-}
-.detail-aside {
-  position: sticky;
-  top: 12px;
-  display: grid;
-  gap: 12px;
-  min-width: 0;
-}
-.guard-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-.guard-avatar {
-  flex: 0 0 auto;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: var(--glass-elevated);
-  border: 1px solid var(--glass-border-color);
-  font-size: 16px;
-  font-weight: 500;
-  color: var(--text-primary);
-}
-.progress-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 14px;
-}
-.progress-track {
-  flex: 1;
-  height: 6px;
-  border-radius: 3px;
-  background: var(--glass-input);
-  overflow: hidden;
-}
-.progress-fill {
-  height: 100%;
-  border-radius: 3px;
-  background: var(--sem-green);
-}
-.aside-facts {
-  grid-template-columns: 1fr;
-}
-.checkpoint-list {
+/* Timeline event */
+.event-timeline {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: grid;
-  gap: 8px;
 }
-.checkpoint-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 10px 12px;
-  background: var(--glass-input);
-  border: 1px solid var(--glass-border-color);
-  border-radius: 10px;
+.event-item {
+  position: relative;
+  padding: 0 0 16px 24px;
 }
-.checkpoint-order {
-  flex: 0 0 auto;
-  width: 28px;
-  height: 28px;
+.event-item:last-child {
+  padding-bottom: 0;
+}
+.event-item:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 9px;
+  width: 1px;
+  height: 100%;
+  background: var(--divider-color);
+}
+.event-dot {
+  position: absolute;
+  left: 0;
+  top: 6px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: var(--glass-elevated);
-  border: 1px solid var(--glass-border-color);
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text-primary);
+  background: var(--text-muted);
+  box-shadow: 0 0 0 4px var(--glass-card);
+  z-index: 1;
 }
-.checkpoint-main {
-  flex: 1;
-  min-width: 0;
+.event-item.validation-warning .event-dot {
+  background: var(--sem-amber);
+}
+.event-item.validation-rejected .event-dot,
+.event-item.validation-invalid .event-dot {
+  background: var(--sem-red);
+}
+.event-body {
   display: grid;
   gap: 4px;
+  min-width: 0;
 }
-.checkpoint-title {
+.event-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
   flex-wrap: wrap;
+  gap: 4px 8px;
 }
-.checkpoint-item .detail-btn {
-  flex-shrink: 0;
+.event-title {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-primary);
 }
-.checklist-mini {
+.event-time {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.event-time .mono {
+  color: var(--text-secondary);
+  font-size: 11.5px;
+}
+.event-reason {
+  color: var(--sem-amber);
+  font-size: 12.5px;
+}
+.event-item.validation-rejected .event-reason,
+.event-item.validation-invalid .event-reason {
+  color: var(--sem-red);
+}
+.event-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
   margin-top: 2px;
+  color: var(--text-secondary);
+  font-size: 12px;
 }
-.findings-list {
+.event-meta .mono {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+.meta-label {
+  color: var(--text-muted);
+  font-size: 11.5px;
+}
+.event-face {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: 4px;
+}
+.event-media {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.media-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--glass-border-color);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+.media-action:hover {
+  background: var(--glass-hover);
+  color: var(--text-primary);
+}
+
+/* Aside: face verification and session summary */
+.face-list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 8px;
-}
-.finding-item {
-  display: grid;
-  gap: 6px;
-  padding: 10px 12px;
-  background: var(--glass-input);
-  border: 1px solid var(--glass-border-color);
-  border-radius: 10px;
-}
-.finding-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-.finding-item .detail-btn {
-  justify-self: start;
-}
-.field-error {
-  color: var(--sem-red);
-  font-size: 13px;
-  margin: 0 0 8px;
-}
-.timeline-facts {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-  margin-top: 4px;
-}
-.timeline-thumb {
-  display: block;
-  width: 96px;
-  height: 72px;
-  object-fit: cover;
-}
-.evidence-open-btn {
-  padding: 0;
-  border: 1px solid var(--glass-border-color);
-  border-radius: 10px;
-  overflow: hidden;
-  background: var(--glass-input);
-  cursor: zoom-in;
-  display: block;
 }
 .face-item {
+  display: grid;
+  gap: 4px;
+  padding: 12px 0 12px 12px;
+  border-top: 1px solid var(--divider-color);
+  border-left: 2px solid transparent;
+}
+.face-item:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.face-item:last-child {
+  padding-bottom: 0;
+}
+.face-item.needs-review {
+  border-left-color: var(--sem-amber);
+}
+.face-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.face-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.face-meta .mono {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+.face-note {
+  color: var(--text-primary);
+  font-size: 12.5px;
+  margin-top: 2px;
+}
+.force-note {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 12px;
+  padding: 12px;
+  border: 1px solid var(--sem-amber-border);
+  border-radius: var(--radius-sm);
+  background: var(--sem-amber-bg);
+}
+.force-note strong {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--sem-amber);
+}
+.force-note p {
+  font-size: 12.5px;
+  color: var(--text-primary);
+}
+.force-note .meta {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.summary-list {
+  margin: 0;
+  display: grid;
+}
+.summary-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--divider-color);
+  font-size: 12.5px;
+}
+.summary-row:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.summary-row:last-child {
+  padding-bottom: 0;
+}
+.summary-row dt {
+  flex: 0 0 auto;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+.summary-row dd {
+  margin: 0;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  text-align: right;
+  color: var(--text-primary);
+}
+.summary-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.summary-tag {
+  min-width: 56px;
+  text-align: right;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.summary-line .mono {
+  font-size: 11.5px;
+  color: var(--text-primary);
+}
+.summary-extra {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--divider-color);
+}
+.summary-subtitle {
+  margin: 0 0 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+.summary-grid {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+.summary-grid div {
+  display: grid;
+  gap: 1px;
+}
+.summary-grid dt {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.summary-grid dd {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Modals */
+.modal-sub {
+  margin: 16px 0 8px;
+  font-size: 13px;
+}
+.modal-checklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.modal-checklist li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--divider-color);
+  font-size: 12.5px;
+}
+.modal-checklist li:first-child {
+  border-top: 0;
+}
+.check-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+.modal-checklist .meta {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.modal-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 10px;
-  padding: 10px 12px;
-  background: var(--glass-input);
-  border: 1px solid var(--glass-border-color);
-  border-radius: 10px;
-}
-.face-note {
-  width: 100%;
-  margin: 0;
-}
-.modal-sub {
-  margin: 14px 0 8px;
-  font-size: 13px;
+  gap: 8px;
+  margin-top: 16px;
 }
 .evidence-counter {
   align-self: center;
   margin-left: auto;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
 }
-.evidence-card.needs-review {
-  border-color: var(--sem-amber);
+.force-label {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
 }
+.force-error {
+  margin: 8px 0 0;
+}
+
 @media (max-width: 1024px) {
   .detail-layout {
     grid-template-columns: 1fr;
   }
   .detail-aside {
     position: static;
+  }
+}
+@media (max-width: 760px) {
+  .evidence-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 640px) {
+  .checkpoint-item {
+    grid-template-columns: 28px minmax(0, 1fr);
+  }
+  .event-time {
+    margin-left: 0;
+  }
+  .checkpoint-btn {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .progress-copy {
+    flex: 1 1 100%;
+  }
+  .evidence-meta {
+    justify-content: flex-start;
+  }
+  .summary-row {
+    flex-direction: column;
+    gap: 4px;
+  }
+  .summary-row dd {
+    width: 100%;
+    text-align: left;
+  }
+  .summary-line {
+    justify-content: flex-start;
+  }
+  .summary-tag {
+    text-align: left;
   }
 }
 </style>

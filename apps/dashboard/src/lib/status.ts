@@ -24,28 +24,37 @@ const STATUS_TEXT: Record<string, string> = {
   failed: 'Gagal',
   manual_review: 'Tinjau manual',
   reviewed: 'Ditinjau',
+  not_required: 'Tidak diperlukan',
   visited: 'Dikunjungi',
   skipped: 'Dilewati',
   exception: 'Eksepsi',
   unavailable: 'Tidak tersedia',
   manual: 'Manual',
+  fixed: 'Berurutan',
+  flexible: 'Fleksibel',
+  valid: 'Valid',
+  invalid: 'Tidak valid',
+  warning: 'Peringatan',
+  pending_server_validation: 'Menunggu validasi server',
+  inconclusive: 'Tidak konklusif',
+  not_checked: 'Tidak diperiksa',
 };
 
 export function statusBadgeClass(status: string | null | undefined): BadgeVariant {
   const key = String(status ?? '').toLowerCase();
-  if (['active', 'completed', 'resolved', 'passed', 'reviewed', 'visited'].includes(key)) {
+  if (['active', 'completed', 'resolved', 'passed', 'reviewed', 'visited', 'valid'].includes(key)) {
     return 'badge-green';
   }
   if (['published', 'assigned', 'accepted', 'acknowledged', 'verified'].includes(key)) {
     return 'badge-blue';
   }
-  if (['in_progress', 'pending', 'manual_review', 'incomplete', 'suspended'].includes(key)) {
+  if (['in_progress', 'pending', 'manual_review', 'incomplete', 'suspended', 'unavailable', 'warning', 'pending_server_validation'].includes(key)) {
     return 'badge-amber';
   }
   if (['submitted', 'closed'].includes(key)) {
     return 'badge-neutral';
   }
-  if (['revoked', 'rejected', 'cancelled', 'failed', 'urgent', 'exception'].includes(key)) {
+  if (['revoked', 'rejected', 'cancelled', 'failed', 'urgent', 'exception', 'invalid'].includes(key)) {
     return 'badge-red';
   }
   return 'badge-neutral';
