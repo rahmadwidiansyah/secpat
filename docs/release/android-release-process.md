@@ -2,7 +2,7 @@
 
 Dokumen ini menjelaskan pipeline rilis resmi Android TVRI Security (`com.tvri.security`, channel `stable`), mulai dari konvensi commit, build dan signing APK, validasi artefak, publikasi GitHub Release, metadata API Laravel, hingga In-App OTA Updater di aplikasi Flutter. Dokumen juga memuat bukti audit APK produksi yang menjadi dasar kebijakan baseline.
 
-> **Status gate:** Tag baseline `mobile-v0.2.2`, publikasi rilis produksi pertama, dan upgrade test dengan APK rilis baru **belum dijalankan** dan menunggu otorisasi eksplisit. Workflow `.github/workflows/android-release.yml` sengaja akan gagal pada langkah *Verify mobile release baseline* sampai tag baseline dibuat.
+> **Status gate:** Tag baseline `mobile-v0.2.2` sudah dibuat dan di-push ke `origin` pada commit `60bc8fe9985f202081c6106cd6ee10b2589369cd` (dereference terverifikasi). Publikasi rilis produksi pertama dan upgrade test dengan APK rilis baru masih menunggu otorisasi eksplisit.
 
 ---
 
@@ -249,7 +249,7 @@ Penting FCM: `apps/mobile/android/app/google-services.json` lokal sudah diverifi
 
 ---
 
-## 5. Aktivasi Baseline (Butuh Otorisasi)
+## 5. Aktivasi Baseline
 
 Baseline policy ada di [`release/android-update-policy.json`](../../release/android-update-policy.json):
 
@@ -262,7 +262,7 @@ Baseline policy ada di [`release/android-update-policy.json`](../../release/andr
 }
 ```
 
-Setelah ada otorisasi eksplisit, buat annotated tag baseline pada commit produksi terverifikasi lalu push:
+Baseline sudah diaktifkan setelah otorisasi eksplisit: annotated tag `mobile-v0.2.2` dibuat pada commit produksi `60bc8fe9985f202081c6106cd6ee10b2589369cd` lalu di-push ke `origin` (tag object `55e34c231c08ef3b8f36ffc35480ddaeccf17c78`, dereference `^{}` = commit baseline). Untuk referensi, perintah yang dipakai:
 
 ```bash
 git tag -a mobile-v0.2.2 60bc8fe9985f202081c6106cd6ee10b2589369cd \
@@ -274,14 +274,16 @@ Verifikasi:
 
 ```bash
 git rev-list -n1 refs/tags/mobile-v0.2.2
-# harus: 60bc8fe9985f202081c6106cd6ee10b2589369cd
+# 60bc8fe9985f202081c6106cd6ee10b2589369cd
+bash scripts/release/check-release-baseline.sh 0.3.0
+# Baseline OK: mobile-v0.2.2 -> 0.3.0 (versionCode 3000, baseline min 13)
 ```
 
 Catatan:
 
-- Tag baseline tidak memerlukan GitHub Release dan tidak boleh menunjuk object annotated tag `6261719f...`.
+- Baseline tidak memerlukan GitHub Release dan tidak boleh menunjuk object annotated tag `6261719f...`.
 - Tag lama `v0.2.0`–`v0.2.2` tetap dipertahankan; API dan semantic-release mengabaikannya karena tidak cocok dengan `mobile-vMAJOR.MINOR.PATCH`.
-- Baseline ini **belum dibuat** sampai otorisasi diberikan. Tanpa baseline, workflow rilis otomatis gagal dengan aman.
+- Tag baseline bersifat permanen dan tidak boleh dipindahkan atau dihapus.
 
 ---
 
@@ -595,8 +597,7 @@ Verifikasi yang **belum bisa** dilakukan sampai baseline/rils terbit:
 
 ## 13. Pending / Butuh Otorisasi
 
-1. Membuat dan mem-push tag baseline `mobile-v0.2.2` pada commit `60bc8fe9985f202081c6106cd6ee10b2589369cd`.
-2. Commit/push perubahan implementasi rilis (belum di-commit; jangan stage `apps/server/storage/*`, `.opencode/skills/unslop/`, atau artefak build/runtime).
-3. Menjalankan workflow rilis produksi pertama (butuh secrets signing/FCM terpasang di GitHub).
-4. Rotasi key, migrasi package ID, atau perubahan kebijakan signer — hanya dengan keputusan eksplisit.
-5. Upgrade test `adb install -r` dengan APK rilis baru setelah rilis pertama tersedia.
+1. Commit/push perubahan implementasi rilis (commit lokal sudah dibuat; `main` belum di-push; jangan stage `apps/server/storage/*`, `.opencode/skills/unslop/`, atau artefak build/runtime).
+2. Menjalankan workflow rilis produksi pertama (butuh secrets signing/FCM terpasang di GitHub; push `main` memicu `android-release.yml`).
+3. Rotasi key, migrasi package ID, atau perubahan kebijakan signer — hanya dengan keputusan eksplisit.
+4. Upgrade test `adb install -r` dengan APK rilis baru setelah rilis pertama tersedia.
