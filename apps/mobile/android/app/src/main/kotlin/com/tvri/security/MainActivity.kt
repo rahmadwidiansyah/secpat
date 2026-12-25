@@ -1,10 +1,14 @@
 package com.tvri.security
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.ClipData
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.MediaPlayer
@@ -14,9 +18,13 @@ import android.os.Bundle
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.provider.Settings
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import java.security.MessageDigest
 
 class MainActivity : FlutterActivity() {
     companion object {
@@ -27,6 +35,7 @@ class MainActivity : FlutterActivity() {
         private const val LEGACY_URGENT_CHANNEL_ID = "secpat_urgent"
         private const val NORMAL_CHANNEL_ID = "secpat_normal"
         private const val ALARM_METHOD_CHANNEL = "com.tvri.security/urgent_alarm"
+        private const val UPDATE_METHOD_CHANNEL = "com.tvri.security/app_update"
         private const val NOTIFICATION_PERMISSION_REQUEST = 9001
 
         private val VIBRATION_PATTERN = longArrayOf(
@@ -59,6 +68,193 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, UPDATE_METHOD_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getCurrentVersion" -> {
+                        try {
+                            result.success(currentVersionInfo())
+                        } catch (error: Exception) {
+                            result.error(
+                                "VERSION_FAILED",
+                                error.message ?: "Gagal membaca versi aplikasi",
+                                null,
+                            )
+                        }
+                    }
+                    "inspectApk" -> {
+                        val path = call.argument<String>("path")
+                        if (path.isNullOrBlank()) {
+                            result.error("INVALID_ARGUMENT", "Path APK kosong", null)
+                        } else {
+                            try {
+                                result.success(inspectApk(path))
+                            } catch (error: Exception) {
+                                result.error(
+                                    "INSPECT_FAILED",
+                                    error.message ?: "Gagal memeriksa APK",
+                                    null,
+                                )
+                            }
+                        }
+                    }
+                    "canRequestPackageInstalls" -> {
+                        result.success(canRequestPackageInstalls())
+                    }
+                    "openInstallPermissionSettings" -> {
+                        openInstallPermissionSettings()
+                        result.success(null)
+                    }
+                    "installApk" -> {
+                        val path = call.argument<String>("path")
+                        if (path.isNullOrBlank()) {
+                            result.error("INVALID_ARGUMENT", "Path APK kosong", null)
+                        } else {
+                            try {
+                                result.success(installApk(path))
+                            } catch (error: Exception) {
+                                result.error(
+                                    "INSTALL_FAILED",
+                                    error.message ?: "Gagal membuka pemasang APK",
+                                    null,
+                                )
+                            }
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    private fun currentVersionInfo(): Map<String, Any> {
+        val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            packageManager.getPackageInfo(
+                packageName,
+                PackageManager.PackageInfoFlags.of(0),
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(packageName, 0)
+        }
+        return mapOf(
+            "versionName" to (info.versionName ?: ""),
+            "versionCode" to versionCodeOf(info),
+        )
+    }
+
+    private fun archivePackageInfo(path: String, flags: Int): PackageInfo? {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            packageManager.getPackageArchiveInfo(
+                path,
+                PackageManager.PackageInfoFlags.of(flags.toLong()),
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageArchiveInfo(path, flags)
+        }
+    }
+
+    private fun versionCodeOf(info: PackageInfo): Long {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            info.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            info.versionCode.toLong()
+        }
+    }
+
+    @SuppressLint("NewApi")
+    private fun inspectApk(path: String): Map<String, Any> {
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            @Suppress("DEPRECATION")
+            PackageManager.GET_SIGNATURES
+        }
+        val info = archivePackageInfo(path, flags)
+            ?: throw IllegalArgumentException("APK tidak dapat dibaca")
+        val rawSigners: List<ByteArray> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val signingInfo = info.signingInfo
+                ?: throw IllegalArgumentException("APK tidak memiliki informasi tanda tangan")
+            signingInfo.apkContentsSigners?.map { it.toByteArray() } ?: emptyList()
+        } else {
+            @Suppress("DEPRECATION")
+            info.signatures?.map { it.toByteArray() } ?: emptyList()
+        }
+        if (rawSigners.isEmpty()) {
+            throw IllegalArgumentException("APK tidak ditandatangani")
+        }
+        val digests = rawSigners.map { bytes ->
+            MessageDigest.getInstance("SHA-256")
+                .digest(bytes)
+                .joinToString("") { "%02x".format(it) }
+        }
+        return mapOf(
+            "packageName" to info.packageName,
+            "versionCode" to versionCodeOf(info),
+            "versionName" to (info.versionName ?: ""),
+            "signers" to digests,
+        )
+    }
+
+    private fun canRequestPackageInstalls(): Boolean {
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            packageManager.canRequestPackageInstalls()
+    }
+
+    private fun openInstallPermissionSettings() {
+        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:$packageName"),
+            )
+        } else {
+            Intent(Settings.ACTION_SECURITY_SETTINGS)
+        }
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            startActivity(intent)
+        } catch (_: Exception) {
+            try {
+                startActivity(
+                    Intent(Settings.ACTION_SECURITY_SETTINGS)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            } catch (_: Exception) {
+                // Tidak ada layar pengaturan yang bisa dibuka; UI menampilkan pesan.
+            }
+        }
+    }
+
+    private fun installApk(path: String): Boolean {
+        val file = File(path)
+        if (!file.exists()) {
+            throw IllegalArgumentException("File APK tidak ditemukan")
+        }
+        val updateDirectory = File(cacheDir, "update").canonicalFile
+        if (!file.canonicalFile.path.startsWith(updateDirectory.path + File.separator)) {
+            throw IllegalArgumentException("Path APK di luar folder update")
+        }
+        if (!canRequestPackageInstalls()) {
+            return false
+        }
+        val uri = FileProvider.getUriForFile(
+            this,
+            "$packageName.fileprovider",
+            file,
+        )
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            clipData = ClipData.newRawUri("apk", uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     override fun onDestroy() {

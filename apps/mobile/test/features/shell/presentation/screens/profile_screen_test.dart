@@ -10,6 +10,10 @@ import 'package:secpat_mobile/features/auth/domain/entities/user.dart';
 import 'package:secpat_mobile/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:secpat_mobile/features/auth/presentation/bloc/auth_state.dart';
 import 'package:secpat_mobile/features/shell/presentation/screens/profile_screen.dart';
+import 'package:secpat_mobile/features/update/data/update_service.dart';
+import 'package:secpat_mobile/features/update/domain/update_check_result.dart';
+
+import '../../../update/update_test_support.dart';
 
 class _MockAuthBloc extends Mock implements AuthBloc {}
 
@@ -50,8 +54,9 @@ void main() {
     expect(changed, ThemeMode.dark);
   });
 
-  testWidgets('hides the theme switch when no scope is provided',
-      (tester) async {
+  testWidgets('hides the theme switch when no scope is provided', (
+    tester,
+  ) async {
     final authBloc = _MockAuthBloc();
     whenListen(
       authBloc,
@@ -133,5 +138,116 @@ void main() {
 
     expect(find.text('Admin'), findsOneWidget);
     expect(find.text('Supervisor'), findsNothing);
+  });
+
+  testWidgets(
+    'manual update check reports up to date and shows runtime version',
+    (tester) async {
+      final authBloc = _MockAuthBloc();
+      whenListen(
+        authBloc,
+        const Stream<AuthState>.empty(),
+        initialState: const Authenticated(user: user),
+      );
+      final gateway = FakeUpdateGateway()
+        ..checkResult = UpToDate(
+          latest: testUpdateInfo(version: '0.2.2', versionCode: 2002),
+        );
+
+      await tester.pumpWidget(
+        RepositoryProvider<UpdateGateway>.value(
+          value: gateway,
+          child: BlocProvider<AuthBloc>.value(
+            value: authBloc,
+            child: MaterialApp(
+              theme: buildAppTheme(Brightness.light),
+              home: const Scaffold(body: ProfileScreen()),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Cek Pembaruan'), findsOneWidget);
+      expect(find.text('Versi 0.2.2 • ketuk untuk memeriksa'), findsOneWidget);
+
+      await tester.tap(find.text('Cek Pembaruan'));
+      await tester.pumpAndSettle();
+
+      expect(gateway.checkCalls, 1);
+      expect(gateway.lastForce, isTrue);
+      expect(
+        find.text('Aplikasi sudah versi terbaru (0.2.2).'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('manual update check opens update dialog when update exists', (
+    tester,
+  ) async {
+    final authBloc = _MockAuthBloc();
+    whenListen(
+      authBloc,
+      const Stream<AuthState>.empty(),
+      initialState: const Authenticated(user: user),
+    );
+    final gateway = FakeUpdateGateway()
+      ..checkResult = UpdateAvailable(info: testUpdateInfo(), fromCache: false);
+
+    await tester.pumpWidget(
+      RepositoryProvider<UpdateGateway>.value(
+        value: gateway,
+        child: BlocProvider<AuthBloc>.value(
+          value: authBloc,
+          child: MaterialApp(
+            theme: buildAppTheme(Brightness.light),
+            home: const Scaffold(body: ProfileScreen()),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await tester.tap(find.text('Cek Pembaruan'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pembaruan Tersedia'), findsOneWidget);
+    expect(find.text('Unduh Pembaruan'), findsOneWidget);
+  });
+
+  testWidgets('manual update check shows failure message', (tester) async {
+    final authBloc = _MockAuthBloc();
+    whenListen(
+      authBloc,
+      const Stream<AuthState>.empty(),
+      initialState: const Authenticated(user: user),
+    );
+    final gateway = FakeUpdateGateway()
+      ..checkResult = const UpdateCheckFailed(
+        message: 'Tidak dapat terhubung ke server pembaruan.',
+      );
+
+    await tester.pumpWidget(
+      RepositoryProvider<UpdateGateway>.value(
+        value: gateway,
+        child: BlocProvider<AuthBloc>.value(
+          value: authBloc,
+          child: MaterialApp(
+            theme: buildAppTheme(Brightness.light),
+            home: const Scaffold(body: ProfileScreen()),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await tester.tap(find.text('Cek Pembaruan'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Tidak dapat terhubung ke server pembaruan.'),
+      findsOneWidget,
+    );
   });
 }

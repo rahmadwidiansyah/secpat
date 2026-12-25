@@ -15,6 +15,9 @@ import 'package:secpat_mobile/features/auth/presentation/bloc/auth_state.dart';
 import 'package:secpat_mobile/features/face_verification/presentation/screens/face_verification_screen.dart';
 import 'package:secpat_mobile/features/shell/presentation/widgets/profile_avatar.dart';
 import 'package:secpat_mobile/core/emergency/sos_action.dart';
+import 'package:secpat_mobile/features/update/data/update_service.dart';
+import 'package:secpat_mobile/features/update/domain/update_check_result.dart';
+import 'package:secpat_mobile/features/update/presentation/update_dialog.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -158,6 +161,8 @@ class ProfileScreen extends StatelessWidget {
                     ),
                   ],
                 ),
+                const SizedBox(height: 10),
+                const _UpdateMenuTile(),
                 const SizedBox(height: AppSpacing.lg),
                 OutlinedButton.icon(
                   onPressed: () =>
@@ -176,6 +181,109 @@ class ProfileScreen extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _UpdateMenuTile extends StatefulWidget {
+  const _UpdateMenuTile();
+
+  @override
+  State<_UpdateMenuTile> createState() => _UpdateMenuTileState();
+}
+
+class _UpdateMenuTileState extends State<_UpdateMenuTile> {
+  UpdateGateway? _gateway;
+  String? _versionName;
+  bool _checking = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final gateway = _maybeGateway(context);
+    if (!identical(gateway, _gateway)) {
+      _gateway = gateway;
+      if (gateway != null) {
+        _loadVersion(gateway);
+      }
+    }
+  }
+
+  UpdateGateway? _maybeGateway(BuildContext context) {
+    try {
+      return context.read<UpdateGateway>();
+    } on ProviderNotFoundException {
+      return null;
+    }
+  }
+
+  Future<void> _loadVersion(UpdateGateway gateway) async {
+    try {
+      final version = await gateway.currentVersion();
+      if (!mounted || !identical(gateway, _gateway)) return;
+      setState(() => _versionName = version.versionName);
+    } catch (_) {
+      // Versi runtime tidak tersedia (mis. test): tetap tampilkan versi build.
+    }
+  }
+
+  Future<void> _checkForUpdate() async {
+    final gateway = _gateway;
+    if (gateway == null || _checking) return;
+    setState(() => _checking = true);
+    try {
+      final version = await gateway.currentVersion();
+      if (!mounted) return;
+      setState(() => _versionName = version.versionName);
+      final result = await gateway.checkForUpdate(
+        currentVersionCode: version.versionCode,
+        force: true,
+      );
+      if (!mounted) return;
+      if (result is UpdateAvailable) {
+        await showUpdateAvailableDialog(
+          context: context,
+          gateway: gateway,
+          info: result.info,
+          currentVersionCode: version.versionCode,
+        );
+      } else if (result is UpToDate) {
+        _showMessage(
+          result.latest == null
+              ? 'Belum ada rilis pembaruan.'
+              : 'Aplikasi sudah versi terbaru (${version.versionName}).',
+        );
+      } else if (result is UpdateCheckFailed) {
+        _showMessage(result.message);
+      }
+    } catch (_) {
+      if (mounted) _showMessage('Gagal memeriksa pembaruan.');
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)
+        ?.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  String _subtitle() {
+    final version = _versionName ?? appVersion;
+    if (_checking) return 'Memeriksa pembaruan...';
+    if (_gateway == null) return 'Versi $version';
+    return 'Versi $version • ketuk untuk memeriksa';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final gateway = _gateway;
+    return MenuTile(
+      icon: _checking ? Icons.hourglass_top_outlined : Icons.system_update_alt,
+      title: 'Cek Pembaruan',
+      subtitle: _subtitle(),
+      onTap: gateway == null || _checking ? null : _checkForUpdate,
     );
   }
 }

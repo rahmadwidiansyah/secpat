@@ -82,6 +82,14 @@ import 'package:secpat_mobile/features/incident/domain/usecases/acknowledge_inci
 import 'package:secpat_mobile/features/incident/domain/usecases/get_urgent_incidents_usecase.dart';
 import 'package:secpat_mobile/features/incident/domain/usecases/pull_urgent_incidents_usecase.dart';
 import 'package:secpat_mobile/features/incident/presentation/bloc/incident_bloc.dart';
+import 'package:secpat_mobile/features/update/data/apk_verifier.dart';
+import 'package:secpat_mobile/features/update/data/update_api_service.dart';
+import 'package:secpat_mobile/features/update/data/update_download_service.dart';
+import 'package:secpat_mobile/features/update/data/update_platform.dart';
+import 'package:secpat_mobile/features/update/data/update_preferences.dart';
+import 'package:secpat_mobile/features/update/data/update_service.dart';
+import 'package:secpat_mobile/features/update/domain/update_check_result.dart';
+import 'package:secpat_mobile/features/update/presentation/update_dialog.dart';
 
 class SecPatApp extends StatefulWidget {
   const SecPatApp({
@@ -112,6 +120,7 @@ class _SecPatAppState extends State<SecPatApp> {
   late final SosRepository _sosRepository;
   late final RecordFaceVerificationUseCase _recordFaceVerificationUseCase;
   late final SyncMasterDataUseCase _syncMasterDataUseCase;
+  late final UpdateService _updateService;
   AppLifecycleListener? _lifecycle;
   ThemeMode _themeMode = ThemeMode.system;
   StreamSubscription<AuthState>? _authSyncSubscription;
@@ -155,6 +164,14 @@ class _SecPatAppState extends State<SecPatApp> {
 
     final database = widget.database;
     final apiClient = ApiClient(secureStorage: widget.secureStorage);
+    final updatePlatform = MethodChannelUpdatePlatform();
+    _updateService = UpdateService(
+      api: UpdateApiService(apiClient: apiClient),
+      preferences: SharedPreferencesUpdatePreferences(),
+      downloader: UpdateDownloadService(),
+      verifier: ApkVerifier(platform: updatePlatform),
+      platform: updatePlatform,
+    );
     final presenceRepository = PresenceRepository(
       apiClient: apiClient,
       database: database,
@@ -187,10 +204,7 @@ class _SecPatAppState extends State<SecPatApp> {
       patrolFindingsDao: database.patrolFindingsDao,
     );
     final dutyRepository = DutyRepositoryImpl(
-      DutyLocalDataSourceImpl(
-        database.dutySessionsDao,
-        database.schedulesDao,
-      ),
+      DutyLocalDataSourceImpl(database.dutySessionsDao, database.schedulesDao),
       DutyRemoteDataSourceImpl(apiClient),
       database.outboxDao,
       sequenceGenerator,
@@ -204,8 +218,9 @@ class _SecPatAppState extends State<SecPatApp> {
       checkInUseCase: CheckInUseCase(dutyRepository),
       checkOutUseCase: CheckOutUseCase(dutyRepository),
       getActiveDutySessionUseCase: GetActiveDutySessionUseCase(dutyRepository),
-      watchActiveDutySessionUseCase:
-          WatchActiveDutySessionUseCase(dutyRepository),
+      watchActiveDutySessionUseCase: WatchActiveDutySessionUseCase(
+        dutyRepository,
+      ),
       getTodaySchedulesUseCase: GetTodaySchedulesUseCase(dutyRepository),
     );
 
@@ -235,12 +250,13 @@ class _SecPatAppState extends State<SecPatApp> {
       recordChecklistUseCase: RecordChecklistUseCase(patrolRepository),
       recordFindingUseCase: RecordFindingUseCase(patrolRepository),
       getPatrolFindingsUseCase: GetPatrolFindingsUseCase(patrolRepository),
-      getActivePatrolSessionUseCase:
-          GetActivePatrolSessionUseCase(patrolRepository),
-      watchActivePatrolSessionUseCase:
-          WatchActivePatrolSessionUseCase(patrolRepository),
-      getRouteCheckpointsUseCase:
-          GetRouteCheckpointsUseCase(patrolRepository),
+      getActivePatrolSessionUseCase: GetActivePatrolSessionUseCase(
+        patrolRepository,
+      ),
+      watchActivePatrolSessionUseCase: WatchActivePatrolSessionUseCase(
+        patrolRepository,
+      ),
+      getRouteCheckpointsUseCase: GetRouteCheckpointsUseCase(patrolRepository),
       getPatrolEventsUseCase: GetPatrolEventsUseCase(patrolRepository),
       scanCheckpointUseCase: ScanCheckpointUseCase(
         patrolRepository,
@@ -273,17 +289,14 @@ class _SecPatAppState extends State<SecPatApp> {
     );
     _incidentBloc = IncidentBloc(
       pullUrgentIncidentsUseCase: pullUrgentIncidentsUseCase,
-      acknowledgeIncidentUseCase:
-          AcknowledgeIncidentUseCase(incidentRepository),
-      getUrgentIncidentsUseCase:
-          GetUrgentIncidentsUseCase(incidentRepository),
+      acknowledgeIncidentUseCase: AcknowledgeIncidentUseCase(
+        incidentRepository,
+      ),
+      getUrgentIncidentsUseCase: GetUrgentIncidentsUseCase(incidentRepository),
     );
 
     _recordFaceVerificationUseCase = RecordFaceVerificationUseCase(
-      FaceVerificationRepositoryImpl(
-        database.outboxDao,
-        sequenceGenerator,
-      ),
+      FaceVerificationRepositoryImpl(database.outboxDao, sequenceGenerator),
       onRecorded: _requestSyncNow,
     );
 
@@ -348,22 +361,22 @@ class _SecPatAppState extends State<SecPatApp> {
     // Every local duty/patrol write that emits a state change asks sync to
     // coalesce a follow-up run. SyncBloc + repository single-flight prevent a
     // retry storm; retryable events are picked up by backoff/periodic sync.
-    _dutySyncSubscription = _dutyBloc.stream
-        .listen((state) => _requestSync(urgencyForDutyState(state)));
+    _dutySyncSubscription = _dutyBloc.stream.listen(
+      (state) => _requestSync(urgencyForDutyState(state)),
+    );
     _patrolSyncSubscription = _patrolBloc.stream.listen((state) {
       final previous = _lastPatrolState;
       _lastPatrolState = state;
       _requestSync(urgencyForPatrolState(state, previous: previous));
     });
-    _incidentSyncSubscription =
-        _incidentBloc.stream.listen((_) => _requestSync(SyncUrgency.immediate));
+    _incidentSyncSubscription = _incidentBloc.stream.listen(
+      (_) => _requestSync(SyncUrgency.immediate),
+    );
 
     _connectivitySyncBinder = ConnectivitySyncBinder(
       connectedStream: Connectivity().onConnectivityChanged.map(
-            (results) => results.any(
-              (result) => result != ConnectivityResult.none,
-            ),
-          ),
+        (results) => results.any((result) => result != ConnectivityResult.none),
+      ),
       requestSync: _requestSyncNow,
       onConnectionChanged: (connected) =>
           _syncBloc.add(SyncConnectivityChanged(connected)),
@@ -392,13 +405,39 @@ class _SecPatAppState extends State<SecPatApp> {
       },
       uploadToken: (token) async {
         final deviceUuid = await apiClient.getOrCreateDeviceUuid();
-        await apiClient.post('/api/v1/devices/fcm-token', data: {
-          'device_uuid': deviceUuid,
-          'fcm_token': token,
-        });
+        await apiClient.post(
+          '/api/v1/devices/fcm-token',
+          data: {'device_uuid': deviceUuid, 'fcm_token': token},
+        );
       },
     );
     unawaited(_fcmService!.init());
+
+    // Update check berjalan setelah frame pertama dan tidak pernah memblokir
+    // startup; kegagalan native/jaringan diabaikan (offline-first).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_checkForUpdateOnStartup());
+    });
+  }
+
+  Future<void> _checkForUpdateOnStartup() async {
+    try {
+      final version = await _updateService.currentVersion();
+      final result = await _updateService.checkForUpdate(
+        currentVersionCode: version.versionCode,
+      );
+      if (!mounted || result is! UpdateAvailable) return;
+      final navigatorContext = _navigatorKey.currentContext;
+      if (navigatorContext == null || !navigatorContext.mounted) return;
+      await showUpdateAvailableDialog(
+        context: navigatorContext,
+        gateway: _updateService,
+        info: result.info,
+        currentVersionCode: version.versionCode,
+      );
+    } catch (_) {
+      // Aplikasi tetap bisa dipakai offline bila pengecekan gagal.
+    }
   }
 
   void _requestMasterSync() {
@@ -493,10 +532,15 @@ class _SecPatAppState extends State<SecPatApp> {
           BlocProvider<PatrolBloc>.value(value: _patrolBloc),
           BlocProvider<SyncBloc>.value(value: _syncBloc),
           BlocProvider<IncidentBloc>.value(value: _incidentBloc),
-          RepositoryProvider<IncidentRepository>.value(value: _incidentRepository),
-          RepositoryProvider<PresenceRepository>.value(value: _presenceRepository),
+          RepositoryProvider<IncidentRepository>.value(
+            value: _incidentRepository,
+          ),
+          RepositoryProvider<PresenceRepository>.value(
+            value: _presenceRepository,
+          ),
           RepositoryProvider<SosRepository>.value(value: _sosRepository),
           RepositoryProvider<AppDatabase>.value(value: widget.database),
+          RepositoryProvider<UpdateGateway>.value(value: _updateService),
           RepositoryProvider<RecordFaceVerificationUseCase>.value(
             value: _recordFaceVerificationUseCase,
           ),
