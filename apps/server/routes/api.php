@@ -41,11 +41,13 @@ use App\Http\Controllers\Api\V1\Mobile\PresenceController;
 use App\Http\Controllers\Api\V1\Mobile\SosController;
 use App\Http\Controllers\Api\V1\Mobile\ScheduleController as MobileScheduleController;
 use App\Http\Controllers\Api\V1\Mobile\SyncController;
+use App\Http\Controllers\Api\V1\Mobile\UpdateController;
 use App\Http\Controllers\Api\V1\HealthController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->middleware('throttle:api')->group(function () {
     Route::get('health', [HealthController::class, 'index']);
+    Route::get('mobile/update/android', [UpdateController::class, 'android']);
     Route::get('setup/status', [SetupController::class, 'status']);
     Route::post('setup', [SetupController::class, 'store']);
 
