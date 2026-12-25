@@ -133,7 +133,7 @@ Workflow utama: [`.github/workflows/android-release.yml`](../../.github/workflow
   - `actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020` (v4)
   - `actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3` (v4)
   - `subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc` (v2)
-- Toolchain: Node.js 22, Java 17 (Temurin), Flutter `3.47.4` stable.
+- Toolchain: Node.js 26 (semantic-release 26 mensyaratkan Node `>=26.13`), Java 17 (Temurin), Flutter `3.47.4` stable.
 - Memakai `GITHUB_TOKEN` bawaan Actions untuk semantic-release (tanpa PAT tambahan).
 
 ### 4.2 Urutan langkah
