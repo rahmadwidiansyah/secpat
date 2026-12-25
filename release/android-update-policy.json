@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "app_id": "com.tvri.security",
+  "platform": "android",
+  "channel": "stable",
+  "tag_prefix": "mobile-v",
+  "apk_asset": "tvri-security-android-universal.apk",
+  "manifest_asset": "update-manifest.json",
+  "checksums_asset": "SHA256SUMS.txt",
+  "version_code": {
+    "major_multiplier": 1000000,
+    "minor_multiplier": 1000,
+    "patch_multiplier": 1,
+    "max": 2100000000
+  },
+  "baseline": {
+    "tag": "mobile-v0.2.2",
+    "version": "0.2.2",
+    "commit": "60bc8fe9985f202081c6106cd6ee10b2589369cd",
+    "minimum_next_version_code_exclusive": 13
+  },
+  "minimum_supported_version_code": 0,
+  "mandatory_update": false,
+  "signer_cert_sha256": "fab8f65ae37b16d23506d34e897baddde1d03ae43f51283026189caa08264168"
+}

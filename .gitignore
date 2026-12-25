@@ -15,5 +15,6 @@ SecPat-Release/
 *.jks
 *.keystore
 *.base64
+release-dist/
 apps/mobile/android/key.properties
 apps/mobile/android/app/google-services.json
