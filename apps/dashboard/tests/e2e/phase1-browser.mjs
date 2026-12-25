@@ -153,14 +153,26 @@ try {
     await screenshot(page, '08-resolution-photo');
   });
 
-  await step('patrol detail shows checkpoints, timeline and evidence gallery', async () => {
+  await step('patrol detail switches between exclusive checkpoint, evidence, findings, and audit tabs', async () => {
     await page.goto(`${BASE_URL}/admin/patrol`);
     await expectHeading(page, 'Patrol monitor');
     await page.locator('table tbody tr a').first().click();
     await expectHeading(page, 'Detail patroli');
     await page.getByRole('heading', { name: 'Checkpoint', exact: true }).waitFor();
-    await page.getByRole('heading', { name: 'Timeline event', exact: true }).waitFor();
+    assert.equal(await page.getByRole('heading', { name: 'Galeri bukti', exact: true }).count(), 0);
+    assert.equal(await page.getByRole('heading', { name: 'Timeline event', exact: true }).count(), 0);
+    await page.getByRole('tab', { name: 'Bukti patroli' }).click();
     await page.getByRole('heading', { name: 'Galeri bukti', exact: true }).waitFor();
+    assert.equal(await page.getByRole('heading', { name: 'Checkpoint', exact: true }).count(), 0);
+    assert.match(page.url(), /[?&]tab=evidence/);
+    await page.getByRole('tab', { name: 'Temuan' }).click();
+    await page.getByRole('heading', { name: 'Temuan', exact: true }).waitFor();
+    assert.equal(await page.getByRole('heading', { name: 'Galeri bukti', exact: true }).count(), 0);
+    assert.match(page.url(), /[?&]tab=findings/);
+    await page.getByRole('tab', { name: 'Aktivitas & audit' }).click();
+    await page.getByRole('heading', { name: 'Timeline event', exact: true }).waitFor();
+    assert.equal(await page.getByRole('heading', { name: 'Temuan', exact: true }).count(), 0);
+    assert.match(page.url(), /[?&]tab=activity/);
     await screenshot(page, '06-patrol-detail');
   });
 
