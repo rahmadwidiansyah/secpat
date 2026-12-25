@@ -71,8 +71,16 @@ SIGN_OUT="$("${APKSIGNER}" verify --verbose --print-certs "${APK_PATH}" 2>&1)" |
 printf '%s\n' "${SIGN_OUT}" | grep -qx 'Verifies' || fail "APK tidak terverifikasi"
 printf '%s\n' "${SIGN_OUT}" | grep -q '^Number of signers: 1$' || fail "APK harus ditandatangani tepat satu signer"
 printf '%s\n' "${SIGN_OUT}" | grep -q '^Verified using v2 scheme (APK Signature Scheme v2): true$' || fail "APK tidak memakai skema signature v2"
-FINGERPRINT="$(printf '%s\n' "${SIGN_OUT}" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n 1 | tr 'A-F' 'a-f')"
-[[ -n "${FINGERPRINT}" ]] || fail "fingerprint signer tidak terbaca"
+FINGERPRINT="$(printf '%s\n' "${SIGN_OUT}" \
+  | sed -e 's/\x1b\[[0-9;]*m//g' -e 's/\r$//' \
+  | awk '/^Signer #1 certificate SHA-256 digest:/ { print $NF; exit }' \
+  | tr 'A-F' 'a-f' | tr -d '[:space:]')"
+if [[ -z "${FINGERPRINT}" ]]; then
+  echo "--- apksigner verify output ---" >&2
+  printf '%s\n' "${SIGN_OUT}" >&2
+  echo "--- end apksigner output ---" >&2
+  fail "fingerprint signer tidak terbaca"
+fi
 [[ "${FINGERPRINT}" == "${EXPECTED_SIGNER}" ]] || fail "fingerprint signer ${FINGERPRINT} != produksi ${EXPECTED_SIGNER}"
 
 if [[ "$(basename "${APK_PATH}")" != "${APK_ASSET}" ]]; then
