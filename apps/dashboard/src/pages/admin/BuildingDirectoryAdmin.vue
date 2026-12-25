@@ -352,7 +352,7 @@ onMounted(loadBuildings);
       {{ message }}
     </p>
 
-    <LoadingState v-if="loading" />
+    <LoadingState v-if="loading && !buildings.length" />
     <ErrorState v-else-if="error" :message="error" @retry="loadBuildings" />
 
     <template v-else>

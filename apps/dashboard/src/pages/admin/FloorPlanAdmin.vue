@@ -148,7 +148,7 @@ onMounted(load);
       {{ message }}
     </p>
 
-    <LoadingState v-if="loading" />
+    <LoadingState v-if="loading && !floor" />
     <ErrorState v-else-if="error" :message="error" @retry="load" />
 
     <template v-else-if="floor">

@@ -136,7 +136,7 @@ onMounted(load);
       </button>
     </div>
 
-    <LoadingState v-if="loading" />
+    <LoadingState v-if="loading && !rows.length" />
     <ErrorState v-else-if="error" :message="error" @retry="load" />
     <EmptyState v-else-if="!rows.length" title="Kosong" message="Tidak ada audit." />
     <div v-else class="table-wrap">

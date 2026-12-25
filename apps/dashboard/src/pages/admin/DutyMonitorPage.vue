@@ -241,7 +241,7 @@ const filteredRows = computed(() => {
       Konteks tugas belum tersedia. Presence tetap ditampilkan.
     </p>
 
-    <LoadingState v-if="loading" />
+    <LoadingState v-if="loading && !personnelRows.length" />
     <ErrorState v-else-if="error" :message="error" @retry="load" />
     <EmptyState v-else-if="!personnelRows.length" title="Kosong" message="Belum ada personel yang tercatat." />
     <EmptyState v-else-if="!filteredRows.length" title="Kosong" message="Tidak ada personel yang cocok dengan filter." />

@@ -375,7 +375,7 @@ function actionTypeLabel(type: string): string {
       </template>
     </PageTopbar>
 
-    <LoadingState v-if="loading" />
+    <LoadingState v-if="loading && !inc" />
     <ErrorState v-else-if="error" :message="error" @retry="load" />
     <article v-else-if="inc">
       <p v-if="msg" role="alert" :class="['notice', msgError ? 'error' : 'success']">{{ msg }}</p>

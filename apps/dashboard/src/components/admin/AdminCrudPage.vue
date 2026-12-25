@@ -149,7 +149,7 @@ async function doDelete() {
     </PageTopbar>
 
     <p v-if="notice" role="alert" :class="['notice', noticeError ? 'error' : 'success']">{{ notice }}</p>
-    <LoadingState v-if="loading" />
+    <LoadingState v-if="loading && !rows.length" />
     <ErrorState v-else-if="error" :message="error" @retry="load" />
     <EmptyState v-else-if="!rows.length" title="Kosong" message="Belum ada data." />
     <div v-else class="table-wrap">

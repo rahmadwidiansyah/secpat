@@ -162,7 +162,7 @@ function resetFilters() {
           </div>
         </div>
 
-        <LoadingState v-if="loading" />
+        <LoadingState v-if="loading && !incidents.length" />
         <ErrorState v-else-if="error" :message="error" @retry="load()" />
         <EmptyState
           v-else-if="!filteredIncidents.length"

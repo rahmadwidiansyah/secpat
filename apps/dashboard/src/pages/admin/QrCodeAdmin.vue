@@ -264,7 +264,7 @@ async function revoke() {
     />
 
     <p v-if="msg" role="status" :class="['notice', msgError || msg.startsWith('Gagal') ? 'error' : 'success']">{{ msg }}</p>
-    <LoadingState v-if="loading" />
+    <LoadingState v-if="loading && !checkpoints.length" />
     <ErrorState v-else-if="error" :message="error" @retry="load" />
     <template v-else>
       <section class="qr-stats" aria-label="Ringkasan QR">

@@ -150,7 +150,7 @@ onUnmounted(() => {
       </div>
     </form>
 
-    <LoadingState v-if="loading" />
+    <LoadingState v-if="loading && !rows.length" />
     <ErrorState v-else-if="error" :message="error" @retry="load()" />
     <EmptyState
       v-else-if="!filteredRows.length"

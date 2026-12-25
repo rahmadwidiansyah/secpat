@@ -704,7 +704,7 @@ async function doCancelAssignment() {
 
     <p v-if="message" role="alert" :class="['notice', messageError ? 'error' : '']">{{ message }}</p>
 
-    <LoadingState v-if="loading" />
+    <LoadingState v-if="loading && !rows.length" />
     <ErrorState v-else-if="error" :message="error" @retry="load" />
     <div v-else class="schedule-layout">
       <section class="calendar-card card" aria-label="Kalender jadwal bulanan">

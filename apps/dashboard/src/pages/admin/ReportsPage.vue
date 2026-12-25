@@ -167,7 +167,7 @@ async function exportCsv() {
     </form>
 
     <p v-if="message" role="alert" class="notice error">{{ message }}</p>
-    <LoadingState v-if="loading" />
+    <LoadingState v-if="loading && !report" />
     <ErrorState v-else-if="error" :message="error" @retry="load" />
     <EmptyState v-else-if="!report" title="Belum ada laporan" message="Pilih rentang tanggal lalu terapkan." />
 

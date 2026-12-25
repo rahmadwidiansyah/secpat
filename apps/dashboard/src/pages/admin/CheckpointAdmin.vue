@@ -629,7 +629,7 @@ async function removeCheckpoint(row: Checkpoint) {
       </label>
       <button type="button" class="secondary" @click="clearFilters">Atur ulang</button>
     </div>
-    <LoadingState v-if="loading" />
+    <LoadingState v-if="loading && !rows.length" />
     <ErrorState v-else-if="error" :message="error" @retry="load" />
     <EmptyState
       v-else-if="!filteredRows.length"
