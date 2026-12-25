@@ -71,9 +71,12 @@ SIGN_OUT="$("${APKSIGNER}" verify --verbose --print-certs "${APK_PATH}" 2>&1)" |
 printf '%s\n' "${SIGN_OUT}" | grep -qx 'Verifies' || fail "APK tidak terverifikasi"
 printf '%s\n' "${SIGN_OUT}" | grep -q '^Number of signers: 1$' || fail "APK harus ditandatangani tepat satu signer"
 printf '%s\n' "${SIGN_OUT}" | grep -q '^Verified using v2 scheme (APK Signature Scheme v2): true$' || fail "APK tidak memakai skema signature v2"
+# Format apksigner berbeda antar build-tools: `Signer #1 certificate ...`
+# (lama) vs `V2 Signer: certificate ...` (baru). Ambil digest sertifikat
+# pertama dari format mana pun; jumlah signer sudah dipastikan 1 di atas.
 FINGERPRINT="$(printf '%s\n' "${SIGN_OUT}" \
   | sed -e 's/\x1b\[[0-9;]*m//g' -e 's/\r$//' \
-  | awk '/^Signer #1 certificate SHA-256 digest:/ { print $NF; exit }' \
+  | awk '/certificate SHA-256 digest:/ { print $NF; exit }' \
   | tr 'A-F' 'a-f' | tr -d '[:space:]')"
 if [[ -z "${FINGERPRINT}" ]]; then
   echo "--- apksigner verify output ---" >&2
