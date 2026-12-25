@@ -13,9 +13,9 @@ command -v jq >/dev/null 2>&1 || fail "jq wajib tersedia"
 
 EXPECTED_APP_ID="$(jq -r '.app_id' "${POLICY_FILE}")"
 APK_ASSET="$(jq -r '.apk_asset' "${POLICY_FILE}")"
-POLICY_SIGNER="$(jq -r '.signer_cert_sha256 // empty' "${POLICY_FILE}" | tr 'A-F' 'a-f' | tr -d ':')"
+POLICY_SIGNER="$(jq -r '.signer_cert_sha256 // empty' "${POLICY_FILE}" | tr 'A-F' 'a-f' | tr -d '[:space:]:')"
 ENV_SIGNER="${ANDROID_SIGNING_CERT_SHA256:-}"
-ENV_SIGNER="$(printf '%s' "${ENV_SIGNER}" | tr 'A-F' 'a-f' | tr -d ':')"
+ENV_SIGNER="$(printf '%s' "${ENV_SIGNER}" | tr 'A-F' 'a-f' | tr -d '[:space:]:')"
 
 EXPECTED_SIGNER="${POLICY_SIGNER}"
 if [[ -n "${ENV_SIGNER}" ]]; then

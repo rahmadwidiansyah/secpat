@@ -90,8 +90,8 @@ jobs:
             exit 1
           fi
           if [[ -n "${ANDROID_SIGNING_CERT_SHA256:-}" ]]; then
-            EXPECTED="$(jq -r '.signer_cert_sha256' release/android-update-policy.json | tr 'A-F' 'a-f')"
-            ACTUAL="$(printf '%s' "${ANDROID_SIGNING_CERT_SHA256}" | tr 'A-F' 'a-f' | tr -d ':')"
+            EXPECTED="$(jq -r '.signer_cert_sha256' release/android-update-policy.json | tr 'A-F' 'a-f' | tr -d '[:space:]:')"
+            ACTUAL="$(printf '%s' "${ANDROID_SIGNING_CERT_SHA256}" | tr 'A-F' 'a-f' | tr -d '[:space:]:')"
             if [[ "${ACTUAL}" != "${EXPECTED}" ]]; then
               echo "::error::Variable ANDROID_SIGNING_CERT_SHA256 (${ACTUAL}) tidak cocok dengan policy produksi (${EXPECTED})."
               exit 1

@@ -10,9 +10,9 @@ fail() { echo "build-android-release: $*" >&2; exit 1; }
 
 VERSION_CODE="$(bash "${ROOT_DIR}/scripts/release/calculate-version-code.sh" "${VERSION}")"
 APK_ASSET="$(jq -r '.apk_asset' "${POLICY_FILE}")"
-POLICY_SIGNER="$(jq -r '.signer_cert_sha256 // empty' "${POLICY_FILE}" | tr 'A-F' 'a-f' | tr -d ':')"
+POLICY_SIGNER="$(jq -r '.signer_cert_sha256 // empty' "${POLICY_FILE}" | tr 'A-F' 'a-f' | tr -d '[:space:]:')"
 ENV_SIGNER="${ANDROID_SIGNING_CERT_SHA256:-}"
-ENV_SIGNER="$(printf '%s' "${ENV_SIGNER}" | tr 'A-F' 'a-f' | tr -d ':')"
+ENV_SIGNER="$(printf '%s' "${ENV_SIGNER}" | tr 'A-F' 'a-f' | tr -d '[:space:]:')"
 
 EXPECTED_SIGNER="${POLICY_SIGNER}"
 if [[ -n "${ENV_SIGNER}" ]]; then
