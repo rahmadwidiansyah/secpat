@@ -10,7 +10,7 @@ x-logging: &default-logging
 # Usage:
 #   cp infra/docker/.env.mono.example infra/docker/.env.mono
 #   docker compose -f infra/docker/compose.mono.yaml --env-file infra/docker/.env.mono up -d
-#   docker compose -f infra/docker/compose.mono.yaml --env-file infra/docker/.env.mono exec secpat su-exec www-data php artisan migrate --force
+#   # Pending migrations run automatically on startup (set SECPAT_RUN_MIGRATIONS=0 to disable).
 #   docker compose -f infra/docker/compose.mono.yaml --env-file infra/docker/.env.mono exec secpat su-exec www-data php artisan security:doctor
 
 services:

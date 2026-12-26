@@ -19,8 +19,8 @@ if [ "${1:-}" = "supervisord" ]; then
     su-exec www-data php /var/www/html/artisan view:cache
   fi
 
-  if [ "${SECPAT_RUN_MIGRATIONS:-0}" = "1" ]; then
-    su-exec www-data php /var/www/html/artisan migrate --force
+  if [ "${SECPAT_RUN_MIGRATIONS:-1}" = "1" ]; then
+    su-exec www-data php /var/www/html/artisan db:auto-migrate
   fi
 fi
 
