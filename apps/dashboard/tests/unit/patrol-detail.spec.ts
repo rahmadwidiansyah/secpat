@@ -127,6 +127,30 @@ describe('PatrolDetailPage contract', () => {
     }
   });
 
+  it('shows checkpoint media in detail, named evidence, and named timeline checkpoints', () => {
+    for (const token of [
+      'selectedCheckpointEvidence',
+      'AuthorizedImage',
+      'evidenceTitle',
+      'evidenceSubtitle',
+      'formatEventCheckpointTitle',
+      'resolveEventCheckpoint',
+      'eventMediaLabel',
+      'Foto checkpoint',
+    ]) {
+      expect(page).toContain(token);
+    }
+  });
+
+  it('renders attention counts as tab badges instead of the attention strip', () => {
+    expect(page).not.toContain('attention-strip');
+    expect(page).not.toContain('Perlu perhatian');
+    expect(page).not.toContain('attentionItems');
+    for (const token of ['detail-tab-alert', 'tabAlertCount', 'alertCountForTab', 'perlu perhatian']) {
+      expect(page).toContain(token);
+    }
+  });
+
   it('defines print styling that hides navigation chrome and keep content readable', () => {
     for (const token of ['@media print', ':global(.sidebar)', ':global(.topbar)', '.detail-tabs', 'break-inside: avoid']) {
       expect(page).toContain(token);

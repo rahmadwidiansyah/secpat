@@ -24,6 +24,16 @@ import {
   type PatrolSessionDetail,
 } from '../../api/patrol';
 import { formatDateTime } from '../../lib/datetime';
+import {
+  alertCountForTab,
+  eventMediaLabel,
+  evidenceSubtitle,
+  evidenceTitle,
+  formatEventCheckpointTitle,
+  mediaRoleLabel,
+  resolveEventCheckpoint,
+  type PatrolMediaWithCheckpoint,
+} from '../../lib/patrolDetail';
 import { formatStatusLabel, statusBadgeClass } from '../../lib/status';
 import AuthorizedImage from '../../components/media/AuthorizedImage.vue';
 import PageTopbar from '../../components/layout/PageTopbar.vue';
@@ -90,7 +100,7 @@ watch(
 );
 
 function revealTab(tab: DetailTab) {
-  void nextTick(() => {
+  const scrollTabIntoView = () => {
     const el = document.getElementById(`patrol-tab-${tab}`);
     const list = el?.closest<HTMLElement>('.detail-tabs');
     if (!el || !list) return;
@@ -98,6 +108,13 @@ function revealTab(tab: DetailTab) {
     const listRect = list.getBoundingClientRect();
     if (elRect.left < listRect.left) list.scrollLeft -= listRect.left - elRect.left + 4;
     else if (elRect.right > listRect.right) list.scrollLeft += elRect.right - listRect.right + 4;
+  };
+  void nextTick(() => {
+    requestAnimationFrame(() => {
+      scrollTabIntoView();
+      // Webfont metrics can widen a tab after first paint; re-check once ready.
+      void document.fonts?.ready.then(scrollTabIntoView);
+    });
   });
 }
 
@@ -328,16 +345,24 @@ async function promoteFinding(finding: PatrolFinding) {
   }
 }
 
-type Evidence = PatrolMedia & { faceResult: string | null; faceReviewStatus: string | null };
+type Evidence = PatrolMediaWithCheckpoint & {
+  faceResult: string | null;
+  faceReviewStatus: string | null;
+  checkpoint: PatrolCheckpointDetail | null;
+};
+function evidenceFromEvent(event: PatrolEventDetail, media: PatrolMedia): Evidence {
+  return {
+    ...media,
+    checkpoint: resolveEventCheckpoint(event, session.value?.checkpoints ?? []),
+    faceResult: event.face_verification?.result ?? null,
+    faceReviewStatus: event.face_verification?.review_status ?? null,
+  };
+}
 const evidenceFilter = ref<'all' | 'checkpoint_photo' | 'random_selfie'>('all');
 const evidenceQuery = ref('');
 const evidence = computed<Evidence[]>(() =>
   (session.value?.events ?? []).flatMap(event =>
-    (event.media ?? []).map(media => ({
-      ...media,
-      faceResult: event.face_verification?.result ?? null,
-      faceReviewStatus: event.face_verification?.review_status ?? null,
-    })),
+    (event.media ?? []).map(media => evidenceFromEvent(event, media)),
   ),
 );
 const searchedEvidence = computed(() => {
@@ -346,6 +371,8 @@ const searchedEvidence = computed(() => {
   return evidence.value.filter((item) => {
     const haystack = [
       item.caption,
+      item.checkpoint?.name,
+      item.checkpoint?.code,
       roleLabel(item.media_role),
       item.media_id,
       item.id,
@@ -401,13 +428,7 @@ function tabCount(tab: DetailTab) {
   return session.value?.events.length ?? 0;
 }
 
-function roleLabel(role?: string | null) {
-  if (role === 'checkpoint_photo') return 'Foto checkpoint';
-  if (role === 'random_selfie') return 'Selfie acak';
-  if (role === 'finding_photo') return 'Foto temuan';
-  if (role === 'finding_resolution_photo') return 'Foto penyelesaian';
-  return role ? role.replace(/_/g, ' ') : 'Bukti belum tertaut';
-}
+const roleLabel = mediaRoleLabel;
 
 function shortHash(hash: string) {
   return `${hash.slice(0, 10)}…${hash.slice(-6)}`;
@@ -429,11 +450,7 @@ const selectedEvidence = ref<Evidence | null>(null);
 const copiedHash = ref<string | null>(null);
 
 function openEventMedia(event: PatrolEventDetail, media: PatrolMedia) {
-  selectedEvidence.value = {
-    ...media,
-    faceResult: event.face_verification?.result ?? null,
-    faceReviewStatus: event.face_verification?.review_status ?? null,
-  };
+  selectedEvidence.value = evidenceFromEvent(event, media);
 }
 
 async function copyHash(hash?: string | null) {
@@ -507,6 +524,14 @@ const filteredCheckpoints = computed(() => {
 });
 
 const selectedCheckpoint = ref<PatrolCheckpointDetail | null>(null);
+const selectedCheckpointEvidence = computed<Evidence[]>(() => {
+  const checkpoint = selectedCheckpoint.value;
+  if (!checkpoint) return [];
+  return evidence.value.filter(
+    (item) => item.checkpoint?.id === checkpoint.id
+      || item.checkpoint?.checkpoint_id === checkpoint.checkpoint_id,
+  );
+});
 
 const visitedCount = computed(() =>
   (session.value?.checkpoints ?? []).filter(
@@ -533,41 +558,17 @@ const checkpointStatusSummary = computed(() => {
   return parts.join(' · ');
 });
 
-const attentionItems = computed(() => {
-  const items: Array<{ target: string; label: string; count: number }> = [];
-  if (openFindings.value.length) {
-    items.push({
-      target: 'findings-section',
-      label: 'Temuan terbuka',
-      count: openFindings.value.length,
-    });
-  }
-  if (pendingFaceReviews.value.length) {
-    items.push({
-      target: 'face-section',
-      label: 'Verifikasi wajah perlu review',
-      count: pendingFaceReviews.value.length,
-    });
-  }
-  const flaggedEvents = (session.value?.events ?? []).filter((event) =>
-    ['warning', 'rejected', 'invalid'].includes(event.validation_status),
-  );
-  if (flaggedEvents.length) {
-    items.push({
-      target: 'timeline-section',
-      label: 'Event perlu dicek',
-      count: flaggedEvents.length,
-    });
-  }
-  if (unlinkedCount.value) {
-    items.push({
-      target: 'unlinked-section',
-      label: 'Bukti belum tertaut',
-      count: unlinkedCount.value,
-    });
-  }
-  return items;
-});
+const alertCounts = computed(() => ({
+  unlinkedMedia: unlinkedCount.value,
+  openFindings: openFindings.value.length,
+  flaggedEvents: (session.value?.events ?? []).filter(
+    (event) => event.validation_status !== 'valid',
+  ).length,
+}));
+
+function tabAlertCount(tab: DetailTab) {
+  return alertCountForTab(tab, alertCounts.value);
+}
 
 async function jumpToSection(id: string) {
   const tab = SECTION_TABS[id];
@@ -633,6 +634,7 @@ const eventQuery = ref('');
 const eventStatusFilter = ref('all');
 const filteredEvents = computed(() => {
   const q = eventQuery.value.trim().toLowerCase();
+  const checkpoints = session.value?.checkpoints ?? [];
   return (session.value?.events ?? []).filter((event) => {
     const matchesStatus =
       eventStatusFilter.value === 'all' ||
@@ -640,8 +642,15 @@ const filteredEvents = computed(() => {
       (eventStatusFilter.value === 'flagged' && event.validation_status !== 'valid');
     if (!matchesStatus) return false;
     if (!q) return true;
+    const checkpoint = resolveEventCheckpoint(event, checkpoints);
     const haystack = [
-      eventTypeLabel(event.event_type, event.face_verification?.result),
+      formatEventCheckpointTitle(
+        eventTypeLabel(event.event_type, event.face_verification?.result),
+        event,
+        checkpoints,
+      ),
+      checkpoint?.name,
+      checkpoint?.code,
       event.event_type,
       event.validation_status,
       event.validation_reason,
@@ -831,23 +840,6 @@ function stepEvidence(delta: number) {
         </article>
       </section>
 
-      <section v-if="attentionItems.length" class="card attention-strip" aria-label="Perlu perhatian">
-        <span class="attention-label">Perlu perhatian</span>
-        <div class="attention-links">
-          <button
-            v-for="item in attentionItems"
-            :key="item.target"
-            type="button"
-            class="attention-link"
-            @click="jumpToSection(item.target)"
-          >
-            <span class="attention-dot" aria-hidden="true" />
-            {{ item.label }}
-            <strong>{{ item.count }}</strong>
-          </button>
-        </div>
-      </section>
-
       <div class="detail-layout">
         <div ref="detailMainRef" class="detail-main">
           <nav class="detail-tabs" role="tablist" aria-label="Bagian detail patroli">
@@ -867,6 +859,12 @@ function stepEvidence(delta: number) {
             >
               {{ tab.label }}
               <span class="detail-tab-count" aria-hidden="true">{{ tabCount(tab.id) }}</span>
+              <span
+                v-if="tabAlertCount(tab.id)"
+                class="detail-tab-alert"
+                aria-hidden="true"
+                :title="`${tabAlertCount(tab.id)} perlu perhatian`"
+              >{{ tabAlertCount(tab.id) }}</span>
             </button>
           </nav>
 
@@ -1106,7 +1104,7 @@ function stepEvidence(delta: number) {
                   <input
                     v-model="evidenceQuery"
                     type="search"
-                    placeholder="Caption, peran, atau ID media…"
+                    placeholder="Nama checkpoint, caption, peran, atau ID media…"
                   />
                 </span>
               </label>
@@ -1131,22 +1129,22 @@ function stepEvidence(delta: number) {
                 <button
                   type="button"
                   class="evidence-cover"
-                  :aria-label="`Lihat bukti ${roleLabel(item.media_role)}`"
+                  :aria-label="`Lihat bukti ${evidenceTitle(item)}`"
                   @click="selectedEvidence = item"
                 >
                   <AuthorizedImage
                     v-if="item.mime_type?.startsWith('image/') && item.download_path"
                     :path="item.download_path"
-                    :alt="`Bukti ${roleLabel(item.media_role)}`"
+                    :alt="`Bukti ${evidenceTitle(item)}`"
                   />
                   <span v-else class="evidence-cover-empty">Media tidak tersedia</span>
                 </button>
                 <div class="evidence-body">
                   <div class="evidence-top">
-                    <span class="meta evidence-role">{{ roleLabel(item.media_role) }} · #{{ index + 1 }}</span>
+                    <span class="meta evidence-role">{{ evidenceSubtitle(item) }} · #{{ index + 1 }}</span>
                     <span v-if="needsReview(item)" class="status-chip warn">Perlu review</span>
                   </div>
-                  <strong class="evidence-caption">{{ item.caption || roleLabel(item.media_role) }}</strong>
+                  <strong class="evidence-caption">{{ evidenceTitle(item) }}</strong>
                   <div class="evidence-meta">
                     <span class="mono">{{ formatDateTime(item.captured_at_device) }}</span>
                     <span class="mono">GPS {{ gpsLabel(item) }}</span>
@@ -1205,7 +1203,7 @@ function stepEvidence(delta: number) {
                   type="button"
                   class="evidence-cover"
                   aria-label="Lihat bukti belum tertaut"
-                  @click="selectedEvidence = { ...item, faceResult: null, faceReviewStatus: null }"
+                  @click="selectedEvidence = { ...item, checkpoint: null, faceResult: null, faceReviewStatus: null }"
                 >
                   <AuthorizedImage
                     v-if="item.mime_type?.startsWith('image/') && item.download_path"
@@ -1238,7 +1236,7 @@ function stepEvidence(delta: number) {
                     <button
                       type="button"
                       class="secondary compact-btn"
-                      @click="selectedEvidence = { ...item, faceResult: null, faceReviewStatus: null }"
+                      @click="selectedEvidence = { ...item, checkpoint: null, faceResult: null, faceReviewStatus: null }"
                     >
                       <Maximize2 class="icon-xs" aria-hidden="true" /> Detail
                     </button>
@@ -1287,7 +1285,7 @@ function stepEvidence(delta: number) {
                 <dd>
                   <template v-if="latestEvent">
                     <span class="mono">{{ formatDateTime(latestEvent.received_at_server ?? latestEvent.occurred_at_device) }}</span>
-                    · {{ eventTypeLabel(latestEvent.event_type, latestEvent.face_verification?.result) }}
+                    · {{ formatEventCheckpointTitle(eventTypeLabel(latestEvent.event_type, latestEvent.face_verification?.result), latestEvent, session.checkpoints) }}
                   </template>
                   <template v-else>-</template>
                 </dd>
@@ -1302,7 +1300,7 @@ function stepEvidence(delta: number) {
                   <input
                     v-model="eventQuery"
                     type="search"
-                    placeholder="Jenis event, status validasi, atau alasan…"
+                    placeholder="Jenis event, checkpoint, status validasi, atau alasan…"
                   />
                 </span>
               </label>
@@ -1334,7 +1332,9 @@ function stepEvidence(delta: number) {
                 <span class="event-dot" aria-hidden="true" />
                 <div class="event-body">
                   <div class="event-head">
-                    <strong class="event-title">{{ eventTypeLabel(e.event_type, e.face_verification?.result) }}</strong>
+                    <strong class="event-title">
+                      {{ formatEventCheckpointTitle(eventTypeLabel(e.event_type, e.face_verification?.result), e, session.checkpoints) }}
+                    </strong>
                     <span class="badge" :class="statusBadgeClass(e.validation_status)">
                       {{ formatStatusLabel(e.validation_status) }}
                     </span>
@@ -1365,7 +1365,7 @@ function stepEvidence(delta: number) {
                         @click="openEventMedia(e, m)"
                       >
                         <Maximize2 class="icon-xs" aria-hidden="true" />
-                        Lihat {{ roleLabel(m.media_role).toLowerCase() }}
+                        Lihat {{ eventMediaLabel(m, e, session.checkpoints) }}
                       </button>
                       <button
                         v-if="m.download_path"
@@ -1374,9 +1374,9 @@ function stepEvidence(delta: number) {
                         @click="downloadEvidence(m)"
                       >
                         <Download class="icon-xs" aria-hidden="true" />
-                        Unduh {{ roleLabel(m.media_role).toLowerCase() }}
+                        Unduh {{ eventMediaLabel(m, e, session.checkpoints) }}
                       </button>
-                      <span v-else class="meta">{{ roleLabel(m.media_role) }} tidak tersedia</span>
+                      <span v-else class="meta">{{ eventMediaLabel(m, e, session.checkpoints) }} tidak tersedia</span>
                     </template>
                   </div>
                 </div>
@@ -1511,6 +1511,38 @@ function stepEvidence(delta: number) {
             </dd>
           </div>
         </dl>
+        <h3 class="modal-sub">Foto checkpoint</h3>
+        <p v-if="!selectedCheckpointEvidence.length" class="meta">Belum ada foto untuk checkpoint ini</p>
+        <div v-else class="checkpoint-evidence-grid">
+          <figure
+            v-for="item in selectedCheckpointEvidence"
+            :key="item.id"
+            class="checkpoint-evidence-item"
+          >
+            <div class="checkpoint-evidence-preview">
+              <AuthorizedImage
+                v-if="item.mime_type?.startsWith('image/') && item.download_path"
+                :path="item.download_path"
+                :alt="`Foto ${selectedCheckpoint.name}`"
+              />
+              <span v-else class="evidence-cover-empty">Media tidak tersedia</span>
+            </div>
+            <figcaption class="checkpoint-evidence-meta">
+              <span class="meta">
+                {{ evidenceSubtitle(item) }}
+                <span class="mono">· {{ formatDateTime(item.captured_at_device) }}</span>
+              </span>
+              <button
+                v-if="item.download_path"
+                type="button"
+                class="secondary compact-btn"
+                @click="downloadEvidence(item)"
+              >
+                <Download class="icon-xs" aria-hidden="true" /> Unduh
+              </button>
+            </figcaption>
+          </figure>
+        </div>
         <h3 class="modal-sub">Hasil checklist</h3>
         <p v-if="!selectedCheckpoint.checklist_results.length" class="meta">Tidak ada hasil checklist</p>
         <ul v-else class="modal-checklist">
@@ -1531,8 +1563,8 @@ function stepEvidence(delta: number) {
 
     <ModalDialog
       :open="selectedEvidence !== null"
-      :title="selectedEvidence ? roleLabel(selectedEvidence.media_role) : 'Detail bukti'"
-      :subtitle="selectedEvidence?.caption ?? 'Pratinjau bukti patroli'"
+      :title="selectedEvidence ? evidenceTitle(selectedEvidence) : 'Detail bukti'"
+      :subtitle="selectedEvidence ? evidenceSubtitle(selectedEvidence) : 'Pratinjau bukti patroli'"
       size="lg"
       @update:open="(open: boolean) => { if (!open) selectedEvidence = null; }"
     >
@@ -1541,12 +1573,16 @@ function stepEvidence(delta: number) {
           <AuthorizedImage
             v-if="selectedEvidence.mime_type?.startsWith('image/') && selectedEvidence.download_path"
             :path="selectedEvidence.download_path"
-            :alt="`Bukti ${roleLabel(selectedEvidence.media_role)}`"
+            :alt="`Bukti ${evidenceTitle(selectedEvidence)}`"
           />
           <span v-else class="evidence-cover-empty">Media tidak tersedia</span>
         </div>
         <dl class="facts">
           <div><dt>Jenis</dt><dd>{{ roleLabel(selectedEvidence.media_role) }}</dd></div>
+          <div v-if="selectedEvidence.checkpoint">
+            <dt>Checkpoint</dt>
+            <dd>{{ selectedEvidence.checkpoint.name }} · <span class="mono">{{ selectedEvidence.checkpoint.code }}</span></dd>
+          </div>
           <div><dt>GPS</dt><dd class="mono">{{ gpsLabel(selectedEvidence) }}</dd></div>
           <div><dt>Diambil</dt><dd class="mono">{{ formatDateTime(selectedEvidence.captured_at_device) }}</dd></div>
           <div v-if="selectedEvidence.sha256">
@@ -1690,6 +1726,22 @@ function stepEvidence(delta: number) {
 .detail-tab.active .detail-tab-count {
   background: var(--glass-elevated);
   color: var(--text-primary);
+}
+.detail-tab-alert {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border: 1px solid var(--sem-amber-border);
+  border-radius: 999px;
+  background: var(--sem-amber-bg);
+  color: var(--sem-amber);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
 .detail-panel {
   display: grid;
@@ -1882,55 +1934,6 @@ section[id] {
   text-align: right;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
-}
-
-/* Attention strip */
-.attention-strip {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  padding: 12px 16px;
-}
-.attention-label {
-  font-size: 11.5px;
-  font-weight: 500;
-  color: var(--text-muted);
-}
-.attention-links {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-}
-.attention-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  padding: 4px 8px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 500;
-}
-.attention-link:hover {
-  background: var(--glass-hover);
-  color: var(--text-primary);
-}
-.attention-link strong {
-  color: var(--text-primary);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-}
-.attention-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--sem-amber);
-  flex-shrink: 0;
 }
 
 /* Summary metrics */
@@ -2646,6 +2649,45 @@ section[id] {
   margin: 16px 0 8px;
   font-size: 13px;
 }
+.checkpoint-evidence-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.checkpoint-evidence-item {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 8px;
+  border: 1px solid var(--glass-border-color);
+  border-radius: var(--radius-sm);
+  background: var(--glass-input);
+}
+.checkpoint-evidence-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-xs);
+  overflow: hidden;
+  background: var(--glass-card);
+}
+.checkpoint-evidence-preview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.checkpoint-evidence-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+.checkpoint-evidence-meta .meta {
+  font-size: 11px;
+}
 .modal-checklist {
   list-style: none;
   margin: 0;
@@ -2750,6 +2792,9 @@ section[id] {
   .filter-tabs {
     width: 100%;
   }
+  .checkpoint-evidence-grid {
+    grid-template-columns: 1fr;
+  }
   .session-facts {
     gap: 4px 14px;
   }
@@ -2809,7 +2854,6 @@ section[id] {
   .detail-tabs,
   .detail-toolbar,
   .head-actions,
-  .attention-strip,
   .kpi-link {
     display: none !important;
   }

@@ -24,6 +24,7 @@ export interface PatrolFaceVerification {
 export interface PatrolEventDetail {
   id: string; event_type: string; validation_status: string; validation_reason?: string | null;
   local_sequence?: number | null; occurred_at_device?: string | null; received_at_server: string;
+  checkpoint_id?: string | null; session_checkpoint_id?: string | null;
   latitude?: number | null; longitude?: number | null; gps_accuracy_m?: number | null;
   payload?: unknown; media: PatrolMedia[]; face_verification?: PatrolFaceVerification | null;
 }
