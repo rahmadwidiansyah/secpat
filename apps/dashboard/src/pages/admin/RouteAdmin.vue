@@ -104,6 +104,13 @@ function modeLabel(mode: string): string {
   return mode;
 }
 
+function checkpointLocation(item: RouteCheckpoint): string {
+  const checkpoint = item.checkpoint;
+  const building = checkpoint?.building_name ?? checkpoint?.zone?.building?.name;
+  const zone = checkpoint?.zone_name ?? checkpoint?.zone?.name;
+  return [building, zone].filter(Boolean).join(' · ');
+}
+
 async function load() {
   loading.value = true;
   error.value = null;
@@ -401,13 +408,18 @@ async function removeRoute(route: PatrolRoute) {
     <ModalDialog
       :open="editor !== false"
       :title="editor ? 'Edit rute' : 'Tambah rute'"
-      :subtitle="editor ? 'Perubahan menaikkan versi. Rute versi baru berlaku untuk sesi patroli baru.' : undefined"
+      :subtitle="editor
+        ? 'Perubahan menaikkan versi. Rute versi baru berlaku untuk sesi patroli baru.'
+        : 'Atur identitas, mode patroli, dan urutan checkpoint.'"
       size="lg"
       @update:open="(open: boolean) => !open && closeEditor()"
     >
       <form class="modal-form route-modal-form" @submit.prevent="save">
-        <div class="form-section">
-          <h3>Kode &amp; nama</h3>
+        <section class="form-section" aria-labelledby="route-section-identity">
+          <div class="form-section-head">
+            <h3 id="route-section-identity">Kode &amp; nama</h3>
+            <p class="form-section-help">Identitas rute yang tampil di monitor patroli dan jadwal</p>
+          </div>
           <div class="form-grid-2">
             <div class="form-field">
               <label for="route-code">Kode</label>
@@ -428,39 +440,73 @@ async function removeRoute(route: PatrolRoute) {
                   <RefreshCw class="icon-xs" aria-hidden="true" />
                 </button>
               </div>
+              <span class="field-help">Terisi otomatis dari nama dan bisa diubah manual</span>
             </div>
-            <label class="form-field">Nama<input v-model="form.name" required maxlength="150" /></label>
+            <label class="form-field">
+              Nama
+              <input v-model="form.name" required maxlength="150" placeholder="Contoh: Patroli Gedung A" />
+            </label>
           </div>
           <label class="form-field">
             Deskripsi
-            <textarea v-model="form.description" rows="2" />
+            <textarea
+              v-model="form.description"
+              rows="2"
+              placeholder="Tujuan atau catatan singkat rute (opsional)"
+            />
           </label>
-        </div>
+        </section>
 
-        <div class="form-section">
-          <h3>Mode &amp; durasi</h3>
+        <section class="form-section" aria-labelledby="route-section-mode">
+          <div class="form-section-head">
+            <h3 id="route-section-mode">Mode &amp; durasi</h3>
+            <p class="form-section-help">Cara checkpoint dikunjungi, perkiraan waktu, dan selfie acak</p>
+          </div>
           <div class="form-grid-2">
             <label class="form-field">
               Mode urutan
               <select v-model="form.sequence_mode">
-                <option value="fixed">Berurutan (fixed): checkpoint harus berurutan</option>
-                <option value="flexible">Fleksibel (flexible): urutan bebas</option>
+                <option value="fixed">Berurutan</option>
+                <option value="flexible">Fleksibel</option>
               </select>
+              <span class="field-help">Berurutan: checkpoint dikunjungi sesuai urutan; fleksibel: urutan bebas</span>
             </label>
-            <label class="form-field">Estimasi durasi (menit)<input v-model.number="form.estimated_duration_minutes" type="number" min="1" max="1440" /></label>
+            <label class="form-field">
+              Estimasi durasi (menit)
+              <input v-model.number="form.estimated_duration_minutes" type="number" min="1" max="1440" />
+              <span class="field-help">Perkiraan waktu untuk satu putaran patroli</span>
+            </label>
           </div>
-          <div class="form-grid-2">
-            <label class="form-field">Selfie minimum<input v-model.number="form.selfie_min" type="number" min="0" max="50" /></label>
-            <label class="form-field">Selfie maksimum<input v-model.number="form.selfie_max" type="number" min="0" max="50" /></label>
+          <div class="form-subgroup">
+            <div class="form-subgroup-head">
+              <span class="form-subgroup-title">Selfie acak per patroli</span>
+              <span class="field-help">Hanya untuk checkpoint yang mengizinkan selfie; nilai maksimum 0 menonaktifkan</span>
+            </div>
+            <div class="form-grid-2">
+              <label class="form-field">
+                Jumlah minimum
+                <input v-model.number="form.selfie_min" type="number" min="0" max="50" />
+              </label>
+              <label class="form-field">
+                Jumlah maksimum
+                <input v-model.number="form.selfie_max" type="number" min="0" max="50" />
+              </label>
+            </div>
           </div>
-          <label class="check-field">
+          <label class="choice-card" :class="{ checked: form.is_active }">
             <input v-model="form.is_active" type="checkbox" />
-            <span>Rute aktif</span>
+            <span class="choice-card-copy">
+              <span class="choice-card-title">Rute aktif</span>
+              <span class="choice-card-help">Jika nonaktif, rute tetap tersimpan tetapi tidak bisa dipilih saat menyusun jadwal atau memulai patroli baru</span>
+            </span>
           </label>
-        </div>
+        </section>
 
-        <div class="form-section">
-          <h3>Urutan checkpoint</h3>
+        <section class="form-section" aria-labelledby="route-section-checkpoints">
+          <div class="form-section-head">
+            <h3 id="route-section-checkpoints">Urutan checkpoint</h3>
+            <p class="form-section-help">Susun urutan kunjungan dan aturan tiap checkpoint</p>
+          </div>
           <label class="form-field">
             Tambah checkpoint
             <select
@@ -477,16 +523,24 @@ async function removeRoute(route: PatrolRoute) {
               </option>
             </select>
           </label>
-          <p v-if="!form.checkpoints.length" class="meta">
-            Rute belum memiliki checkpoint. Anda dapat menyimpannya dan menambah checkpoint nanti.
-          </p>
+          <div v-if="!form.checkpoints.length" class="checkpoint-empty">
+            <strong>Belum ada checkpoint</strong>
+            <span class="field-help">Rute kosong tetap bisa disimpan, tetapi patroli baru membutuhkan minimal satu checkpoint</span>
+          </div>
           <div v-else class="checkpoint-editor-list">
-            <div v-for="(item, index) in form.checkpoints" :key="item.checkpoint_id" class="checkpoint-editor-item">
+            <article
+              v-for="(item, index) in form.checkpoints"
+              :key="item.checkpoint_id"
+              class="checkpoint-editor-item"
+            >
               <div class="checkpoint-editor-head">
-                <span class="checkpoint-order mono">{{ index + 1 }}</span>
-                <strong class="checkpoint-editor-title">
-                  <span class="mono">{{ item.checkpoint?.code }}</span> · {{ item.checkpoint?.name }}
-                </strong>
+                <span class="checkpoint-order mono" aria-hidden="true">{{ index + 1 }}</span>
+                <div class="checkpoint-editor-title">
+                  <strong><span class="mono">{{ item.checkpoint?.code }}</span> · {{ item.checkpoint?.name }}</strong>
+                  <span v-if="checkpointLocation(item)" class="checkpoint-editor-meta">
+                    {{ checkpointLocation(item) }}
+                  </span>
+                </div>
                 <div class="checkpoint-editor-actions">
                   <button
                     type="button"
@@ -506,23 +560,32 @@ async function removeRoute(route: PatrolRoute) {
                   >
                     <ArrowDown class="icon-xs" aria-hidden="true" /> Turun
                   </button>
-                  <button type="button" class="danger" @click="remove(index)">
+                  <button
+                    type="button"
+                    class="danger"
+                    :aria-label="`Hapus ${item.checkpoint?.code} dari rute`"
+                    @click="remove(index)"
+                  >
                     <Trash2 class="icon-xs" aria-hidden="true" /> Hapus
                   </button>
                 </div>
               </div>
-              <div class="form-grid-2">
-                <label class="check-field">
+              <div class="checkpoint-fields">
+                <label class="choice-card" :class="{ checked: item.is_required }">
                   <input v-model="item.is_required" type="checkbox" />
-                  <span>Wajib dikunjungi</span>
+                  <span class="choice-card-copy">
+                    <span class="choice-card-title">Wajib dikunjungi</span>
+                    <span class="choice-card-help">Checkpoint harus dikunjungi sebelum patroli dapat ditutup</span>
+                  </span>
                 </label>
                 <label class="form-field">
-                  Foto
+                  Kewajiban foto
                   <select v-model="item.photo_required">
-                    <option :value="null">Gunakan pengaturan checkpoint</option>
-                    <option :value="true">Wajib</option>
+                    <option :value="null">Ikuti pengaturan checkpoint</option>
+                    <option :value="true">Wajib diambil</option>
                     <option :value="false">Tidak wajib</option>
                   </select>
+                  <span class="field-help">Menentukan apakah foto checkpoint wajib ada saat checkpoint dikunjungi</span>
                 </label>
                 <label class="form-field">
                   Jeda minimum di lokasi (detik)
@@ -530,16 +593,16 @@ async function removeRoute(route: PatrolRoute) {
                 </label>
                 <label class="form-field">
                   Catatan
-                  <input v-model="item.notes" />
+                  <input v-model="item.notes" placeholder="Instruksi khusus untuk petugas (opsional)" />
                 </label>
               </div>
-            </div>
+            </article>
           </div>
-        </div>
+        </section>
 
-        <div class="actions">
+        <div class="actions route-modal-actions">
           <button type="button" class="secondary" @click="closeEditor">Batal</button>
-          <button type="submit" class="primary" :disabled="submitting">Simpan</button>
+          <button type="submit" class="primary" :disabled="submitting">Simpan rute</button>
         </div>
       </form>
     </ModalDialog>
@@ -576,17 +639,32 @@ async function removeRoute(route: PatrolRoute) {
 }
 .route-modal-form {
   grid-template-columns: 1fr;
+  gap: 18px;
 }
 .form-section {
   display: grid;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
 }
-.form-section h3 {
+.form-section + .form-section {
+  padding-top: 18px;
+  border-top: 1px solid var(--divider-color);
+}
+.form-section-head {
+  display: grid;
+  gap: 2px;
+}
+.form-section-head h3 {
   margin: 0;
-  font-size: 11px;
-  font-weight: 500;
+  font-size: 14px;
+  font-weight: 600;
   letter-spacing: 0;
+  color: var(--text-primary);
+}
+.form-section-help {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
   color: var(--text-muted);
 }
 .form-field {
@@ -605,12 +683,86 @@ async function removeRoute(route: PatrolRoute) {
 .form-grid-2 > * {
   min-width: 0;
 }
-.route-modal-form input,
+.route-modal-form input:not([type='checkbox']),
 .route-modal-form select,
 .route-modal-form textarea {
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
+  font-weight: 500;
+}
+.form-subgroup {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--glass-border-color);
+  border-radius: var(--radius-sm);
+  background: var(--glass-input);
+  min-width: 0;
+}
+.form-subgroup-head {
+  display: grid;
+  gap: 2px;
+}
+.form-subgroup-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.form-subgroup-head .field-help {
+  font-size: 12px;
+  line-height: 1.4;
+}
+.choice-card {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  min-height: 0;
+  padding: 12px;
+  border: 1px solid var(--glass-border-color);
+  border-radius: var(--radius-sm);
+  background: var(--glass-input);
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease;
+}
+.choice-card:hover {
+  border-color: var(--glass-border-strong);
+}
+.choice-card:focus-within {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.choice-card.checked {
+  border-color: var(--sem-blue-border);
+  background: var(--sem-blue-bg);
+}
+.choice-card input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 1px 0 0;
+  justify-self: start;
+  accent-color: var(--accent);
+}
+.choice-card-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.choice-card-title {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text-primary);
+}
+.choice-card-help {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.45;
+  color: var(--text-secondary);
 }
 .checkpoint-editor-list {
   display: grid;
@@ -618,11 +770,11 @@ async function removeRoute(route: PatrolRoute) {
 }
 .checkpoint-editor-item {
   display: grid;
-  gap: 10px;
+  gap: 12px;
   padding: 12px;
   border: 1px solid var(--glass-border-color);
-  border-radius: 10px;
-  background: var(--glass-input);
+  border-radius: var(--radius-sm);
+  background: var(--glass-elevated);
   min-width: 0;
 }
 .checkpoint-editor-head {
@@ -635,19 +787,31 @@ async function removeRoute(route: PatrolRoute) {
   flex: 0 0 auto;
   width: 28px;
   height: 28px;
-  border-radius: 50%;
+  border-radius: var(--radius-sm);
   display: grid;
   place-items: center;
-  background: var(--glass-elevated);
+  background: var(--glass-input);
   border: 1px solid var(--glass-border-color);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--text-primary);
 }
 .checkpoint-editor-title {
+  display: grid;
+  gap: 2px;
   flex: 1;
   min-width: 0;
   font-size: 13px;
+}
+.checkpoint-editor-title strong {
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.checkpoint-editor-meta {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-muted);
 }
 .checkpoint-editor-actions {
   display: flex;
@@ -655,12 +819,71 @@ async function removeRoute(route: PatrolRoute) {
   flex-wrap: wrap;
   margin-left: auto;
 }
+.checkpoint-editor-actions .secondary,
+.checkpoint-editor-actions .danger {
+  min-height: 32px;
+  padding: 5px 10px;
+  font-size: 12px;
+}
+.checkpoint-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+  min-width: 0;
+}
+.checkpoint-fields .choice-card,
+.checkpoint-fields .form-field:last-child {
+  grid-column: 1 / -1;
+}
+.checkpoint-empty {
+  display: grid;
+  gap: 4px;
+  padding: 16px;
+  border: 1px dashed var(--glass-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--glass-input);
+}
+.checkpoint-empty strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.checkpoint-empty .field-help {
+  font-size: 12px;
+  line-height: 1.4;
+}
+.route-modal-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin-top: 0;
+  padding: 12px 0 2px;
+  border-top: 1px solid var(--divider-color);
+  background: var(--glass-modal);
+}
 @media (max-width: 760px) {
   .route-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .form-grid-2 {
+  .form-grid-2,
+  .checkpoint-fields {
     grid-template-columns: 1fr;
+  }
+  .checkpoint-editor-actions {
+    width: 100%;
+    margin-left: 0;
+  }
+  .route-modal-actions {
+    flex-direction: row;
+    align-items: center;
+  }
+  .route-modal-actions button {
+    flex: 1;
+    width: auto;
+  }
+  .checkpoint-editor-actions button {
+    flex: 1;
   }
 }
 </style>

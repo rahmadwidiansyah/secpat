@@ -37,4 +37,22 @@ describe('RouteAdmin contract', () => {
       expect(page).toContain(token);
     }
   });
+
+  it('renders route checkboxes as labelled cards with helper text and unstretched controls', () => {
+    for (const token of [
+      'choice-card',
+      'choice-card-copy',
+      'choice-card-title',
+      'choice-card-help',
+      'form-section-head',
+      'form-section-help',
+      'Selfie acak per patroli',
+      'Hanya untuk checkpoint yang mengizinkan selfie; nilai maksimum 0 menonaktifkan',
+      'Jika nonaktif, rute tetap tersimpan tetapi tidak bisa dipilih saat menyusun jadwal atau memulai patroli baru',
+      'Checkpoint harus dikunjungi sebelum patroli dapat ditutup',
+      "input:not([type='checkbox'])",
+    ]) {
+      expect(page).toContain(token);
+    }
+  });
 });
