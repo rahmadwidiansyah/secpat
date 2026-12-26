@@ -15,6 +15,8 @@ class AutoMigrateCommandTest extends TestCase
 {
     public static array $executedMigrations = [];
 
+    public static array $events = [];
+
     private string $migrationDir;
 
     protected function setUp(): void
@@ -22,6 +24,7 @@ class AutoMigrateCommandTest extends TestCase
         parent::setUp();
 
         self::$executedMigrations = [];
+        self::$events = [];
         $this->migrationDir = sys_get_temp_dir().'/secpat_auto_migrate_'.uniqid('', true);
         mkdir($this->migrationDir, 0777, true);
     }
@@ -52,6 +55,7 @@ class AutoMigrateCommandTest extends TestCase
         $this->assertTrue($repo->repositoryExists());
         $this->assertSame(['alpha'], self::$executedMigrations);
         $this->assertSame(['2026_12_26_000001_create_alpha'], $repo->getRan());
+        $this->assertSame(['lock', 'up:alpha', 'unlock'], self::$events);
     }
 
     public function test_runs_only_when_pending_migrations_exist_and_skips_when_up_to_date(): void
@@ -83,6 +87,7 @@ class AutoMigrateCommandTest extends TestCase
             ->assertExitCode(0);
 
         $this->assertSame(['beta'], self::$executedMigrations);
+        $this->assertSame(['lock', 'up:beta', 'unlock', 'lock', 'unlock'], self::$events);
     }
 
     public function test_fails_when_database_is_unreachable(): void
@@ -125,11 +130,19 @@ class AutoMigrateCommandTest extends TestCase
         $connection->shouldReceive('selectOne')
             ->once()
             ->with('SELECT pg_advisory_lock(?)', [91482011])
-            ->andReturn((object) ['pg_advisory_lock' => '']);
+            ->andReturnUsing(function () {
+                self::$events[] = 'lock';
+
+                return (object) ['pg_advisory_lock' => ''];
+            });
         $connection->shouldReceive('selectOne')
             ->once()
             ->with('SELECT pg_advisory_unlock(?)', [91482011])
-            ->andReturn((object) ['pg_advisory_unlock' => true]);
+            ->andReturnUsing(function () {
+                self::$events[] = 'unlock';
+
+                return (object) ['pg_advisory_unlock' => true];
+            });
 
         DB::shouldReceive('connection')->andReturn($connection);
 
@@ -140,6 +153,7 @@ class AutoMigrateCommandTest extends TestCase
         ])->assertExitCode(0);
 
         $this->assertSame(['alpha'], self::$executedMigrations);
+        $this->assertSame(['lock', 'up:alpha', 'unlock'], self::$events);
     }
 
     public function test_releases_pgsql_advisory_lock_even_when_migration_fails(): void
@@ -155,6 +169,66 @@ class AutoMigrateCommandTest extends TestCase
         ])
             ->expectsOutputToContain('Simulated migration failure')
             ->assertExitCode(1);
+
+        $this->assertSame(['lock', 'up:failing', 'unlock'], self::$events);
+    }
+
+    public function test_skips_advisory_lock_on_non_pgsql_driver(): void
+    {
+        $this->writeMigrationFile('2026_12_26_000001_create_alpha.php', 'alpha');
+        $this->installInMemoryMigrator(exists: false);
+
+        $pdo = Mockery::mock(PDO::class);
+        $connection = Mockery::mock(ConnectionInterface::class);
+        $connection->shouldReceive('getPdo')->andReturn($pdo);
+        $connection->shouldReceive('getDriverName')->andReturn('mysql');
+        $connection->shouldNotReceive('selectOne');
+
+        DB::shouldReceive('connection')->andReturn($connection);
+
+        $this->artisan('db:auto-migrate', [
+            '--path' => $this->migrationDir,
+            '--tries' => 1,
+            '--sleep' => 0,
+        ])->assertExitCode(0);
+
+        $this->assertSame(['alpha'], self::$executedMigrations);
+        $this->assertSame(['up:alpha'], self::$events);
+    }
+
+    public function test_swallows_unlock_exception_without_masking_migration_outcome(): void
+    {
+        $this->writeFailingMigrationFile('2026_12_26_000001_failing.php');
+        $this->installInMemoryMigrator(exists: false);
+
+        $pdo = Mockery::mock(PDO::class);
+        $connection = Mockery::mock(ConnectionInterface::class);
+        $connection->shouldReceive('getPdo')->andReturn($pdo);
+        $connection->shouldReceive('getDriverName')->andReturn('pgsql');
+        $connection->shouldReceive('selectOne')
+            ->once()
+            ->with('SELECT pg_advisory_lock(?)', [91482011])
+            ->andReturnUsing(function () {
+                self::$events[] = 'lock';
+
+                return (object) ['pg_advisory_lock' => ''];
+            });
+        $connection->shouldReceive('selectOne')
+            ->once()
+            ->with('SELECT pg_advisory_unlock(?)', [91482011])
+            ->andThrow(new RuntimeException('Unlock failed after disconnect'));
+
+        DB::shouldReceive('connection')->andReturn($connection);
+
+        $this->artisan('db:auto-migrate', [
+            '--path' => $this->migrationDir,
+            '--tries' => 1,
+            '--sleep' => 0,
+        ])
+            ->expectsOutputToContain('Simulated migration failure')
+            ->assertExitCode(1);
+
+        $this->assertSame(['lock', 'up:failing'], self::$events);
     }
 
     private function mockPgsqlConnection(int $lockCalls, int $unlockCalls): void
@@ -166,11 +240,19 @@ class AutoMigrateCommandTest extends TestCase
         $connection->shouldReceive('selectOne')
             ->times($lockCalls)
             ->with('SELECT pg_advisory_lock(?)', [91482011])
-            ->andReturn((object) ['pg_advisory_lock' => '']);
+            ->andReturnUsing(function () {
+                self::$events[] = 'lock';
+
+                return (object) ['pg_advisory_lock' => ''];
+            });
         $connection->shouldReceive('selectOne')
             ->times($unlockCalls)
             ->with('SELECT pg_advisory_unlock(?)', [91482011])
-            ->andReturn((object) ['pg_advisory_unlock' => true]);
+            ->andReturnUsing(function () {
+                self::$events[] = 'unlock';
+
+                return (object) ['pg_advisory_unlock' => true];
+            });
 
         DB::shouldReceive('connection')->andReturn($connection);
     }
@@ -203,6 +285,7 @@ return new class extends Migration {
 
     public function up(): void
     {
+        AutoMigrateCommandTest::\$events[] = 'up:{$label}';
         AutoMigrateCommandTest::\$executedMigrations[] = '{$label}';
     }
 };
@@ -217,12 +300,14 @@ PHP;
 <?php
 
 use Illuminate\Database\Migrations\Migration;
+use Tests\Feature\AutoMigrateCommandTest;
 
 return new class extends Migration {
     public $withinTransaction = false;
 
     public function up(): void
     {
+        AutoMigrateCommandTest::$events[] = 'up:failing';
         throw new RuntimeException('Simulated migration failure');
     }
 };
