@@ -11,8 +11,7 @@ x-logging: &default-logging
 #   cp infra/docker/.env.mono.example infra/docker/.env.production
 #   docker compose -f infra/docker/compose.production.yaml pull
 #   docker compose -f infra/docker/compose.production.yaml up -d
-#   docker compose -f infra/docker/compose.production.yaml exec app \
-#     su-exec www-data php artisan migrate --force
+#   # Pending migrations run automatically on startup (set SECPAT_RUN_MIGRATIONS=0 to disable).
 #   docker compose -f infra/docker/compose.production.yaml exec app \
 #     su-exec www-data php artisan db:seed --class=TvriSiteSeeder --force
 
