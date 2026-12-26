@@ -15,6 +15,20 @@ describe('GuardAdmin contract', () => {
     expect(page).toContain('if (isCreate)');
   });
 
+  it('groups account fields under clear sections with guidance', () => {
+    for (const token of [
+      'form-section-head',
+      'form-section-help',
+      'Identitas akun',
+      'Password awal',
+      'Kepegawaian &amp; akses',
+      'Security menjalankan patroli; Admin mengelola data dan jadwal',
+      "input:not([type='checkbox'])",
+    ]) {
+      expect(page).toContain(token);
+    }
+  });
+
   it('deactivates guards through the status update flow', () => {
     expect(page).toContain('Nonaktifkan');
     expect(page).toContain("status: 'inactive'");

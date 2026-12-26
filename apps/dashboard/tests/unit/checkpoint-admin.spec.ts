@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const page = readFileSync(resolve(process.cwd(), 'src/pages/admin/CheckpointAdmin.vue'), 'utf8');
+const styles = readFileSync(resolve(process.cwd(), 'src/styles.css'), 'utf8');
 
 describe('CheckpointAdmin contract', () => {
   it('supports checkpoint scan and checklist settings', () => {
@@ -54,6 +55,26 @@ describe('CheckpointAdmin contract', () => {
     ]) {
       expect(page).toContain(token);
     }
+  });
+
+  it('renders options as labelled choice cards with section guidance and unstretched controls', () => {
+    for (const token of [
+      'choice-card',
+      'choice-card-copy',
+      'choice-card-title',
+      'choice-card-help',
+      'form-section-head',
+      'form-section-help',
+      'form-empty',
+      'GPS wajib',
+      'Petugas harus berada dalam radius GPS saat checkpoint dikunjungi',
+      'Wajib diisi',
+      "input:not([type='checkbox'])",
+    ]) {
+      expect(page).toContain(token);
+    }
+    expect(styles).toContain('.choice-card');
+    expect(styles).toContain('input:focus-visible');
   });
 
   it('batch creates checkpoints from selected rooms with progress and per-item results', () => {

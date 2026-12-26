@@ -341,31 +341,67 @@ async function deactivate() {
     <ModalDialog
       :open="editor !== false"
       :title="editor ? `Edit akun · ${editor.name}` : 'Tambah akun'"
+      :subtitle="editor
+        ? 'Perbarui identitas, peran, dan status akun petugas.'
+        : 'Lengkapi identitas, password awal, dan data kepegawaian petugas.'"
       size="lg"
       @update:open="(open: boolean) => { if (!open) closeEditor(); }"
     >
       <form class="modal-form guard-modal-form" @submit.prevent="saveGuard">
-        <div class="form-section">
-          <h3>Identitas akun</h3>
-          <div class="form-grid-2">
-            <label class="form-field">Nama<input v-model="form.name" required autocomplete="name" /></label>
-            <label class="form-field">Username<input v-model="form.username" required autocomplete="username" /></label>
-            <label class="form-field">Email<input v-model="form.email" type="email" autocomplete="email" /></label>
-            <label class="form-field">Telepon<input v-model="form.phone" type="tel" autocomplete="tel" /></label>
+        <section class="form-section" aria-labelledby="guard-section-identity">
+          <div class="form-section-head">
+            <h3 id="guard-section-identity">Identitas akun</h3>
+            <p class="form-section-help">Nama, username, dan kontak yang dipakai petugas untuk masuk serta menerima notifikasi.</p>
           </div>
-        </div>
-        <div v-if="!editor" class="form-section">
-          <h3>Password awal</h3>
           <div class="form-grid-2">
-            <label class="form-field">Password<input v-model="form.password" type="password" required minlength="8" autocomplete="new-password" /></label>
-            <label class="form-field">Konfirmasi password<input v-model="form.password_confirmation" type="password" required minlength="8" autocomplete="new-password" /></label>
+            <label class="form-field">
+              Nama
+              <input v-model="form.name" required autocomplete="name" placeholder="Nama lengkap" />
+            </label>
+            <label class="form-field">
+              Username
+              <input v-model="form.username" required autocomplete="username" placeholder="Contoh: budi.satpam" />
+            </label>
+            <label class="form-field">
+              Email
+              <input v-model="form.email" type="email" autocomplete="email" placeholder="nama@instansi.id (opsional)" />
+            </label>
+            <label class="form-field">
+              Telepon
+              <input v-model="form.phone" type="tel" autocomplete="tel" placeholder="08xxxxxxxxxx (opsional)" />
+            </label>
           </div>
-        </div>
-        <div class="form-section">
-          <h3>Kepegawaian</h3>
+        </section>
+        <section v-if="!editor" class="form-section" aria-labelledby="guard-section-password">
+          <div class="form-section-head">
+            <h3 id="guard-section-password">Password awal</h3>
+            <p class="form-section-help">Minimal 8 karakter. Petugas dapat menggantinya setelah berhasil masuk.</p>
+          </div>
           <div class="form-grid-2">
-            <label class="form-field">Nomor pegawai<input v-model="form.employee_number" required /></label>
-            <label class="form-field">Tanggal mulai kerja<input v-model="form.hired_at" type="date" /></label>
+            <label class="form-field">
+              Password
+              <input v-model="form.password" type="password" required minlength="8" autocomplete="new-password" />
+            </label>
+            <label class="form-field">
+              Konfirmasi password
+              <input v-model="form.password_confirmation" type="password" required minlength="8" autocomplete="new-password" />
+            </label>
+          </div>
+        </section>
+        <section class="form-section" aria-labelledby="guard-section-employment">
+          <div class="form-section-head">
+            <h3 id="guard-section-employment">Kepegawaian &amp; akses</h3>
+            <p class="form-section-help">Data administrasi petugas serta peran dan status akunnya di dashboard.</p>
+          </div>
+          <div class="form-grid-2">
+            <label class="form-field">
+              Nomor pegawai
+              <input v-model="form.employee_number" required placeholder="Contoh: EMP-001" />
+            </label>
+            <label class="form-field">
+              Tanggal mulai kerja
+              <input v-model="form.hired_at" type="date" />
+            </label>
           </div>
           <div class="form-grid-2">
             <label class="form-field">
@@ -374,6 +410,7 @@ async function deactivate() {
                 <option value="guard">Security</option>
                 <option value="supervisor">Admin</option>
               </select>
+              <span class="field-help">Security menjalankan patroli; Admin mengelola data dan jadwal</span>
             </label>
             <label class="form-field">
               Status
@@ -382,9 +419,11 @@ async function deactivate() {
                 <option value="inactive">Nonaktif</option>
                 <option value="suspended">Ditangguhkan</option>
               </select>
+              <span v-if="editor" class="field-help">Status diubah lewat tombol Nonaktifkan di daftar akun</span>
+              <span v-else class="field-help">Status menentukan apakah akun dapat masuk ke aplikasi</span>
             </label>
           </div>
-        </div>
+        </section>
         <div class="actions">
           <button type="button" class="secondary" @click="closeEditor">Batal</button>
           <button type="submit" class="primary" :disabled="submitting">{{ submitting ? 'Menyimpan...' : 'Simpan' }}</button>
@@ -403,6 +442,7 @@ async function deactivate() {
         <label class="form-field">
           Password baru
           <input v-model="password" type="password" required minlength="8" autocomplete="new-password" />
+          <span class="field-help">Minimal 8 karakter; semua sesi perangkat petugas akan dicabut</span>
         </label>
         <label class="form-field">
           Konfirmasi password
@@ -442,14 +482,14 @@ async function deactivate() {
   flex: 0 0 auto;
   width: 36px;
   height: 36px;
-  border-radius: 50%;
+  border-radius: var(--radius-sm);
   display: grid;
   place-items: center;
   background: var(--glass-elevated);
   border: 1px solid var(--glass-border-color);
   font-size: 13px;
-  font-weight: 500;
-  color: var(--text-primary);
+  font-weight: 600;
+  color: var(--text-secondary);
 }
 .guard-body {
   display: grid;
@@ -459,43 +499,16 @@ async function deactivate() {
 .guard-side {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 12px;
   flex-shrink: 0;
   flex-wrap: wrap;
-  justify-content: flex-end;
 }
 .guard-modal-form {
   grid-template-columns: 1fr;
+  gap: 16px;
 }
-.form-section {
-  display: grid;
-  gap: 10px;
-  min-width: 0;
-}
-.form-section h3 {
-  margin: 0;
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0;
-  color: var(--text-muted);
-}
-.form-field {
-  display: grid;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary);
-  min-width: 0;
-}
-.form-grid-2 {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-.form-grid-2 > * {
-  min-width: 0;
-}
-.guard-modal-form input,
+.guard-modal-form input:not([type='checkbox']):not([type='radio']),
 .guard-modal-form select,
 .guard-modal-form textarea {
   width: 100%;
@@ -506,8 +519,14 @@ async function deactivate() {
   .guard-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .form-grid-2 {
-    grid-template-columns: 1fr;
+}
+@media (max-width: 640px) {
+  .guard-item {
+    flex-wrap: wrap;
+  }
+  .guard-side {
+    width: 100%;
+    justify-content: flex-start;
   }
 }
 </style>

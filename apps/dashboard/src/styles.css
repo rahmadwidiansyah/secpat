@@ -906,6 +906,12 @@ select:focus, input:focus, textarea:focus {
   border-color: var(--text-secondary);
   background: var(--glass-elevated);
 }
+select:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 
 input[type="checkbox"],
 input[type="radio"] {
@@ -916,8 +922,8 @@ input[type="radio"] {
   accent-color: var(--primary-bg);
 }
 
-label:has(> input[type="checkbox"]),
-label:has(> input[type="radio"]) {
+:where(label:has(> input[type="checkbox"]):not(.choice-card)),
+:where(label:has(> input[type="radio"]):not(.choice-card)) {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -949,6 +955,186 @@ label:has(> input[type="radio"]) {
 }
 legend { padding: 0 6px; font-size: 12px; font-weight: 500; color: var(--text-secondary); }
 .field-help { color: var(--text-muted); font-size: 11.5px; font-weight: 500; }
+
+/* Shared form structure for admin create/edit flows. */
+.form-section {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.form-section + .form-section {
+  padding-top: 16px;
+  border-top: 1px solid var(--divider-color);
+}
+.form-section-head {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.form-section-head h3,
+.form-section > h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: 0;
+  color: var(--text-primary);
+}
+.form-section-help {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+.form-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.form-field .field-help {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.45;
+}
+.form-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.form-grid-2 > * { min-width: 0; }
+.form-section input:not([type="checkbox"]):not([type="radio"]),
+.form-section select,
+.form-section textarea {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.form-subgroup {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--glass-border-color);
+  border-radius: var(--radius-sm);
+  background: var(--glass-input);
+}
+.form-subgroup-head {
+  display: grid;
+  gap: 2px;
+}
+.form-subgroup-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.form-subgroup-head .field-help {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
+}
+.form-empty {
+  display: grid;
+  gap: 4px;
+  padding: 16px;
+  border: 1px dashed var(--glass-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--glass-input);
+}
+.form-empty strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.form-empty .field-help {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.45;
+}
+.route-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 140px auto;
+  gap: 10px;
+  align-items: end;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--glass-border-color);
+  border-radius: var(--radius-sm);
+  background: var(--glass-input);
+}
+.route-add,
+.route-remove { flex-shrink: 0; }
+.choice-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.choice-card {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  min-height: 0;
+  padding: 12px;
+  border: 1px solid var(--glass-border-color);
+  border-radius: var(--radius-sm);
+  background: var(--glass-input);
+  color: var(--text-primary);
+  font-weight: 400;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease;
+}
+.choice-card:hover { border-color: var(--glass-border-strong); }
+.choice-card:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.choice-card input[type="checkbox"]:focus-visible,
+.choice-card input[type="radio"]:focus-visible {
+  outline: none;
+}
+.choice-card.checked {
+  border-color: var(--sem-blue-border);
+  background: var(--sem-blue-bg);
+}
+.choice-card input[type="checkbox"],
+.choice-card input[type="radio"] {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 1px 0 0;
+  justify-self: start;
+  accent-color: var(--accent);
+}
+.choice-card-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.choice-card-title {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text-primary);
+}
+.choice-card-help {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.modal-form > .actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin-top: 0;
+  padding: 12px 0 2px;
+  border-top: 1px solid var(--divider-color);
+  background: var(--glass-modal);
+}
 .code-input-row {
   display: flex;
   gap: 6px;
@@ -1036,6 +1222,7 @@ legend { padding: 0 6px; font-size: 12px; font-weight: 500; color: var(--text-se
 }
 .status-select:hover { border-color: var(--glass-border-strong); }
 .status-select:focus { outline: none; border-color: var(--text-secondary); background: var(--glass-elevated); }
+.status-select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .search-input {
   display: flex;
   align-items: center;
@@ -1050,7 +1237,12 @@ legend { padding: 0 6px; font-size: 12px; font-weight: 500; color: var(--text-se
   transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease;
 }
 .search-input:hover { border-color: var(--glass-border-strong); }
-.search-input:focus-within { border-color: var(--text-secondary); background: var(--glass-elevated); }
+.search-input:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-color: var(--text-secondary);
+  background: var(--glass-elevated);
+}
 .search-input input {
   flex: 1;
   min-width: 0;
@@ -1309,6 +1501,21 @@ main.auth form .primary { width: 100%; min-height: 40px; margin-top: 4px; }
     height: 100vh;
     border-radius: 0;
     padding: 18px;
+  }
+}
+
+@media (max-width: 760px) {
+  .form-grid-2,
+  .choice-grid {
+    grid-template-columns: 1fr;
+  }
+  .route-row {
+    grid-template-columns: 1fr;
+    align-items: stretch;
+  }
+  .route-remove {
+    width: 100%;
+    justify-content: center;
   }
 }
 

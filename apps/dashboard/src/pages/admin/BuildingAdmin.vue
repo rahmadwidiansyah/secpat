@@ -275,13 +275,19 @@ async function doDelete() {
     <ModalDialog
       :open="editor !== false"
       :title="isCreate ? 'Tambah gedung' : `Edit gedung · ${editingRow?.code ?? ''}`"
+      :subtitle="isCreate
+        ? 'Lengkapi identitas gedung dan status ketersediaannya.'
+        : 'Perbarui identitas dan status ketersediaan gedung.'"
       size="lg"
       @update:open="(open: boolean) => { if (!open) cancel(); }"
     >
       <ValidationSummary :errors="validation" />
       <form class="modal-form building-modal-form" @submit.prevent="save">
-        <div class="form-section">
-          <h3>Kode &amp; nama</h3>
+        <section class="form-section" aria-labelledby="building-section-identity">
+          <div class="form-section-head">
+            <h3 id="building-section-identity">Kode &amp; nama</h3>
+            <p class="form-section-help">Identitas gedung yang tampil di direktori, zona, dan laporan patroli.</p>
+          </div>
           <div class="form-grid-2">
             <div class="form-field">
               <label for="building-code">Kode</label>
@@ -304,27 +310,36 @@ async function doDelete() {
                   <RefreshCw class="icon-xs" aria-hidden="true" />
                 </button>
               </div>
+              <span class="field-help">Terisi otomatis dari nama dan bisa diubah manual</span>
             </div>
             <label class="form-field">
               Nama
               <input v-model="form.name" type="text" required maxlength="150" placeholder="Gedung Utama" />
             </label>
           </div>
-        </div>
-        <div class="form-section">
-          <h3>Deskripsi</h3>
           <label class="form-field">
-            Deskripsi gedung
-            <textarea v-model="form.description" rows="3" />
+            Deskripsi
+            <textarea
+              v-model="form.description"
+              rows="3"
+              placeholder="Catatan singkat fungsi atau lokasi gedung (opsional)"
+            />
+            <span class="field-help">Tampil sebagai keterangan tambahan pada daftar gedung</span>
           </label>
-        </div>
-        <div class="form-section">
-          <h3>Status</h3>
-          <label class="check-field">
+        </section>
+        <section class="form-section" aria-labelledby="building-section-status">
+          <div class="form-section-head">
+            <h3 id="building-section-status">Status</h3>
+            <p class="form-section-help">Ketersediaan gedung saat membuat data zona atau lantai baru.</p>
+          </div>
+          <label class="choice-card" :class="{ checked: form.is_active }">
             <input v-model="form.is_active" type="checkbox" />
-            <span>Gedung aktif</span>
+            <span class="choice-card-copy">
+              <span class="choice-card-title">Gedung aktif</span>
+              <span class="choice-card-help">Jika nonaktif, gedung tetap tersimpan tetapi tidak bisa dipilih saat membuat zona baru</span>
+            </span>
           </label>
-        </div>
+        </section>
         <div class="actions">
           <button type="button" class="secondary" @click="cancel">Batal</button>
           <button type="submit" class="primary" :disabled="submitting">
@@ -361,7 +376,7 @@ async function doDelete() {
   flex: 0 0 auto;
   width: 36px;
   height: 36px;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   display: grid;
   place-items: center;
   background: var(--glass-elevated);
@@ -382,43 +397,16 @@ async function doDelete() {
 .building-side {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 12px;
   flex-shrink: 0;
   flex-wrap: wrap;
-  justify-content: flex-end;
 }
 .building-modal-form {
   grid-template-columns: 1fr;
+  gap: 16px;
 }
-.form-section {
-  display: grid;
-  gap: 10px;
-  min-width: 0;
-}
-.form-section h3 {
-  margin: 0;
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0;
-  color: var(--text-muted);
-}
-.form-field {
-  display: grid;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary);
-  min-width: 0;
-}
-.form-grid-2 {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-.form-grid-2 > * {
-  min-width: 0;
-}
-.building-modal-form input,
+.building-modal-form input:not([type='checkbox']):not([type='radio']),
 .building-modal-form select,
 .building-modal-form textarea {
   width: 100%;
@@ -429,8 +417,14 @@ async function doDelete() {
   .building-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .form-grid-2 {
-    grid-template-columns: 1fr;
+}
+@media (max-width: 640px) {
+  .building-item {
+    flex-wrap: wrap;
+  }
+  .building-side {
+    width: 100%;
+    justify-content: flex-start;
   }
 }
 </style>

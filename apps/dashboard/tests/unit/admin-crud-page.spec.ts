@@ -29,6 +29,12 @@ describe('AdminCrudPage', () => {
     expect(html).not.toContain('Tambah');
   });
 
+  it('renders checkbox fields as choice cards and keeps modal controls unstretched', () => {
+    for (const token of ['choice-card', 'choice-card-copy', 'crud-modal-form', "input:not([type='checkbox'])", 'Lengkapi isian data baru']) {
+      expect(source).toContain(token);
+    }
+  });
+
   it('defaults allowUpdate to true so row edit actions render', () => {
     expect(source).toContain('withDefaults(defineProps');
     expect(source).toContain('allowUpdate: true');

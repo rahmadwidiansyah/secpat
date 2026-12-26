@@ -333,13 +333,19 @@ async function doDelete() {
     <ModalDialog
       :open="editor !== false"
       :title="isCreate ? 'Tambah shift' : `Edit shift · ${editingRow?.code ?? ''}`"
+      :subtitle="isCreate
+        ? 'Atur jam kerja, rute default, dan opsi shift baru.'
+        : 'Perbarui jam kerja, rute default, dan opsi shift.'"
       size="lg"
       @update:open="(open: boolean) => { if (!open) cancel(); }"
     >
       <ValidationSummary :errors="validation" />
       <form class="modal-form shift-modal-form" @submit.prevent="save">
-        <div class="form-section">
-          <h3>Kode &amp; nama</h3>
+        <section class="form-section" aria-labelledby="shift-section-identity">
+          <div class="form-section-head">
+            <h3 id="shift-section-identity">Kode &amp; nama</h3>
+            <p class="form-section-help">Identitas shift yang tampil di jadwal dan penugasan petugas.</p>
+          </div>
           <div class="form-grid-2">
             <div class="form-field">
               <label for="shift-code">Kode</label>
@@ -362,15 +368,19 @@ async function doDelete() {
                   <RefreshCw class="icon-xs" aria-hidden="true" />
                 </button>
               </div>
+              <span class="field-help">Terisi otomatis dari nama shift; bisa diubah manual</span>
             </div>
             <label class="form-field">
               Nama
               <input v-model="form.name" type="text" required placeholder="Shift Pagi" />
             </label>
           </div>
-        </div>
-        <div class="form-section">
-          <h3>Jam kerja</h3>
+        </section>
+        <section class="form-section" aria-labelledby="shift-section-hours">
+          <div class="form-section-head">
+            <h3 id="shift-section-hours">Jam kerja</h3>
+            <p class="form-section-help">Batas jam masuk dan selesai yang dipakai sebagai acuan jadwal patroli.</p>
+          </div>
           <div class="form-grid-2">
             <label class="form-field">
               Jam mulai
@@ -381,17 +391,21 @@ async function doDelete() {
               <input v-model="form.ends_at" type="time" required />
             </label>
           </div>
-        </div>
-        <div class="form-section">
+        </section>
+        <section class="form-section" aria-labelledby="shift-section-routes">
           <div class="section-head">
-            <h3>Rute default &amp; target putaran</h3>
+            <div class="form-section-head">
+              <h3 id="shift-section-routes">Rute default &amp; target putaran</h3>
+              <p class="form-section-help">Rute dan jumlah putaran awal untuk setiap petugas yang ditugaskan pada shift ini.</p>
+            </div>
             <button type="button" class="secondary route-add" @click="addRouteRow">
               <Plus class="icon-xs" aria-hidden="true" /> Tambah rute
             </button>
           </div>
-          <p v-if="!routeRows.length" class="field-help">
-            Belum ada rute default. Shift boleh tanpa rute default; saat menambah petugas nanti, penugasan wajib memilih minimal satu rute.
-          </p>
+          <div v-if="!routeRows.length" class="form-empty">
+            <strong>Belum ada rute default</strong>
+            <span class="field-help">Shift boleh tanpa rute default; saat menambah petugas nanti, penugasan wajib memilih minimal satu rute.</span>
+          </div>
           <div v-for="(routeRow, index) in routeRows" :key="index" class="route-row">
             <label class="form-field">
               Rute
@@ -411,19 +425,29 @@ async function doDelete() {
           <p v-if="routeRows.length" class="field-help">
             Target putaran berlaku untuk setiap satpam yang ditugaskan pada shift ini. Nilai ini hanya template awal dan masih bisa diubah per penugasan.
           </p>
-        </div>
-        <div class="form-section">
-          <h3>Opsi shift</h3>
-          <label class="check-field">
-            <input v-model="form.crosses_midnight" type="checkbox" />
-            <span>Melewati tengah malam</span>
-            <small class="field-help">Centang bila shift berakhir pada hari berikutnya.</small>
-          </label>
-          <label class="check-field">
-            <input v-model="form.is_active" type="checkbox" />
-            <span>Shift aktif</span>
-          </label>
-        </div>
+        </section>
+        <section class="form-section" aria-labelledby="shift-section-options">
+          <div class="form-section-head">
+            <h3 id="shift-section-options">Opsi shift</h3>
+            <p class="form-section-help">Atur perilaku lintas hari dan ketersediaan shift untuk penjadwalan baru.</p>
+          </div>
+          <div class="choice-grid">
+            <label class="choice-card" :class="{ checked: form.crosses_midnight }">
+              <input v-model="form.crosses_midnight" type="checkbox" />
+              <span class="choice-card-copy">
+                <span class="choice-card-title">Melewati tengah malam</span>
+                <span class="choice-card-help">Aktifkan bila jam selesai shift jatuh pada hari berikutnya</span>
+              </span>
+            </label>
+            <label class="choice-card" :class="{ checked: form.is_active }">
+              <input v-model="form.is_active" type="checkbox" />
+              <span class="choice-card-copy">
+                <span class="choice-card-title">Shift aktif</span>
+                <span class="choice-card-help">Jika nonaktif, shift tetap tersimpan tetapi tidak bisa dipilih untuk jadwal baru</span>
+              </span>
+            </label>
+          </div>
+        </section>
         <div class="actions">
           <button type="button" class="secondary" @click="cancel">Batal</button>
           <button type="submit" class="primary" :disabled="submitting">
@@ -475,119 +499,59 @@ async function doDelete() {
   color: var(--text-secondary);
   line-height: 1.4;
 }
-.section-head {
+.shift-side {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  justify-content: flex-end;
+  gap: 12px;
+  flex-shrink: 0;
   flex-wrap: wrap;
+}
+.section-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.section-head .form-section-head {
+  flex: 1 1 260px;
+}
+.section-head > button {
+  flex-shrink: 0;
 }
 .route-add,
 .route-remove {
   font-size: 12px;
   padding: 5px 10px;
 }
-.route-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 130px auto;
-  gap: 8px;
-  align-items: end;
-}
-.route-remove {
-  margin-bottom: 1px;
-}
-.shift-side {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-shrink: 0;
-}
 .shift-modal-form {
   grid-template-columns: 1fr;
+  gap: 16px;
 }
-.form-section {
-  display: grid;
-  gap: 10px;
-  min-width: 0;
-}
-.form-section h3 {
-  margin: 0;
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0;
-  color: var(--text-muted);
-}
-.form-field {
-  display: grid;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary);
-  min-width: 0;
-}
-.form-grid-2 {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-.form-grid-2 > * {
-  min-width: 0;
-}
-.shift-modal-form input,
+.shift-modal-form input:not([type='checkbox']):not([type='radio']),
 .shift-modal-form select,
 .shift-modal-form textarea {
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
 }
-.shift-modal-form .check-field {
-  display: grid;
-  grid-template-columns: 18px minmax(0, 1fr);
-  align-items: center;
-  column-gap: 10px;
-  row-gap: 2px;
-  padding: 10px 12px;
-  border: 1px solid var(--glass-border-color);
-  border-radius: var(--radius-sm, 10px);
-  background: var(--glass-input);
-  color: var(--text-primary);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: border-color var(--dur-fast) ease;
-}
-.shift-modal-form .check-field:hover {
-  border-color: var(--glass-border-strong);
-}
-.shift-modal-form .check-field:focus-within {
-  border-color: var(--accent);
-}
-.shift-modal-form .check-field input[type='checkbox'] {
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  justify-self: center;
-  accent-color: var(--primary-bg);
-}
-.shift-modal-form .check-field > span {
-  line-height: 1.35;
-}
-.shift-modal-form .check-field .field-help {
-  grid-column: 2;
-  font-weight: 500;
-  line-height: 1.4;
-}
 @media (max-width: 760px) {
   .shift-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .form-grid-2 {
-    grid-template-columns: 1fr;
-  }
-  .route-row {
-    grid-template-columns: 1fr;
-    align-items: stretch;
+  .section-head > button {
+    width: 100%;
+    justify-content: center;
   }
 }
-
+@media (max-width: 640px) {
+  .shift-item {
+    flex-wrap: wrap;
+  }
+  .shift-side {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}
 </style>

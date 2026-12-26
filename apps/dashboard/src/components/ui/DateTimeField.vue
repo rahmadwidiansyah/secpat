@@ -412,9 +412,33 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
+  min-width: 0;
   min-height: 38px;
   padding: 8px 12px;
   text-align: left;
+  background: var(--glass-input);
+  border: 1px solid var(--glass-border-color);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease;
+}
+
+.dt-trigger:hover:not(:disabled) {
+  border-color: var(--glass-border-strong);
+}
+
+.dt-trigger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-color: var(--accent);
+}
+
+.dt-trigger:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
 .dt-icon {
@@ -439,8 +463,17 @@ onBeforeUnmount(() => {
   min-height: 30px;
   min-width: 30px;
   padding: 0;
+  border: 1px solid var(--glass-border-color);
   border-radius: var(--radius-xs);
+  background: var(--glass-input);
+  color: var(--text-secondary);
   line-height: 1;
+}
+
+.dt-clear:hover:not(:disabled) {
+  border-color: var(--glass-border-strong);
+  background: var(--glass-hover);
+  color: var(--text-primary);
 }
 
 .dt-popover {

@@ -44,6 +44,27 @@ describe('master data admin pages', () => {
     }
   });
 
+  it('uses labelled choice cards, section guidance, and unstretched checkbox controls in modal forms', () => {
+    for (const token of [
+      'choice-card',
+      'form-section-head',
+      'form-section-help',
+      "input:not([type='checkbox'])",
+    ]) {
+      expect(building).toContain(token);
+      expect(zone).toContain(token);
+    }
+    expect(building).toContain('Gedung aktif');
+    expect(zone).toContain('Zona aktif');
+    expect(zone).toContain('Gedung nonaktif ditandai dan tidak bisa dipilih untuk zona baru');
+    for (const token of ['choice-card', 'form-section-head', 'form-section-help', 'Melewati tengah malam', 'Shift aktif', "input:not([type='checkbox'])", 'form-empty']) {
+      expect(shift).toContain(token);
+    }
+    for (const token of ['form-section-head', 'form-section-help', 'directory-modal-form', 'Hapus ruangan', "input:not([type='checkbox'])", 'Status verifikasi']) {
+      expect(directory).toContain(token);
+    }
+  });
+
   it('auto-generates floor and room codes in the directory without changing edited codes', () => {
     for (const token of [
       'floorCode',

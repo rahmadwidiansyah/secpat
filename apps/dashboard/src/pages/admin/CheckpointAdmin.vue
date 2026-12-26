@@ -683,33 +683,37 @@ async function removeCheckpoint(row: Checkpoint) {
     <ModalDialog
       :open="editor !== false"
       :title="editor ? `Edit checkpoint · ${editor.code}` : 'Tambah checkpoint'"
+      :subtitle="editor
+        ? 'Perbarui lokasi, kewajiban, dan checklist checkpoint.'
+        : 'Atur lokasi, kewajiban patroli, dan checklist pemeriksaan.'"
       size="lg"
       @update:open="(open: boolean) => !open && closeEditor()"
     >
       <form class="modal-form checkpoint-modal-form" @submit.prevent="save">
-        <div class="form-section">
-          <div class="mode-head">
-            <h3>Zona &amp; ruangan</h3>
-            <div v-if="isCreate" class="mode-toggle" role="group" aria-label="Mode checkpoint">
-              <button
-                type="button"
-                class="secondary"
-                :class="{ active: createMode === 'room' }"
-                :aria-pressed="createMode === 'room'"
-                @click="setCreateMode('room')"
-              >
-                Dari ruangan
-              </button>
-              <button
-                type="button"
-                class="secondary"
-                :class="{ active: createMode === 'area' }"
-                :aria-pressed="createMode === 'area'"
-                @click="setCreateMode('area')"
-              >
-                Checkpoint area
-              </button>
-            </div>
+        <section class="form-section" aria-labelledby="checkpoint-section-location">
+          <div class="form-section-head">
+            <h3 id="checkpoint-section-location">Zona &amp; ruangan</h3>
+            <p class="form-section-help">Tentukan lokasi checkpoint. Mode ruangan mengisi kode, nama, dan zona otomatis.</p>
+          </div>
+          <div v-if="isCreate" class="mode-toggle" role="group" aria-label="Mode checkpoint">
+            <button
+              type="button"
+              class="secondary"
+              :class="{ active: createMode === 'room' }"
+              :aria-pressed="createMode === 'room'"
+              @click="setCreateMode('room')"
+            >
+              Dari ruangan
+            </button>
+            <button
+              type="button"
+              class="secondary"
+              :class="{ active: createMode === 'area' }"
+              :aria-pressed="createMode === 'area'"
+              @click="setCreateMode('area')"
+            >
+              Checkpoint area
+            </button>
           </div>
           <div v-if="createMode === 'room' || !isCreate" class="form-grid-2">
             <label class="form-field">
@@ -740,11 +744,15 @@ async function removeCheckpoint(row: Checkpoint) {
               <option v-for="zone in zones" :key="zone.id" :value="zone.id">{{ zone.code }} · {{ zone.name }}</option>
             </select>
             <span v-if="roomNeedsZone" class="field-help">Zona belum cocok otomatis; pilih manual.</span>
+            <span v-else class="field-help">Zona mengikuti ruangan terpilih dan tetap bisa diubah manual</span>
           </label>
-        </div>
+        </section>
 
-        <div class="form-section">
-          <h3>Kode &amp; nama</h3>
+        <section class="form-section" aria-labelledby="checkpoint-section-identity">
+          <div class="form-section-head">
+            <h3 id="checkpoint-section-identity">Kode &amp; nama</h3>
+            <p class="form-section-help">Identitas checkpoint yang tampil di QR, rute, dan laporan patroli.</p>
+          </div>
           <div class="form-grid-2">
             <div class="form-field">
               <label for="checkpoint-code">Kode</label>
@@ -765,92 +773,140 @@ async function removeCheckpoint(row: Checkpoint) {
                   <RefreshCw class="icon-xs" aria-hidden="true" />
                 </button>
               </div>
+              <span class="field-help">Terisi otomatis dari ruangan atau nama; bisa diubah manual</span>
             </div>
-            <label class="form-field">Nama<input v-model="form.name" required maxlength="150" /></label>
+            <label class="form-field">
+              Nama
+              <input v-model="form.name" required maxlength="150" placeholder="Contoh: Lobby Utama" />
+            </label>
           </div>
           <label class="form-field">
             Deskripsi lokasi
-            <input v-model="form.location_description" />
+            <input v-model="form.location_description" placeholder="Contoh: Pintu masuk utama lantai 1" />
+            <span class="field-help">Petunjuk singkat posisi checkpoint di lokasi (opsional)</span>
           </label>
-        </div>
+        </section>
 
-        <div class="form-section">
-          <h3>Lokasi GPS</h3>
+        <section class="form-section" aria-labelledby="checkpoint-section-gps">
+          <div class="form-section-head">
+            <h3 id="checkpoint-section-gps">Lokasi GPS</h3>
+            <p class="form-section-help">Koordinat dan radius dipakai untuk memvalidasi posisi petugas saat checkpoint diwajibkan GPS.</p>
+          </div>
           <div class="form-grid-2">
-            <label class="form-field">Latitude<input v-model.number="form.latitude" type="number" min="-90" max="90" step="any" /></label>
-            <label class="form-field">Longitude<input v-model.number="form.longitude" type="number" min="-180" max="180" step="any" /></label>
+            <label class="form-field">
+              Latitude
+              <input v-model.number="form.latitude" type="number" min="-90" max="90" step="any" placeholder="-7.039400" />
+            </label>
+            <label class="form-field">
+              Longitude
+              <input v-model.number="form.longitude" type="number" min="-180" max="180" step="any" placeholder="110.487000" />
+            </label>
           </div>
           <label class="form-field">
             Radius GPS (m)
-            <input v-model.number="form.gps_radius_m" type="number" min="1" />
+            <input v-model.number="form.gps_radius_m" type="number" min="1" placeholder="50" />
+            <span class="field-help">Batas jarak toleransi dari titik koordinat dalam meter</span>
           </label>
-        </div>
+        </section>
 
-        <div class="form-section">
-          <h3>Kewajiban &amp; status</h3>
-          <div class="check-grid">
-            <label class="check-field">
+        <section class="form-section" aria-labelledby="checkpoint-section-rules">
+          <div class="form-section-head">
+            <h3 id="checkpoint-section-rules">Kewajiban &amp; status</h3>
+            <p class="form-section-help">Aturan yang berlaku saat checkpoint dikunjungi dan ketersediaannya untuk patroli.</p>
+          </div>
+          <div class="choice-grid">
+            <label class="choice-card" :class="{ checked: form.gps_required }">
               <input v-model="form.gps_required" type="checkbox" />
-              <span>GPS wajib</span>
+              <span class="choice-card-copy">
+                <span class="choice-card-title">GPS wajib</span>
+                <span class="choice-card-help">Petugas harus berada dalam radius GPS saat checkpoint dikunjungi</span>
+              </span>
             </label>
-            <label class="check-field">
+            <label class="choice-card" :class="{ checked: form.requires_photo }">
               <input v-model="form.requires_photo" type="checkbox" />
-              <span>Foto wajib</span>
+              <span class="choice-card-copy">
+                <span class="choice-card-title">Foto wajib</span>
+                <span class="choice-card-help">Foto checkpoint harus diambil setiap kali checkpoint dikunjungi</span>
+              </span>
             </label>
-            <label class="check-field">
+            <label class="choice-card" :class="{ checked: form.selfie_eligible }">
               <input v-model="form.selfie_eligible" type="checkbox" />
-              <span>Selfie diizinkan</span>
+              <span class="choice-card-copy">
+                <span class="choice-card-title">Selfie diizinkan</span>
+                <span class="choice-card-help">Checkpoint bisa dipilih saat rute mengatur selfie acak per patroli</span>
+              </span>
             </label>
-            <label class="check-field">
+            <label class="choice-card" :class="{ checked: form.is_active }">
               <input v-model="form.is_active" type="checkbox" />
-              <span>Checkpoint aktif</span>
+              <span class="choice-card-copy">
+                <span class="choice-card-title">Checkpoint aktif</span>
+                <span class="choice-card-help">Nonaktifkan bila checkpoint tidak lagi dipakai; data dan riwayat tetap tersimpan</span>
+              </span>
             </label>
           </div>
-        </div>
+        </section>
 
-        <div class="form-section">
+        <section class="form-section" aria-labelledby="checkpoint-section-checklist">
           <div class="checklist-head">
-            <h3>Checklist checkpoint</h3>
+            <div class="form-section-head">
+              <h3 id="checkpoint-section-checklist">Checklist checkpoint</h3>
+              <p class="form-section-help">Item yang diperiksa petugas di lokasi dan tampil saat checkpoint dipindai.</p>
+            </div>
             <button type="button" class="secondary" @click="addItem">
               <Plus class="icon-xs" aria-hidden="true" /> Tambah item checklist
             </button>
           </div>
-          <p v-if="!form.checklist_items.length" class="meta">Belum ada item checklist.</p>
+          <div v-if="!form.checklist_items.length" class="form-empty">
+            <strong>Belum ada item checklist</strong>
+            <span class="field-help">Checkpoint tetap bisa disimpan tanpa checklist. Tambah item untuk memandu pemeriksaan di lokasi.</span>
+          </div>
           <div v-else class="checklist-editor-list">
-            <div v-for="(item, index) in form.checklist_items" :key="index" class="checklist-item-card">
+            <article v-for="(item, index) in form.checklist_items" :key="index" class="checklist-item-card">
               <div class="checklist-item-head">
-                <span class="checkpoint-order mono">{{ index + 1 }}</span>
+                <span class="checkpoint-order mono" aria-hidden="true">{{ index + 1 }}</span>
                 <strong class="checklist-item-title">{{ item.label || 'Item baru' }}</strong>
                 <button
                   type="button"
-                  class="danger"
+                  class="danger checklist-remove"
                   :aria-label="`Hapus item checklist ${index + 1}`"
                   @click="removeItem(index)"
                 >
-                  <Trash2 class="icon-xs" aria-hidden="true" /> Hapus item
+                  <Trash2 class="icon-xs" aria-hidden="true" /> Hapus
                 </button>
               </div>
               <div class="form-grid-2">
-                <label class="form-field">Key<input v-model="item.item_key" required maxlength="60" /></label>
-                <label class="form-field">Label<input v-model="item.label" required maxlength="180" /></label>
+                <label class="form-field">
+                  Key
+                  <input v-model="item.item_key" required maxlength="60" placeholder="contoh: pintu_terkunci" />
+                </label>
+                <label class="form-field">
+                  Label
+                  <input v-model="item.label" required maxlength="180" placeholder="Contoh: Pintu terkunci" />
+                </label>
               </div>
               <label class="form-field">
                 Deskripsi
-                <input v-model="item.description" />
+                <input v-model="item.description" placeholder="Instruksi singkat untuk petugas (opsional)" />
               </label>
-              <div class="check-grid">
-                <label class="check-field">
+              <div class="choice-grid">
+                <label class="choice-card" :class="{ checked: item.is_required }">
                   <input v-model="item.is_required" type="checkbox" />
-                  <span>Wajib diisi</span>
+                  <span class="choice-card-copy">
+                    <span class="choice-card-title">Wajib diisi</span>
+                    <span class="choice-card-help">Petugas harus mengisi item ini sebelum checkpoint selesai</span>
+                  </span>
                 </label>
-                <label class="check-field">
+                <label class="choice-card" :class="{ checked: item.is_active }">
                   <input v-model="item.is_active" type="checkbox" />
-                  <span>Aktif</span>
+                  <span class="choice-card-copy">
+                    <span class="choice-card-title">Item aktif</span>
+                    <span class="choice-card-help">Item nonaktif tetap tersimpan tetapi tidak tampil saat patroli</span>
+                  </span>
                 </label>
               </div>
-            </div>
+            </article>
           </div>
-        </div>
+        </section>
 
         <div class="actions">
           <button type="button" class="secondary" @click="closeEditor">Batal</button>
@@ -862,110 +918,133 @@ async function removeCheckpoint(row: Checkpoint) {
     <ModalDialog
       :open="batchOpen"
       title="Tambah checkpoint massal"
-      subtitle="Ceklis ruangan; kode, nama, dan zona terisi otomatis."
+      subtitle="Pilih ruangan; kode, nama, dan zona terisi otomatis."
       size="lg"
       @update:open="(open: boolean) => !open && closeBatch()"
     >
       <div class="batch-modal">
-        <div class="batch-filters">
-          <label class="form-field">
-            Gedung
-            <select v-model="batchBuildingFilter" :disabled="batchBusy">
-              <option value="">Semua gedung</option>
-              <option v-for="building in batchBuildings" :key="building.id" :value="building.id">
-                {{ building.label }}
-              </option>
-            </select>
-          </label>
-          <label class="form-field grow">
-            Cari ruangan
-            <input
-              v-model="batchQuery"
-              type="search"
-              placeholder="Kode, nama, lantai…"
-              :disabled="batchBusy"
-            />
-          </label>
-        </div>
+        <section class="form-section" aria-labelledby="batch-section-rooms">
+          <div class="form-section-head">
+            <h3 id="batch-section-rooms">Pilih ruangan</h3>
+            <p class="form-section-help">Ruangan yang sudah punya checkpoint aktif disembunyikan sampai opsi tampilkan semua diaktifkan.</p>
+          </div>
+          <div class="batch-filters">
+            <label class="form-field">
+              Gedung
+              <select v-model="batchBuildingFilter" :disabled="batchBusy">
+                <option value="">Semua gedung</option>
+                <option v-for="building in batchBuildings" :key="building.id" :value="building.id">
+                  {{ building.label }}
+                </option>
+              </select>
+            </label>
+            <label class="form-field grow">
+              Cari ruangan
+              <input
+                v-model="batchQuery"
+                type="search"
+                placeholder="Kode, nama, lantai…"
+                :disabled="batchBusy"
+              />
+            </label>
+          </div>
 
-        <div class="batch-toolbar">
-          <label class="check-field">
-            <input v-model="batchShowAll" type="checkbox" :disabled="batchBusy" />
-            <span>Tampilkan ruangan yang sudah punya checkpoint</span>
-          </label>
-          <button
-            type="button"
-            class="secondary"
-            :disabled="batchBusy || !batchRooms.length"
-            @click="toggleBatchAll"
-          >
-            {{ batchAllVisibleSelected ? 'Batal pilih semua' : 'Pilih semua' }}
-          </button>
-        </div>
+          <div class="batch-toolbar">
+            <label class="choice-card batch-show-all" :class="{ checked: batchShowAll }">
+              <input v-model="batchShowAll" type="checkbox" :disabled="batchBusy" />
+              <span class="choice-card-copy">
+                <span class="choice-card-title">Tampilkan semua ruangan</span>
+                <span class="choice-card-help">Termasuk ruangan yang sudah memiliki checkpoint</span>
+              </span>
+            </label>
+            <button
+              type="button"
+              class="secondary"
+              :disabled="batchBusy || !batchRooms.length"
+              @click="toggleBatchAll"
+            >
+              {{ batchAllVisibleSelected ? 'Batal pilih semua' : 'Pilih semua' }}
+            </button>
+          </div>
 
-        <div class="batch-options check-grid">
-          <label class="check-field">
-            <input v-model="batchRequiresPhoto" type="checkbox" :disabled="batchBusy" />
-            <span>Wajib foto</span>
-          </label>
-          <label class="check-field">
-            <input v-model="batchSelfieEligible" type="checkbox" :disabled="batchBusy" />
-            <span>Izinkan selfie</span>
-          </label>
-        </div>
+          <div v-if="!batchRooms.length" class="form-empty">
+            <strong>Tidak ada ruangan yang cocok</strong>
+            <span class="field-help">Ubah filter atau aktifkan "Tampilkan semua ruangan" untuk melihat ruangan yang sudah punya checkpoint.</span>
+          </div>
+          <div v-else class="batch-room-list">
+            <section v-for="building in batchGroups" :key="building.buildingId" class="batch-building">
+              <h3>{{ building.buildingLabel }}</h3>
+              <div v-for="floor in building.floors" :key="floor.floorId" class="batch-floor">
+                <h4>{{ floor.floorLabel }}</h4>
+                <ul>
+                  <li v-for="room in floor.rooms" :key="room.id">
+                    <label class="batch-room-label">
+                      <input
+                        v-model="batchSelectedIds"
+                        type="checkbox"
+                        :value="room.id"
+                        :disabled="batchBusy"
+                      />
+                      <span class="batch-room-copy">
+                        <span class="batch-room-main">
+                          <span class="mono">{{ room.room_code }}</span>
+                          <span>{{ room.name }}</span>
+                        </span>
+                        <span
+                          v-if="activeCheckpointsByRoom.get(room.id)?.length"
+                          class="badge badge-amber batch-room-badge"
+                        >
+                          Sudah ada: {{ activeCheckpointsByRoom.get(room.id)?.join(', ') }}
+                        </span>
+                        <span
+                          v-else-if="inactiveCheckpointsByRoom.get(room.id)?.length"
+                          class="badge badge-neutral batch-room-badge"
+                        >
+                          Checkpoint nonaktif: {{ inactiveCheckpointsByRoom.get(room.id)?.join(', ') }}
+                        </span>
+                      </span>
+                    </label>
+                  </li>
+                </ul>
+              </div>
+            </section>
+          </div>
+        </section>
 
-        <p v-if="!batchRooms.length" class="meta">
-          Tidak ada ruangan yang cocok. Aktifkan opsi tampilkan ruangan yang sudah punya checkpoint
-          untuk melihat semuanya.
-        </p>
-        <div v-else class="batch-room-list">
-          <section v-for="building in batchGroups" :key="building.buildingId" class="batch-building">
-            <h3>{{ building.buildingLabel }}</h3>
-            <div v-for="floor in building.floors" :key="floor.floorId" class="batch-floor">
-              <h4>{{ floor.floorLabel }}</h4>
-              <ul>
-                <li v-for="room in floor.rooms" :key="room.id">
-                  <label>
-                    <input
-                      v-model="batchSelectedIds"
-                      type="checkbox"
-                      :value="room.id"
-                      :disabled="batchBusy"
-                    />
-                    <span class="batch-room-main">
-                      <span class="mono">{{ room.room_code }}</span>
-                      <span>{{ room.name }}</span>
-                    </span>
-                    <span
-                      v-if="activeCheckpointsByRoom.get(room.id)?.length"
-                      class="badge badge-amber"
-                    >
-                      Sudah ada: {{ activeCheckpointsByRoom.get(room.id)?.join(', ') }}
-                    </span>
-                    <span
-                      v-else-if="inactiveCheckpointsByRoom.get(room.id)?.length"
-                      class="badge badge-neutral"
-                    >
-                      Checkpoint nonaktif: {{ inactiveCheckpointsByRoom.get(room.id)?.join(', ') }}
-                    </span>
-                  </label>
-                </li>
-              </ul>
-            </div>
-          </section>
-        </div>
+        <section class="form-section" aria-labelledby="batch-section-options">
+          <div class="form-section-head">
+            <h3 id="batch-section-options">Opsi checkpoint baru</h3>
+            <p class="form-section-help">Berlaku untuk semua checkpoint yang dibuat dalam batch ini.</p>
+          </div>
+          <div class="choice-grid batch-options">
+            <label class="choice-card" :class="{ checked: batchRequiresPhoto }">
+              <input v-model="batchRequiresPhoto" type="checkbox" :disabled="batchBusy" />
+              <span class="choice-card-copy">
+                <span class="choice-card-title">Wajib foto</span>
+                <span class="choice-card-help">Setiap checkpoint baru mewajibkan foto saat dikunjungi</span>
+              </span>
+            </label>
+            <label class="choice-card" :class="{ checked: batchSelfieEligible }">
+              <input v-model="batchSelfieEligible" type="checkbox" :disabled="batchBusy" />
+              <span class="choice-card-copy">
+                <span class="choice-card-title">Izinkan selfie</span>
+                <span class="choice-card-help">Checkpoint baru bisa dipilih untuk selfie acak di rute</span>
+              </span>
+            </label>
+          </div>
+        </section>
 
         <p v-if="batchBusy" class="meta" role="status">
           Memproses {{ batchProgress.done }}/{{ batchProgress.total }}…
         </p>
-        <p v-if="batchResult" class="meta batch-summary" role="status">
+        <p v-if="batchResult" class="batch-summary" role="status">
           Berhasil {{ batchResult.ok }} checkpoint.
           <template v-if="batchResult.failed.length">
             Gagal: {{ batchResult.failed.map((item) => `${item.code} (${item.message})`).join(', ') }}
           </template>
         </p>
 
-        <div class="actions">
+        <div class="actions batch-actions">
           <button type="button" class="secondary" :disabled="batchBusy" @click="closeBatch">Tutup</button>
           <button
             type="button"
@@ -995,7 +1074,7 @@ async function removeCheckpoint(row: Checkpoint) {
   flex: 0 0 auto;
   width: 36px;
   height: 36px;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   display: grid;
   place-items: center;
   background: var(--glass-elevated);
@@ -1016,25 +1095,29 @@ async function removeCheckpoint(row: Checkpoint) {
 .checkpoint-side {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 10px;
   flex-shrink: 0;
+  flex-wrap: wrap;
 }
 .checkpoint-modal-form {
   grid-template-columns: 1fr;
+  gap: 16px;
 }
-.mode-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
+.checkpoint-modal-form input:not([type='checkbox']):not([type='radio']),
+.checkpoint-modal-form select,
+.checkpoint-modal-form textarea {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 .mode-toggle {
   display: inline-flex;
+  justify-self: start;
   gap: 4px;
   padding: 3px;
   border: 1px solid var(--glass-border-color);
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   background: var(--glass-input);
 }
 .mode-toggle button {
@@ -1047,92 +1130,66 @@ async function removeCheckpoint(row: Checkpoint) {
   color: var(--primary-fg);
   border-color: var(--primary-bg);
 }
-.form-section {
-  display: grid;
-  gap: 10px;
-  min-width: 0;
-}
-.form-section h3 {
-  margin: 0;
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0;
-  color: var(--text-muted);
-}
-.form-field {
-  display: grid;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary);
-  min-width: 0;
-}
-.form-grid-2 {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-.form-grid-2 > * {
-  min-width: 0;
-}
-.checkpoint-modal-form input,
-.checkpoint-modal-form select,
-.checkpoint-modal-form textarea {
-  width: 100%;
-  min-width: 0;
-  box-sizing: border-box;
-}
-.check-grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 20px;
-}
 .checklist-head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 8px;
+  gap: 12px;
   flex-wrap: wrap;
+}
+.checklist-head .form-section-head {
+  flex: 1 1 260px;
+}
+.checklist-head > button {
+  flex-shrink: 0;
 }
 .checklist-editor-list {
   display: grid;
-  gap: 10px;
+  gap: 12px;
 }
 .checklist-item-card {
   display: grid;
-  gap: 10px;
+  gap: 12px;
+  min-width: 0;
   padding: 12px;
   border: 1px solid var(--glass-border-color);
-  border-radius: 10px;
-  background: var(--glass-input);
-  min-width: 0;
+  border-radius: var(--radius-sm);
+  background: var(--glass-elevated);
 }
 .checklist-item-head {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-wrap: wrap;
 }
 .checkpoint-order {
   flex: 0 0 auto;
   width: 28px;
   height: 28px;
-  border-radius: 50%;
+  border-radius: var(--radius-sm);
   display: grid;
   place-items: center;
-  background: var(--glass-elevated);
+  background: var(--glass-input);
   border: 1px solid var(--glass-border-color);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--text-primary);
 }
 .checklist-item-title {
   flex: 1;
   min-width: 0;
   font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.checklist-remove {
+  min-height: 32px;
+  padding: 5px 10px;
+  font-size: 12px;
 }
 .batch-modal {
   display: grid;
-  gap: 12px;
+  gap: 16px;
 }
 .batch-filters {
   display: flex;
@@ -1149,15 +1206,20 @@ async function removeCheckpoint(row: Checkpoint) {
 .batch-toolbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
   flex-wrap: wrap;
 }
+.batch-show-all {
+  flex: 1 1 320px;
+}
+.batch-toolbar > button {
+  flex: 0 0 auto;
+  min-height: 40px;
+}
 .batch-options {
-  padding: 10px 12px;
-  border: 1px solid var(--glass-border-color);
-  border-radius: 10px;
-  background: var(--glass-input);
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 .batch-room-list {
   display: grid;
@@ -1166,7 +1228,8 @@ async function removeCheckpoint(row: Checkpoint) {
   overflow: auto;
   padding: 12px;
   border: 1px solid var(--glass-border-color);
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
+  background: var(--glass-input);
 }
 .batch-building {
   display: grid;
@@ -1174,20 +1237,19 @@ async function removeCheckpoint(row: Checkpoint) {
 }
 .batch-building h3 {
   margin: 0;
-  font-size: 12px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 600;
   color: var(--text-primary);
 }
 .batch-floor {
   display: grid;
   gap: 4px;
-  padding-left: 8px;
+  padding-left: 4px;
 }
 .batch-floor h4 {
   margin: 0;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
-  letter-spacing: 0;
   color: var(--text-muted);
 }
 .batch-floor ul {
@@ -1195,39 +1257,108 @@ async function removeCheckpoint(row: Checkpoint) {
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 2px;
+  gap: 4px;
 }
-.batch-floor li label {
-  display: flex;
-  align-items: center;
+.batch-room-label {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: start;
   gap: 8px;
-  flex-wrap: wrap;
-  min-height: 34px;
-  padding: 4px 8px;
-  border-radius: 8px;
-  font-size: 12.5px;
-  font-weight: 500;
+  min-height: 0;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
   cursor: pointer;
+  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease;
 }
-.batch-floor li label:hover {
+.batch-room-label:hover {
   background: var(--glass-hover);
 }
+.batch-room-label:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.batch-room-label:has(input:checked) {
+  border-color: var(--sem-blue-border);
+  background: var(--sem-blue-bg);
+}
+.batch-room-label input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  margin: 2px 0 0;
+  accent-color: var(--accent);
+}
+.batch-room-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
 .batch-room-main {
-  display: inline-flex;
+  display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
   min-width: 0;
-  flex-wrap: wrap;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.batch-room-main .mono {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.batch-room-badge {
+  justify-self: start;
 }
 .batch-summary {
   margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--sem-blue-border);
+  border-radius: var(--radius-sm);
+  background: var(--sem-blue-bg);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-primary);
+}
+.batch-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin-top: 0;
+  padding: 12px 0 2px;
+  border-top: 1px solid var(--divider-color);
+  background: var(--glass-modal);
 }
 @media (max-width: 760px) {
   .checkpoint-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .form-grid-2 {
-    grid-template-columns: 1fr;
+  .mode-toggle {
+    width: 100%;
+  }
+  .mode-toggle button {
+    flex: 1;
+  }
+  .checklist-head > button {
+    width: 100%;
+    justify-content: center;
+  }
+  .checklist-remove {
+    width: auto;
+    margin-left: auto;
+  }
+  .batch-toolbar > button {
+    width: 100%;
+  }
+}
+@media (max-width: 640px) {
+  .checkpoint-item {
+    flex-wrap: wrap;
+  }
+  .checkpoint-side {
+    width: 100%;
+    justify-content: flex-start;
   }
 }
 </style>

@@ -28,6 +28,23 @@ describe('ScheduleAdmin contract', () => {
     expect(page).not.toContain("path: '/admin/assignments'");
   });
 
+  it('renders guard choices as labelled cards and groups modal sections with guidance', () => {
+    for (const token of [
+      'choice-card',
+      'choice-card-copy',
+      'choice-card-title',
+      'choice-card-help',
+      'form-section-head',
+      'form-section-help',
+      'form-empty',
+      'guard-check-item',
+      'Shift belum punya rute default',
+      "input:not([type='checkbox'])",
+    ]) {
+      expect(page).toContain(token);
+    }
+  });
+
   it('chooses a shift instead of typing an id', () => {
     expect(page).toContain('v-model="form.shift_id"');
     expect(page).toContain('<DateTimeField');

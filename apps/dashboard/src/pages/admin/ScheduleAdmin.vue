@@ -921,12 +921,18 @@ async function doCancelAssignment() {
     <ModalDialog
       :open="editor !== false"
       :title="isCreate ? `Tambah jadwal · ${formatDayHeading(form.duty_date)}` : 'Edit jadwal'"
+      :subtitle="isCreate
+        ? 'Tentukan shift, tanggal, petugas, dan jam kerja jadwal baru.'
+        : 'Perbarui jam kerja dan catatan jadwal.'"
       size="lg"
       @update:open="(open: boolean) => !open && closeEditor()"
     >
       <form class="modal-form schedule-form" @submit.prevent="save">
-        <div class="form-section">
-          <h3>Shift &amp; tanggal</h3>
+        <section class="form-section" aria-labelledby="schedule-section-date">
+          <div class="form-section-head">
+            <h3 id="schedule-section-date">Shift &amp; tanggal</h3>
+            <p class="form-section-help">Pilih shift dan tanggal tugas; keduanya tidak bisa diubah saat mengedit jadwal.</p>
+          </div>
           <label class="form-field">
             Shift
             <select v-model="form.shift_id" :disabled="!isCreate" required>
@@ -937,38 +943,53 @@ async function doCancelAssignment() {
             </select>
           </label>
           <label class="form-field">Tanggal<DateTimeField v-model="form.duty_date" :with-time="false" :clearable="false" :disabled="!isCreate" /></label>
-        </div>
-        <div v-if="isCreate" class="form-section">
-          <h3>Satpam (opsional)</h3>
-          <p v-if="selectedShift && !(selectedShift.routes?.length)" class="field-help">
-            Shift ini belum punya rute default. Buat jadwal dulu, lalu tambah petugas dan pilih rute secara manual.
-          </p>
+        </section>
+        <section v-if="isCreate" class="form-section" aria-labelledby="schedule-section-guards">
+          <div class="form-section-head">
+            <h3 id="schedule-section-guards">Satpam (opsional)</h3>
+            <p class="form-section-help">Pilih petugas yang langsung ditugaskan saat jadwal dibuat.</p>
+          </div>
+          <div v-if="selectedShift && !(selectedShift.routes?.length)" class="form-empty">
+            <strong>Shift belum punya rute default</strong>
+            <span class="field-help">Buat jadwal dulu, lalu tambah petugas dan pilih rute secara manual.</span>
+          </div>
           <template v-else>
-            <p v-if="!selectedShift" class="field-help">Pilih shift terlebih dahulu untuk melihat rute default.</p>
-            <p v-else-if="!activeGuards.length" class="field-help">Tidak ada satpam aktif.</p>
+            <div v-if="!selectedShift" class="form-empty">
+              <strong>Pilih shift terlebih dahulu</strong>
+              <span class="field-help">Daftar satpam aktif tampil setelah shift yang memiliki rute default dipilih.</span>
+            </div>
+            <div v-else-if="!activeGuards.length" class="form-empty">
+              <strong>Tidak ada satpam aktif</strong>
+              <span class="field-help">Aktifkan akun petugas terlebih dahulu sebelum membuat jadwal.</span>
+            </div>
             <div v-else class="guard-checklist">
               <label
                 v-for="g in activeGuards"
                 :key="g.id"
-                class="guard-check-item"
-                :class="{ selected: form.guard_user_ids.includes(g.id) }"
+                class="guard-check-item choice-card"
+                :class="{ selected: form.guard_user_ids.includes(g.id), checked: form.guard_user_ids.includes(g.id) }"
               >
                 <input
                   type="checkbox"
                   :checked="form.guard_user_ids.includes(g.id)"
                   @change="toggleFormGuard(g.id)"
                 />
-                {{ g.name }}
-                <span class="field-help">{{ g.username }}</span>
+                <span class="choice-card-copy">
+                  <span class="choice-card-title">{{ g.name }}</span>
+                  <span class="choice-card-help">{{ g.username }}</span>
+                </span>
               </label>
             </div>
             <p class="field-help">
               {{ form.guard_user_ids.length }} satpam dipilih. Rute default shift disalin ke tiap penugasan dan targetnya bisa diubah setelah jadwal dibuat.
             </p>
           </template>
-        </div>
-        <div class="form-section">
-          <h3>Jam &amp; toleransi</h3>
+        </section>
+        <section class="form-section" aria-labelledby="schedule-section-time">
+          <div class="form-section-head">
+            <h3 id="schedule-section-time">Jam &amp; toleransi</h3>
+            <p class="form-section-help">Kosongkan jam mulai dan selesai untuk mengikuti jam shift. Shift dan tanggal tidak bisa diubah saat edit; batalkan lalu buat jadwal baru bila perlu.</p>
+          </div>
           <div class="form-grid-2">
             <label class="form-field">Jam mulai (opsional)<DateTimeField v-model="form.starts_at" :base-date="form.duty_date" :default-time="shiftStart" /></label>
             <label class="form-field">Jam selesai (opsional)<DateTimeField v-model="form.ends_at" :base-date="form.duty_date" :default-time="shiftEnd" /></label>
@@ -983,14 +1004,14 @@ async function doCancelAssignment() {
               Shift {{ shiftStart }}–{{ shiftEnd }}
             </span>
           </div>
-          <p class="field-help">
-            Kosongkan jam mulai dan selesai untuk mengikuti jam shift. Shift dan tanggal tidak bisa diubah saat edit; batalkan lalu buat jadwal baru bila perlu.
-          </p>
-        </div>
-        <div class="form-section">
-          <h3>Catatan</h3>
-          <label class="form-field">Catatan<textarea v-model="form.notes" rows="3" /></label>
-        </div>
+        </section>
+        <section class="form-section" aria-labelledby="schedule-section-notes">
+          <div class="form-section-head">
+            <h3 id="schedule-section-notes">Catatan</h3>
+            <p class="form-section-help">Instruksi tambahan untuk petugas yang ditugaskan pada jadwal ini (opsional).</p>
+          </div>
+          <label class="form-field">Catatan<textarea v-model="form.notes" rows="3" placeholder="Contoh: Koordinasi apel pagi di pos utama" /></label>
+        </section>
         <div class="actions">
           <button type="button" class="secondary" @click="closeEditor">Batal</button>
           <button type="submit" class="primary" :disabled="submitting">
@@ -1003,55 +1024,71 @@ async function doCancelAssignment() {
     <ModalDialog
       :open="!!assignmentModal"
       :title="assignmentModal?.mode === 'edit' ? 'Edit rute penugasan' : 'Tambah petugas'"
+      :subtitle="assignmentModal?.mode === 'edit'
+        ? 'Perbarui rute dan target putaran petugas.'
+        : 'Pilih petugas dan atur rute yang dikerjakan.'"
       size="lg"
       @update:open="(open: boolean) => !open && closeAssignmentModal()"
     >
       <form v-if="assignmentModal" class="modal-form schedule-form" @submit.prevent="saveAssignment">
         <ValidationSummary :errors="assignmentError ? [assignmentError] : []" />
         <p v-if="assignmentError" class="notice error" role="alert">{{ assignmentError }}</p>
-        <div class="form-section">
-          <h3>Jadwal &amp; petugas</h3>
-          <p class="field-help">
-            {{ formatDayHeading(String(assignmentModal.schedule.duty_date).slice(0, 10)) }} · {{ shiftName(assignmentModal.schedule) }}
+        <section class="form-section" aria-labelledby="assignment-section-guards">
+          <div class="form-section-head">
+            <h3 id="assignment-section-guards">Jadwal &amp; petugas</h3>
+            <p class="form-section-help">Petugas yang dipilih akan menerima jadwal ini saat disinkronkan.</p>
+          </div>
+          <p class="assignment-context">
+            <strong>{{ formatDayHeading(String(assignmentModal.schedule.duty_date).slice(0, 10)) }}</strong>
+            <span>{{ shiftName(assignmentModal.schedule) }}</span>
           </p>
           <template v-if="assignmentModal.mode === 'create'">
-            <p v-if="!(scheduleShift(assignmentModal.schedule)?.routes?.length)" class="field-help">
-              Shift ini belum punya rute default. Pilih minimal satu rute secara manual.
-            </p>
-            <p v-if="!guardChoicesFor(assignmentModal.schedule).length" class="field-help">
-              Tidak ada satpam aktif yang bisa ditugaskan.
-            </p>
+            <div v-if="!(scheduleShift(assignmentModal.schedule)?.routes?.length)" class="form-empty">
+              <strong>Shift belum punya rute default</strong>
+              <span class="field-help">Pilih minimal satu rute secara manual di bagian Rute &amp; target putaran.</span>
+            </div>
+            <div v-if="!guardChoicesFor(assignmentModal.schedule).length" class="form-empty">
+              <strong>Tidak ada satpam aktif yang bisa ditugaskan</strong>
+              <span class="field-help">Aktifkan atau tambahkan akun petugas terlebih dahulu.</span>
+            </div>
             <div v-else class="guard-checklist">
               <label
                 v-for="g in guardChoicesFor(assignmentModal.schedule)"
                 :key="g.id"
-                class="guard-check-item"
-                :class="{ selected: assignmentForm.guard_user_ids.includes(g.id) }"
+                class="guard-check-item choice-card"
+                :class="{ selected: assignmentForm.guard_user_ids.includes(g.id), checked: assignmentForm.guard_user_ids.includes(g.id) }"
               >
                 <input
                   type="checkbox"
                   :checked="assignmentForm.guard_user_ids.includes(g.id)"
                   @change="toggleAssignmentGuard(g.id)"
                 />
-                {{ g.name }}
-                <span class="field-help">{{ g.username }}</span>
+                <span class="choice-card-copy">
+                  <span class="choice-card-title">{{ g.name }}</span>
+                  <span class="choice-card-help">{{ g.username }}</span>
+                </span>
               </label>
             </div>
           </template>
-          <p v-else>
-            Satpam: <strong>{{ assignmentModal.assignment?.guard_user?.name ?? 'Satpam' }}</strong>
+          <p v-else class="assignment-context">
+            <span>Satpam</span>
+            <strong>{{ assignmentModal.assignment?.guard_user?.name ?? 'Satpam' }}</strong>
           </p>
-        </div>
-        <div class="form-section">
+        </section>
+        <section class="form-section" aria-labelledby="assignment-section-routes">
           <div class="section-head">
-            <h3>Rute &amp; target putaran</h3>
+            <div class="form-section-head">
+              <h3 id="assignment-section-routes">Rute &amp; target putaran</h3>
+              <p class="form-section-help">Template rute shift disalin sebagai nilai awal; rute dan target masih bisa diubah.</p>
+            </div>
             <button type="button" class="secondary route-add" @click="addAssignmentRoute">
               <Plus class="icon-xs" aria-hidden="true" /> Tambah rute
             </button>
           </div>
-          <p v-if="!assignmentForm.routes.length" class="field-help">
-            Pilih minimal satu rute. Tambahkan rute dengan tombol Tambah rute.
-          </p>
+          <div v-if="!assignmentForm.routes.length" class="form-empty">
+            <strong>Belum ada rute</strong>
+            <span class="field-help">Pilih minimal satu rute. Tambahkan rute dengan tombol Tambah rute.</span>
+          </div>
           <div v-for="(routeRow, index) in assignmentForm.routes" :key="index" class="route-row">
             <label class="form-field">
               Rute
@@ -1068,10 +1105,7 @@ async function doCancelAssignment() {
             </label>
             <button type="button" class="danger route-remove" @click="removeAssignmentRoute(index)">Hapus</button>
           </div>
-          <p class="field-help">
-            Template rute shift disalin sebagai nilai awal. Anda bisa menambah, menghapus, atau mengubah target sebelum menyimpan.
-          </p>
-        </div>
+        </section>
         <div class="actions">
           <button type="button" class="secondary" @click="closeAssignmentModal">Batal</button>
           <button type="submit" class="primary" :disabled="submitting">
@@ -1441,85 +1475,55 @@ async function doCancelAssignment() {
 .schedule-form {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 18px;
+  gap: 16px;
 }
-.schedule-form .form-section,
-.schedule-form .form-field,
-.form-grid-2 > * {
-  min-width: 0;
-}
-.schedule-form input,
+.schedule-form input:not([type='checkbox']):not([type='radio']),
 .schedule-form select,
 .schedule-form textarea {
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
 }
-.form-section {
-  display: grid;
-  gap: 10px;
-}
-.form-section h3 {
-  margin: 0;
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0;
-  color: var(--text-muted);
-}
-.form-field {
-  display: grid;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-.form-grid-2 {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
 .section-head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 8px;
+  gap: 12px;
   flex-wrap: wrap;
 }
-.route-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 130px auto;
-  gap: 8px;
-  align-items: end;
+.section-head .form-section-head {
+  flex: 1 1 260px;
 }
-.route-remove {
-  margin-bottom: 1px;
+.section-head > button {
+  flex-shrink: 0;
 }
 .guard-checklist {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: 6px;
-  max-height: 220px;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+  max-height: 260px;
   overflow-y: auto;
   border: 1px solid var(--glass-border-color);
-  border-radius: 6px;
-  padding: 10px;
+  border-radius: var(--radius-sm);
+  padding: 12px;
+  background: var(--glass-input);
 }
-.guard-check-item {
+.assignment-context {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
+  align-items: baseline;
   gap: 6px;
-  font-size: 0.875rem;
-  cursor: pointer;
-  padding: 4px 6px;
-  border-radius: 4px;
-  border: 1px solid transparent;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--glass-border-color);
+  border-radius: var(--radius-sm);
+  background: var(--glass-input);
+  font-size: 12.5px;
+  color: var(--text-secondary);
 }
-.guard-check-item:hover {
-  background: var(--glass-hover);
-}
-.guard-check-item.selected {
-  background: var(--sem-blue-bg);
-  border-color: var(--sem-blue-border);
+.assignment-context strong {
+  font-weight: 600;
+  color: var(--text-primary);
 }
 .day-schedule-actions {
   display: grid;
@@ -1536,13 +1540,10 @@ async function doCancelAssignment() {
   font-size: 12px;
   padding: 6px 10px;
 }
-@media (max-width: 560px) {
-  .form-grid-2 {
-    grid-template-columns: 1fr;
-  }
-  .route-row {
-    grid-template-columns: 1fr;
-    align-items: stretch;
+@media (max-width: 760px) {
+  .section-head > button {
+    width: 100%;
+    justify-content: center;
   }
 }
 .filter-chips {

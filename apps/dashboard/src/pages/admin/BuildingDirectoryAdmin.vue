@@ -397,7 +397,10 @@ onMounted(loadBuildings);
           <p class="muted">{{ floors.length }} lantai · {{ totalRooms }} ruangan</p>
 
           <form class="add-form" @submit.prevent="addFloor">
-            <h3>Tambah lantai</h3>
+            <div class="form-section-head">
+              <h3>Tambah lantai</h3>
+              <p class="form-section-help">Lantai baru langsung tersimpan di gedung ini. Kode lantai mengikuti nomor lantai.</p>
+            </div>
             <div class="form-grid-3">
               <div class="form-field">
                 <label for="new-floor-code">Kode lantai</label>
@@ -419,9 +422,16 @@ onMounted(loadBuildings);
                     <RefreshCw class="icon-xs" aria-hidden="true" />
                   </button>
                 </div>
+                <span class="field-help">Terisi otomatis dari nomor lantai; bisa diubah manual</span>
               </div>
-              <label class="form-field">Nomor lantai<input v-model.number="newFloor.floor_number" type="number" required /></label>
-              <label class="form-field">Nama lantai<input v-model="newFloor.name" required maxlength="120" placeholder="Nama lantai" /></label>
+              <label class="form-field">
+                Nomor lantai
+                <input v-model.number="newFloor.floor_number" type="number" required />
+              </label>
+              <label class="form-field">
+                Nama lantai
+                <input v-model="newFloor.name" required maxlength="120" placeholder="Contoh: Lantai 1" />
+              </label>
             </div>
             <div class="actions">
               <button type="submit" class="primary" :disabled="busy">
@@ -452,8 +462,14 @@ onMounted(loadBuildings);
             <div class="floor-actions">
               <button type="button" class="secondary" @click="router.push(`/admin/directory/${floor.id}`)">Denah</button>
               <button type="button" class="secondary" @click="startFloorEdit(floor)">Ubah</button>
-              <button type="button" class="secondary ghost-danger" title="Hapus lantai" :aria-label="`Hapus lantai ${floor.name}`" @click="removeFloor(floor)">
-                <Trash2 class="icon-xs" aria-hidden="true" />
+              <button
+                type="button"
+                class="secondary ghost-danger"
+                title="Hapus lantai"
+                :aria-label="`Hapus lantai ${floor.name}`"
+                @click="removeFloor(floor)"
+              >
+                <Trash2 class="icon-xs" aria-hidden="true" /> Hapus
               </button>
             </div>
           </div>
@@ -470,8 +486,14 @@ onMounted(loadBuildings);
               </span>
               <span class="room-actions">
                 <button type="button" class="secondary" @click="startRoomEdit(room)">Ubah</button>
-                <button type="button" class="secondary ghost-danger" title="Hapus ruangan" :aria-label="`Hapus ruangan ${room.name}`" @click="removeRoom(room)">
-                  <Trash2 class="icon-xs" aria-hidden="true" />
+                <button
+                  type="button"
+                  class="secondary ghost-danger"
+                  title="Hapus ruangan"
+                  :aria-label="`Hapus ruangan ${room.name}`"
+                  @click="removeRoom(room)"
+                >
+                  <Trash2 class="icon-xs" aria-hidden="true" /> Hapus
                 </button>
               </span>
             </div>
@@ -479,31 +501,40 @@ onMounted(loadBuildings);
           </div>
 
           <form class="add-room-form" @submit.prevent="addRoom(floor.id)">
-            <div class="form-field">
-              <label :for="`room-code-${floor.id}`">Kode ruang</label>
-              <div class="code-input-row">
-                <input
-                  :id="`room-code-${floor.id}`"
-                  v-model="newRoom[floor.id].room_code"
-                  maxlength="40"
-                  placeholder="Kode ruang"
-                  @input="roomCodeTouched[floor.id] = true"
-                />
-                <button
-                  type="button"
-                  class="secondary code-regen"
-                  title="Buat ulang kode"
-                  aria-label="Buat ulang kode"
-                  @click="regenerateRoomCode(floor.id)"
-                >
-                  <RefreshCw class="icon-xs" aria-hidden="true" />
-                </button>
-              </div>
+            <div class="add-room-head">
+              <span class="add-room-title">Tambah ruangan</span>
+              <span class="field-help">Ruangan baru langsung masuk ke lantai ini</span>
             </div>
-            <label class="form-field grow">Nama ruang<input v-model="newRoom[floor.id].name" required maxlength="150" placeholder="Nama ruang" /></label>
-            <button type="submit" class="primary add-room-btn">
-              <Plus class="icon-xs" aria-hidden="true" /> Tambah ruangan
-            </button>
+            <div class="add-room-fields">
+              <div class="form-field">
+                <label :for="`room-code-${floor.id}`">Kode ruang</label>
+                <div class="code-input-row">
+                  <input
+                    :id="`room-code-${floor.id}`"
+                    v-model="newRoom[floor.id].room_code"
+                    maxlength="40"
+                    placeholder="Kode ruang"
+                    @input="roomCodeTouched[floor.id] = true"
+                  />
+                  <button
+                    type="button"
+                    class="secondary code-regen"
+                    title="Buat ulang kode"
+                    aria-label="Buat ulang kode"
+                    @click="regenerateRoomCode(floor.id)"
+                  >
+                    <RefreshCw class="icon-xs" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+              <label class="form-field grow">
+                Nama ruang
+                <input v-model="newRoom[floor.id].name" required maxlength="150" placeholder="Nama ruang" />
+              </label>
+              <button type="submit" class="primary add-room-btn">
+                <Plus class="icon-xs" aria-hidden="true" /> Tambah ruangan
+              </button>
+            </div>
           </form>
         </section>
       </template>
@@ -511,37 +542,48 @@ onMounted(loadBuildings);
       <ModalDialog
         :open="editingFloor !== null"
         :title="editingFloorRow ? `Edit lantai · ${editingFloorRow.name}` : 'Edit lantai'"
+        subtitle="Perbarui identitas lantai dan status verifikasinya."
         size="lg"
         @update:open="(open: boolean) => { if (!open) editingFloor = null; }"
       >
         <form v-if="editingFloorRow" class="modal-form directory-modal-form" @submit.prevent="saveFloor(editingFloorRow)">
-          <div class="form-field">
-            <label for="floor-edit-code">Kode lantai</label>
-            <div class="code-input-row">
-              <input id="floor-edit-code" v-model="floorDraft.code" maxlength="30" />
-              <button
-                type="button"
-                class="secondary code-regen"
-                title="Buat ulang kode"
-                aria-label="Buat ulang kode"
-                @click="regenerateFloorDraftCode"
-              >
-                <RefreshCw class="icon-xs" aria-hidden="true" />
-              </button>
+          <section class="form-section" aria-labelledby="floor-edit-identity">
+            <div class="form-section-head">
+              <h3 id="floor-edit-identity">Identitas lantai</h3>
+              <p class="form-section-help">Kode dan nama yang tampil di direktori serta pilihan ruangan.</p>
             </div>
-          </div>
-          <label class="form-field">
-            Nama lantai
-            <input v-model="floorDraft.name" maxlength="120" />
-          </label>
-          <label class="form-field">
-            Status verifikasi
-            <select v-model="floorDraft.verification_status">
-              <option value="draft">Draf</option>
-              <option value="needs_verification">Perlu verifikasi</option>
-              <option value="verified">Terverifikasi</option>
-            </select>
-          </label>
+            <div class="form-grid-2">
+              <div class="form-field">
+                <label for="floor-edit-code">Kode lantai</label>
+                <div class="code-input-row">
+                  <input id="floor-edit-code" v-model="floorDraft.code" maxlength="30" />
+                  <button
+                    type="button"
+                    class="secondary code-regen"
+                    title="Buat ulang kode"
+                    aria-label="Buat ulang kode"
+                    @click="regenerateFloorDraftCode"
+                  >
+                    <RefreshCw class="icon-xs" aria-hidden="true" />
+                  </button>
+                </div>
+                <span class="field-help">Bisa diubah manual; tombol buat ulang mengisi kode otomatis</span>
+              </div>
+              <label class="form-field">
+                Nama lantai
+                <input v-model="floorDraft.name" maxlength="120" placeholder="Contoh: Lantai 1" />
+              </label>
+            </div>
+            <label class="form-field">
+              Status verifikasi
+              <select v-model="floorDraft.verification_status">
+                <option value="draft">Draf</option>
+                <option value="needs_verification">Perlu verifikasi</option>
+                <option value="verified">Terverifikasi</option>
+              </select>
+              <span class="field-help">Draf belum diperiksa, perlu verifikasi ditandai untuk dicek, terverifikasi sudah sesuai lapangan</span>
+            </label>
+          </section>
           <div class="actions">
             <button type="button" class="secondary" @click="editingFloor = null">Batal</button>
             <button type="submit" class="primary">Simpan</button>
@@ -552,37 +594,48 @@ onMounted(loadBuildings);
       <ModalDialog
         :open="editingRoom !== null"
         :title="editingRoomRow ? `Edit ruangan · ${editingRoomRow.name}` : 'Edit ruangan'"
+        subtitle="Perbarui identitas ruangan dan status verifikasinya."
         size="lg"
         @update:open="(open: boolean) => { if (!open) editingRoom = null; }"
       >
         <form v-if="editingRoomRow" class="modal-form directory-modal-form" @submit.prevent="saveRoom(editingRoomRow)">
-          <div class="form-field">
-            <label for="room-edit-code">Kode ruangan</label>
-            <div class="code-input-row">
-              <input id="room-edit-code" v-model="roomDraft.code" maxlength="40" />
-              <button
-                type="button"
-                class="secondary code-regen"
-                title="Buat ulang kode"
-                aria-label="Buat ulang kode"
-                @click="regenerateRoomDraftCode"
-              >
-                <RefreshCw class="icon-xs" aria-hidden="true" />
-              </button>
+          <section class="form-section" aria-labelledby="room-edit-identity">
+            <div class="form-section-head">
+              <h3 id="room-edit-identity">Identitas ruangan</h3>
+              <p class="form-section-help">Kode dan nama yang tampil di direktori serta pilihan checkpoint.</p>
             </div>
-          </div>
-          <label class="form-field">
-            Nama ruangan
-            <input v-model="roomDraft.name" maxlength="150" />
-          </label>
-          <label class="form-field">
-            Status verifikasi
-            <select v-model="roomDraft.verification_status">
-              <option value="draft">Draf</option>
-              <option value="needs_verification">Perlu verifikasi</option>
-              <option value="verified">Terverifikasi</option>
-            </select>
-          </label>
+            <div class="form-grid-2">
+              <div class="form-field">
+                <label for="room-edit-code">Kode ruangan</label>
+                <div class="code-input-row">
+                  <input id="room-edit-code" v-model="roomDraft.code" maxlength="40" />
+                  <button
+                    type="button"
+                    class="secondary code-regen"
+                    title="Buat ulang kode"
+                    aria-label="Buat ulang kode"
+                    @click="regenerateRoomDraftCode"
+                  >
+                    <RefreshCw class="icon-xs" aria-hidden="true" />
+                  </button>
+                </div>
+                <span class="field-help">Bisa diubah manual; tombol buat ulang mengisi kode otomatis</span>
+              </div>
+              <label class="form-field">
+                Nama ruangan
+                <input v-model="roomDraft.name" maxlength="150" placeholder="Contoh: Lobby Utama" />
+              </label>
+            </div>
+            <label class="form-field">
+              Status verifikasi
+              <select v-model="roomDraft.verification_status">
+                <option value="draft">Draf</option>
+                <option value="needs_verification">Perlu verifikasi</option>
+                <option value="verified">Terverifikasi</option>
+              </select>
+              <span class="field-help">Draf belum diperiksa, perlu verifikasi ditandai untuk dicek, terverifikasi sudah sesuai lapangan</span>
+            </label>
+          </section>
           <div class="actions">
             <button type="button" class="secondary" @click="editingRoom = null">Batal</button>
             <button type="submit" class="primary">Simpan</button>
@@ -633,38 +686,29 @@ onMounted(loadBuildings);
 }
 .add-form {
   display: grid;
-  gap: 10px;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 16px;
   border-top: 1px solid var(--divider-color);
-  margin-top: 14px;
-  padding-top: 14px;
 }
-.add-form h3 {
-  margin: 0;
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0;
-  color: var(--text-muted);
-}
-.form-field {
-  display: grid;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary);
-  min-width: 0;
+.add-form .actions {
+  margin-top: 0;
 }
 .form-grid-3 {
   display: grid;
-  grid-template-columns: 160px 140px 1fr;
+  grid-template-columns: 160px 140px minmax(0, 1fr);
   gap: 12px;
+  align-items: start;
 }
 .form-grid-3 > * {
   min-width: 0;
 }
-.add-form input,
-.add-room-form input,
-.directory-modal-form input,
-.directory-modal-form select {
+.add-form input:not([type='checkbox']):not([type='radio']),
+.add-room-form input:not([type='checkbox']):not([type='radio']),
+.directory-modal-form input:not([type='checkbox']):not([type='radio']),
+.directory-modal-form select,
+.directory-modal-form textarea {
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
@@ -692,13 +736,13 @@ onMounted(loadBuildings);
   flex: 0 0 auto;
   width: 32px;
   height: 32px;
-  border-radius: 50%;
+  border-radius: var(--radius-sm);
   display: grid;
   place-items: center;
   background: var(--glass-elevated);
   border: 1px solid var(--glass-border-color);
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--text-primary);
 }
 .floor-names {
@@ -724,14 +768,15 @@ onMounted(loadBuildings);
 }
 .room-list {
   border: 1px solid var(--glass-border-color);
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
+  background: var(--glass-input);
   overflow: hidden;
 }
 .room-item {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 9px 12px;
+  padding: 10px 12px;
   border-bottom: 1px solid var(--glass-border-color);
   flex-wrap: wrap;
 }
@@ -756,6 +801,8 @@ onMounted(loadBuildings);
   display: flex;
   gap: 6px;
   align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
   margin-left: auto;
 }
 .room-empty {
@@ -763,17 +810,32 @@ onMounted(loadBuildings);
   padding: 12px;
 }
 .add-room-form {
+  display: grid;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--divider-color);
+}
+.add-room-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.add-room-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.add-room-fields {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
   align-items: end;
-  border-top: 1px solid var(--divider-color);
-  padding-top: 12px;
 }
-.add-room-form .form-field {
+.add-room-fields .form-field {
   flex: 1 1 180px;
 }
-.add-room-form .form-field.grow {
+.add-room-fields .form-field.grow {
   flex: 1 1 260px;
 }
 .add-room-btn {
@@ -781,10 +843,38 @@ onMounted(loadBuildings);
 }
 .directory-modal-form {
   grid-template-columns: 1fr;
+  gap: 16px;
 }
 @media (max-width: 760px) {
   .form-grid-3 {
     grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 640px) {
+  .floor-actions,
+  .room-actions {
+    width: 100%;
+    margin-left: 0;
+    justify-content: flex-start;
+  }
+  .room-item {
+    align-items: flex-start;
+  }
+  .room-code {
+    min-width: 72px;
+  }
+  .add-room-fields .form-field,
+  .add-room-fields .form-field.grow,
+  .add-room-btn {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+  .add-room-btn {
+    justify-content: center;
+  }
+  .picker-meta {
+    margin-left: 0;
+    padding-bottom: 0;
   }
 }
 </style>

@@ -182,17 +182,28 @@ async function doDelete() {
     <ModalDialog
       :open="!!editing"
       :title="editing?.id ? `Edit ${title}` : `Tambah ${title}`"
+      :subtitle="editing?.id ? 'Perbarui isian data lalu simpan.' : 'Lengkapi isian data baru.'"
       @update:open="(open: boolean) => !open && cancel()"
     >
       <ValidationSummary :errors="validation" />
-      <form class="modal-form" @submit.prevent="save">
+      <form class="modal-form crud-modal-form" @submit.prevent="save">
         <template v-for="field in fields" :key="field.key">
-          <label v-if="field.type === 'checkbox'" class="check-field form-span">
+          <label
+            v-if="field.type === 'checkbox'"
+            class="choice-card form-span"
+            :class="{ checked: form[field.key] }"
+          >
             <input v-model="form[field.key]" type="checkbox" />
-            <span>{{ field.label }}</span>
-            <small v-if="field.help" class="field-help">{{ field.help }}</small>
+            <span class="choice-card-copy">
+              <span class="choice-card-title">{{ field.label }}</span>
+              <span v-if="field.help" class="choice-card-help">{{ field.help }}</span>
+            </span>
           </label>
-          <label v-else :class="{ 'form-span': field.type === 'textarea' }">
+          <label
+            v-else
+            class="form-field"
+            :class="{ 'form-span': field.type === 'textarea' }"
+          >
             {{ field.label }}
             <select v-if="field.type === 'select'" v-model="form[field.key]" :required="field.required">
               <option value="">Pilih {{ field.label.toLowerCase() }}</option>
@@ -251,3 +262,17 @@ async function doDelete() {
     />
   </main>
 </template>
+
+<style scoped>
+.crud-modal-form {
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+.crud-modal-form input:not([type='checkbox']):not([type='radio']),
+.crud-modal-form select,
+.crud-modal-form textarea {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+</style>

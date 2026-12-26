@@ -321,13 +321,19 @@ async function doDelete() {
     <ModalDialog
       :open="editor !== false"
       :title="isCreate ? 'Tambah zona' : `Edit zona · ${editingRow?.code ?? ''}`"
+      :subtitle="isCreate
+        ? 'Tentukan gedung induk dan identitas zona.'
+        : 'Perbarui identitas dan status ketersediaan zona.'"
       size="lg"
       @update:open="(open: boolean) => { if (!open) cancel(); }"
     >
       <ValidationSummary :errors="validation" />
       <form class="modal-form zone-modal-form" @submit.prevent="save">
-        <div class="form-section">
-          <h3>Gedung</h3>
+        <section class="form-section" aria-labelledby="zone-section-identity">
+          <div class="form-section-head">
+            <h3 id="zone-section-identity">Gedung &amp; identitas</h3>
+            <p class="form-section-help">Gedung induk serta identitas zona yang tampil di checkpoint dan direktori.</p>
+          </div>
           <label class="form-field">
             Gedung
             <select v-model="form.building_id" required>
@@ -341,10 +347,8 @@ async function doDelete() {
                 {{ opt.label }}
               </option>
             </select>
+            <span class="field-help">Gedung nonaktif ditandai dan tidak bisa dipilih untuk zona baru</span>
           </label>
-        </div>
-        <div class="form-section">
-          <h3>Kode &amp; nama</h3>
           <div class="form-grid-2">
             <div class="form-field">
               <label for="zone-code">Kode</label>
@@ -367,6 +371,7 @@ async function doDelete() {
                   <RefreshCw class="icon-xs" aria-hidden="true" />
                 </button>
               </div>
+              <span class="field-help">Terisi otomatis dari gedung dan nama lantai; bisa diubah manual</span>
             </div>
             <label class="form-field">
               Nama
@@ -376,22 +381,26 @@ async function doDelete() {
           <label class="form-field">
             Lantai
             <input v-model="form.floor_label" type="text" placeholder="Contoh: Lantai 2 / Basement" />
+            <span class="field-help">Label lantai atau area yang tampil di daftar zona dan checkpoint</span>
           </label>
-        </div>
-        <div class="form-section">
-          <h3>Deskripsi</h3>
           <label class="form-field">
-            Deskripsi zona
-            <textarea v-model="form.description" rows="3" />
+            Deskripsi
+            <textarea v-model="form.description" rows="3" placeholder="Catatan area atau batas zona (opsional)" />
           </label>
-        </div>
-        <div class="form-section">
-          <h3>Status</h3>
-          <label class="check-field">
+        </section>
+        <section class="form-section" aria-labelledby="zone-section-status">
+          <div class="form-section-head">
+            <h3 id="zone-section-status">Status</h3>
+            <p class="form-section-help">Ketersediaan zona untuk checkpoint dan patroli.</p>
+          </div>
+          <label class="choice-card" :class="{ checked: form.is_active }">
             <input v-model="form.is_active" type="checkbox" />
-            <span>Zona aktif</span>
+            <span class="choice-card-copy">
+              <span class="choice-card-title">Zona aktif</span>
+              <span class="choice-card-help">Nonaktifkan bila zona tidak lagi digunakan; data dan riwayat tetap tersimpan</span>
+            </span>
           </label>
-        </div>
+        </section>
         <div class="actions">
           <button type="button" class="secondary" @click="cancel">Batal</button>
           <button type="submit" class="primary" :disabled="submitting">
@@ -428,7 +437,7 @@ async function doDelete() {
   flex: 0 0 auto;
   width: 36px;
   height: 36px;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   display: grid;
   place-items: center;
   background: var(--glass-elevated);
@@ -454,43 +463,16 @@ async function doDelete() {
 .zone-side {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 12px;
   flex-shrink: 0;
   flex-wrap: wrap;
-  justify-content: flex-end;
 }
 .zone-modal-form {
   grid-template-columns: 1fr;
+  gap: 16px;
 }
-.form-section {
-  display: grid;
-  gap: 10px;
-  min-width: 0;
-}
-.form-section h3 {
-  margin: 0;
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0;
-  color: var(--text-muted);
-}
-.form-field {
-  display: grid;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary);
-  min-width: 0;
-}
-.form-grid-2 {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-.form-grid-2 > * {
-  min-width: 0;
-}
-.zone-modal-form input,
+.zone-modal-form input:not([type='checkbox']):not([type='radio']),
 .zone-modal-form select,
 .zone-modal-form textarea {
   width: 100%;
@@ -501,8 +483,14 @@ async function doDelete() {
   .zone-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .form-grid-2 {
-    grid-template-columns: 1fr;
+}
+@media (max-width: 640px) {
+  .zone-item {
+    flex-wrap: wrap;
+  }
+  .zone-side {
+    width: 100%;
+    justify-content: flex-start;
   }
 }
 </style>

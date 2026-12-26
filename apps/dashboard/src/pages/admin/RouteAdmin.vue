@@ -523,7 +523,7 @@ async function removeRoute(route: PatrolRoute) {
               </option>
             </select>
           </label>
-          <div v-if="!form.checkpoints.length" class="checkpoint-empty">
+          <div v-if="!form.checkpoints.length" class="form-empty">
             <strong>Belum ada checkpoint</strong>
             <span class="field-help">Rute kosong tetap bisa disimpan, tetapi patroli baru membutuhkan minimal satu checkpoint</span>
           </div>
@@ -835,23 +835,6 @@ async function removeRoute(route: PatrolRoute) {
 .checkpoint-fields .choice-card,
 .checkpoint-fields .form-field:last-child {
   grid-column: 1 / -1;
-}
-.checkpoint-empty {
-  display: grid;
-  gap: 4px;
-  padding: 16px;
-  border: 1px dashed var(--glass-border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--glass-input);
-}
-.checkpoint-empty strong {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-.checkpoint-empty .field-help {
-  font-size: 12px;
-  line-height: 1.4;
 }
 .route-modal-actions {
   position: sticky;
