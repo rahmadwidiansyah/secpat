@@ -281,8 +281,8 @@ ThemeData buildAppTheme(Brightness brightness) {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: glass.textPrimary,
-        foregroundColor: glass.canvas,
+        backgroundColor: glass.accent,
+        foregroundColor: Colors.white,
         disabledBackgroundColor: glass.input,
         disabledForegroundColor: glass.textMuted,
         minimumSize: const Size(0, 42),

@@ -167,9 +167,8 @@ async function doLogout() {
       ref="sidebarRef"
       class="sidebar"
       :class="{ 'mobile-open': mobileOpen }"
-      :role="mobileOpen ? 'dialog' : undefined"
-      :aria-modal="mobileOpen ? 'true' : undefined"
-      :aria-label="mobileOpen ? 'Menu navigasi' : 'Navigasi utama'"
+      tabindex="-1"
+      aria-label="Navigasi utama"
     >
       <div class="brand">
         <span class="brand-mark brand-badge" aria-hidden="true">SP</span>
@@ -314,11 +313,12 @@ async function doLogout() {
             class="theme-mini-row"
             role="switch"
             :aria-checked="isDark"
+            :aria-label="isDark ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'"
             @click="toggleTheme"
           >
             <span class="theme-label">
               <Moon class="icon-xs" aria-hidden="true" />
-              Mode gelap
+              {{ isDark ? 'Mode gelap aktif' : 'Mode terang aktif' }}
             </span>
             <span class="switch-pill" aria-hidden="true"><span class="switch-dot" /></span>
           </button>
@@ -332,8 +332,8 @@ async function doLogout() {
       </div>
     </aside>
 
-    <div id="main-content" class="content main-area">
+    <main id="main-content" class="content main-area" tabindex="-1">
       <RouterView />
-    </div>
+    </main>
   </div>
 </template>

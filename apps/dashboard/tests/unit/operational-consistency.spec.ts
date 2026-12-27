@@ -10,6 +10,11 @@ const schedule = read('src/pages/admin/ScheduleAdmin.vue');
 const reports = read('src/pages/admin/ReportsPage.vue');
 
 describe('cross-page operational consistency', () => {
+  it('uses human fallback labels instead of overview guard ids', () => {
+    expect(overview).toContain("displayName(duty.guard_name, 'Nama tidak tersedia')");
+    expect(overview).not.toContain('{{ duty.guard_name ?? duty.guard_user_id }}');
+  });
+
   it('uses one label for every fixture execution status', () => {
     for (const status of Object.keys(summary.by_execution_status)) {
       expect(executionStatusLabel(status)).not.toBe('-');

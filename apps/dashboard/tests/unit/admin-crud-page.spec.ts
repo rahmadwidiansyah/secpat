@@ -39,4 +39,16 @@ describe('AdminCrudPage', () => {
     expect(source).toContain('withDefaults(defineProps');
     expect(source).toContain('allowUpdate: true');
   });
+
+  it('labels the table and gives actions row-specific names', () => {
+    expect(source).toContain('<caption class="sr-only">{{ title }}</caption>');
+    expect(source).toContain('scope="col"');
+    expect(source).toContain(':aria-label="`Edit ${columnValue(columns[0], row)}`"');
+    expect(source).toContain(':aria-label="`Hapus ${columnValue(columns[0], row)}`"');
+  });
+
+  it('announces refresh while retaining existing rows', () => {
+    expect(source).toContain(':aria-busy="loading"');
+    expect(source).toContain('Memuat pembaruan');
+  });
 });

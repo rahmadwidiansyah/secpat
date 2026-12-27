@@ -20,6 +20,12 @@ describe('OverviewPage contract', () => {
     expect(apiModule).toContain('/admin/overview');
   });
 
+  it('labels major overview sections and avoids a duplicate urgent header badge', () => {
+    expect(page).toContain('aria-labelledby="overview-kpi-title"');
+    expect(page).toContain('id="overview-kpi-title"');
+    expect(page).not.toContain('Urgent aktif</span>');
+  });
+
   it('becomes the landing page', () => {
     expect(router).toContain("redirect: '/overview'");
     expect(router).toContain("path: 'overview'");
