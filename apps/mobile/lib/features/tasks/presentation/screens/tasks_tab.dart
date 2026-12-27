@@ -709,23 +709,42 @@ class _ScheduleCard extends StatelessWidget {
             style: TextStyle(color: glass.textSecondary, fontSize: 11.5),
           ),
           const SizedBox(height: 6),
-          for (final route in routes)
+          for (final (index, route) in routes.indexed)
             Padding(
-              padding: const EdgeInsets.only(top: 2),
+              padding: const EdgeInsets.only(top: 8),
               child: Row(
                 children: [
-                  Expanded(
+                  CircleAvatar(
+                    radius: 11,
+                    backgroundColor: glass.accent,
                     child: Text(
-                      route.routeName,
-                      style: TextStyle(
-                        color: glass.textSecondary,
-                        fontSize: 11.5,
+                      '${index + 1}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
-                  Text(
-                    _routeProgressLabel(assignment, route),
-                    style: TextStyle(color: glass.textMuted, fontSize: 10.5),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          route.routeName,
+                          style: TextStyle(
+                            color: glass.textPrimary,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                        Text(
+                          _routeProgressLabel(assignment, route),
+                          style: TextStyle(color: glass.textMuted, fontSize: 10.5),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
