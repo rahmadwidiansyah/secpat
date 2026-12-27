@@ -22,12 +22,8 @@ class ShellTopTabs extends StatelessWidget {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
     return Container(
-      margin: const EdgeInsets.fromLTRB(12, 2, 12, 6),
-      padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: glass.input,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: glass.border),
+        border: Border(bottom: BorderSide(color: glass.border)),
       ),
       child: Row(
         children: [
@@ -37,22 +33,20 @@ class ShellTopTabs extends StatelessWidget {
                 selected: index == selectedIndex,
                 button: true,
                 child: InkWell(
-                  borderRadius: BorderRadius.circular(9),
                   onTap: () => onSelected(index),
                   child: AnimatedContainer(
                     duration: reduceMotion
                         ? Duration.zero
                         : const Duration(milliseconds: 220),
-                    padding: const EdgeInsets.symmetric(vertical: 9),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
                     decoration: BoxDecoration(
-                      color: index == selectedIndex
-                          ? glass.accentSoft
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(9),
-                      border: Border.all(
-                        color: index == selectedIndex
-                            ? glass.accentBorder
-                            : Colors.transparent,
+                      border: Border(
+                        bottom: BorderSide(
+                          width: 2.5,
+                          color: index == selectedIndex
+                              ? glass.accent
+                              : Colors.transparent,
+                        ),
                       ),
                     ),
                     alignment: Alignment.center,
@@ -62,10 +56,8 @@ class ShellTopTabs extends StatelessWidget {
                         color: index == selectedIndex
                             ? glass.accentText
                             : glass.textSecondary,
-                        fontSize: 12,
-                        fontWeight: index == selectedIndex
-                            ? FontWeight.w700
-                            : FontWeight.w500,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
