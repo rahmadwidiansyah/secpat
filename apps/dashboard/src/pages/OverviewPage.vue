@@ -17,6 +17,7 @@ import {
 import { getOverview } from '../api/overview';
 import { OVERVIEW_REFRESH_MS } from '../lib/refreshCadence';
 import { formatDateTime } from '../lib/datetime';
+import { displayName } from '../lib/display';
 import { formatStatusLabel, statusBadgeClass } from '../lib/status';
 import PageTopbar from '../components/layout/PageTopbar.vue';
 import ApkDownloadLink from '../components/layout/ApkDownloadLink.vue';
@@ -76,7 +77,8 @@ function scheduleFilter(status: string) {
     <ErrorState v-else-if="isError" message="Tidak bisa memuat overview." @retry="refetch()" />
 
     <template v-else-if="data">
-      <section class="kpi-grid" aria-label="Ringkasan angka">
+      <section class="kpi-grid" aria-labelledby="overview-kpi-title">
+         <h2 id="overview-kpi-title" class="sr-only">Ringkasan angka</h2>
         <article class="stat-card card">
           <span class="stat-value">{{ data.online_count }}</span>
           <span class="stat-label">Petugas online</span>
@@ -132,8 +134,8 @@ function scheduleFilter(status: string) {
 
       <div class="overview-layout">
         <div class="overview-main">
-          <article class="card" :class="{ 'urgent-alert': data.urgent.unacknowledged_count > 0 }">
-            <h2>Insiden urgent</h2>
+          <article class="card" :class="{ 'urgent-alert': data.urgent.unacknowledged_count > 0 }" aria-labelledby="overview-urgent-title">
+            <h2 id="overview-urgent-title">Insiden urgent</h2>
             <p class="meta">{{ data.urgent.active_count }} aktif · {{ data.urgent.unacknowledged_count }} belum dikonfirmasi</p>
             <EmptyState v-if="!data.urgent.incidents.length" title="Kosong" message="Tidak ada insiden urgent aktif." />
             <div v-else class="attention-list">
@@ -216,7 +218,7 @@ function scheduleFilter(status: string) {
               <li v-for="duty in data.on_duty" :key="duty.id" class="duty-item">
                 <span class="guard-avatar" aria-hidden="true">{{ (duty.guard_name ?? '?').slice(0, 1) }}</span>
                 <span class="duty-meta">
-                  <strong>{{ duty.guard_name ?? duty.guard_user_id }}</strong>
+                  <strong>{{ displayName(duty.guard_name, 'Nama tidak tersedia') }}</strong>
                   <small class="meta">
                     <template v-if="duty.username">{{ duty.username }} · </template>
                     <template v-if="duty.device_name">{{ duty.device_name }} · </template>

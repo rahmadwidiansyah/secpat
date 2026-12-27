@@ -63,6 +63,11 @@ describe('IncidentDetailPage contract', () => {
     expect(savePriority).toContain('reason.value');
   });
 
+  it('initializes the status selector from the current incident status', () => {
+    expect(page).toContain('status.value = i.status;');
+    expect(page).not.toContain('status.value = i.allowed_status_transitions?.[0] ?? i.status;');
+  });
+
   it('offers only server-allowed status transitions', () => {
     for (const token of [
       'allowed_status_transitions',

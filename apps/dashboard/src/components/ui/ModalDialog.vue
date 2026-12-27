@@ -19,6 +19,7 @@ const emit = defineEmits<{
 const dialogRef = ref<HTMLElement | null>(null);
 const closeBtnRef = ref<HTMLButtonElement | null>(null);
 let previouslyFocused: HTMLElement | null = null;
+let previousBodyOverflow = '';
 
 function requestClose() {
   emit('update:open', false);
@@ -58,14 +59,18 @@ function onKeydown(e: KeyboardEvent) {
 watch(
   () => props.open,
   async (isOpen) => {
+    if (typeof document === 'undefined') return;
     if (isOpen) {
       previouslyFocused = (document.activeElement as HTMLElement) ?? null;
+      previousBodyOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
       await nextTick();
       const firstInput = dialogRef.value?.querySelector<HTMLElement>(
         'input:not([disabled]), select:not([disabled]), textarea:not([disabled])',
       );
       (firstInput ?? closeBtnRef.value)?.focus();
     } else {
+      document.body.style.overflow = previousBodyOverflow;
       previouslyFocused?.focus?.();
       previouslyFocused = null;
     }
@@ -74,6 +79,7 @@ watch(
 );
 
 onBeforeUnmount(() => {
+  document.body.style.overflow = previousBodyOverflow;
   previouslyFocused = null;
 });
 </script>
@@ -87,18 +93,19 @@ onBeforeUnmount(() => {
         :class="{ 'modal-box-sm': size === 'sm', 'modal-box-lg': size === 'lg' }"
         role="dialog"
         aria-modal="true"
-        :aria-label="title"
+        aria-labelledby="modal-dialog-title"
+        aria-describedby="modal-dialog-subtitle"
       >
         <div class="modal-header">
           <div>
-            <h2>{{ title }}</h2>
-            <p v-if="subtitle" class="modal-subtitle">{{ subtitle }}</p>
+            <h2 id="modal-dialog-title">{{ title }}</h2>
+            <p v-if="subtitle" id="modal-dialog-subtitle" class="modal-subtitle">{{ subtitle }}</p>
           </div>
           <button
             ref="closeBtnRef"
             type="button"
             class="secondary modal-close-btn"
-            aria-label="Tutup dialog"
+            aria-label="Tutup"
             @click="requestClose"
           >
             <X class="icon-sm" aria-hidden="true" />

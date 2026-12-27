@@ -152,12 +152,14 @@ async function doDelete() {
     <LoadingState v-if="loading && !rows.length" />
     <ErrorState v-else-if="error" :message="error" @retry="load" />
     <EmptyState v-else-if="!rows.length" title="Kosong" message="Belum ada data." />
-    <div v-else class="table-wrap">
+    <div v-else class="table-wrap" :aria-busy="loading">
+      <p v-if="loading" class="sr-only" role="status">Memuat pembaruan</p>
       <table>
+        <caption class="sr-only">{{ title }}</caption>
         <thead>
           <tr>
-            <th v-for="c in columns" :key="columnLabel(c)">{{ columnLabel(c) }}</th>
-            <th v-if="allowUpdate || allowDelete">Aksi</th>
+            <th v-for="c in columns" :key="columnLabel(c)" scope="col">{{ columnLabel(c) }}</th>
+            <th v-if="allowUpdate || allowDelete" scope="col">Aksi</th>
           </tr>
         </thead>
         <tbody>
@@ -170,8 +172,8 @@ async function doDelete() {
             </td>
             <td v-if="allowUpdate || allowDelete">
               <div class="row-actions">
-                <button v-if="allowUpdate" type="button" class="secondary" @click="startEdit(row)">Edit</button>
-                <button v-if="allowDelete" type="button" class="danger" @click="confirmDelete = row">Hapus</button>
+                <button v-if="allowUpdate" type="button" class="secondary" :aria-label="`Edit ${columnValue(columns[0], row)}`" @click="startEdit(row)">Edit</button>
+                <button v-if="allowDelete" type="button" class="danger" :aria-label="`Hapus ${columnValue(columns[0], row)}`" @click="confirmDelete = row">Hapus</button>
               </div>
             </td>
           </tr>

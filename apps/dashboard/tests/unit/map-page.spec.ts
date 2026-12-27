@@ -16,4 +16,17 @@ describe('MapPage contract', () => {
     expect(page).not.toContain('guardPositions');
     expect(page).not.toContain('presence');
   });
+
+  it('gives every icon-only control an explicit accessible name', () => {
+    for (const label of ['Perbesar', 'Perkecil', 'Putar kiri', 'Putar kanan', 'Atur ulang tampilan', 'Tutup daftar', 'Tutup detail', 'Tutup panduan']) {
+      expect(page).toContain(`aria-label="${label}"`);
+    }
+    for (const binding of [':aria-label="controlsOpen ? ', ':aria-label="isFullscreen ? ', ':aria-label="camera.is3D ? ', ':aria-label="`Lapisan: ${layerLabel}`', ':aria-label="showLegend ? ']) {
+      expect(page).toContain(binding);
+    }
+    expect(page).toContain(':aria-pressed="showLabels"');
+    expect(page).toContain(':aria-pressed="showCheckpoints"');
+    expect(page).toContain(':aria-pressed="showLegend"');
+    expect(page).not.toContain('aria-label="Daftar bangunan"\n               :aria-pressed="panelOpen"\n               aria-label="Daftar bangunan"');
+  });
 });

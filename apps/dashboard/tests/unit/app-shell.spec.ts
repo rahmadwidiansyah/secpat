@@ -26,6 +26,16 @@ describe('AppShell nested route rendering contract', () => {
     expect(source).toContain('id="primary-sidebar"');
     expect(source).toContain("event.key === 'Escape'");
     expect(source).toContain("event.key !== 'Tab'");
+    expect(source).toContain('tabindex="-1"');
+    expect(source).not.toContain(':aria-modal="mobileOpen ? \'true\' : undefined"');
+  });
+
+  it('makes the skip-link target a focusable semantic main element', () => {
+    expect(source).toMatch(/<main\s+id="main-content"\s+class="content main-area"\s+tabindex="-1">/);
+  });
+
+  it('describes the theme control as the action it will perform', () => {
+    expect(source).toContain(':aria-label="isDark ? \'Aktifkan mode terang\' : \'Aktifkan mode gelap\'"');
   });
 
   it('groups configuration links under one aligned hierarchy with an accessible toggle', () => {

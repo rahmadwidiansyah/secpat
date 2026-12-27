@@ -7,6 +7,7 @@ const emit = defineEmits<{ 'update:open': [boolean]; confirm: [] }>();
 const dialogRef = ref<HTMLElement|null>(null);
 const confirmRef = ref<HTMLButtonElement|null>(null);
 let previouslyFocused: HTMLElement|null = null;
+let previousBodyOverflow = '';
 function cancel(){ emit('update:open', false); }
 function confirm(){ emit('confirm'); emit('update:open', false); }
 function focusables(): HTMLElement[] { return dialogRef.value ? Array.from(dialogRef.value.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')).filter(el => !el.hasAttribute('disabled')) : []; }
@@ -19,26 +20,27 @@ function onKeydown(e: KeyboardEvent){
   else if(!e.shiftKey && active===last){ e.preventDefault(); first.focus(); }
 }
 watch(()=>props.open, async (open)=>{
-  if(open){ previouslyFocused=(document.activeElement as HTMLElement) ?? null; await nextTick(); confirmRef.value?.focus(); }
-  else { previouslyFocused?.focus?.(); previouslyFocused=null; }
+  if(typeof document==='undefined') return;
+  if(open){ previouslyFocused=(document.activeElement as HTMLElement) ?? null; previousBodyOverflow=document.body.style.overflow; document.body.style.overflow='hidden'; await nextTick(); confirmRef.value?.focus(); }
+  else { document.body.style.overflow=previousBodyOverflow; previouslyFocused?.focus?.(); previouslyFocused=null; }
 }, { immediate: true });
-onMounted(()=>{}); onBeforeUnmount(()=>{ previouslyFocused=null; });
+onMounted(()=>{}); onBeforeUnmount(()=>{ document.body.style.overflow=previousBodyOverflow; previouslyFocused=null; });
 </script>
 <template>
   <div v-if="open" class="dialog-backdrop modal-overlay open" @click.self="cancel" @keydown="onKeydown">
-    <div ref="dialogRef" class="dialog modal-box modal-box-sm" role="dialog" aria-modal="true" :aria-label="title">
+    <div ref="dialogRef" class="dialog modal-box modal-box-sm" role="dialog" aria-modal="true" aria-labelledby="confirm-dialog-title" aria-describedby="confirm-dialog-message">
       <div class="modal-header">
         <div class="dialog-title-row">
           <span class="dialog-icon" :class="{ danger }" aria-hidden="true">
             <AlertTriangle class="icon-sm" />
           </span>
-          <h2>{{ title }}</h2>
+          <h2 id="confirm-dialog-title">{{ title }}</h2>
         </div>
-        <button type="button" class="secondary modal-close-btn" aria-label="Tutup dialog" @click="cancel">
+        <button type="button" class="secondary modal-close-btn" aria-label="Tutup" @click="cancel">
           <X class="icon-sm" aria-hidden="true" />
         </button>
       </div>
-      <p class="dialog-message">{{ message }}</p>
+      <p id="confirm-dialog-message" class="dialog-message">{{ message }}</p>
       <div class="dialog-slot"><slot /></div>
       <p class="notice" :class="{ error: danger }">
         <strong>Tindakan ini tercatat di audit log.</strong>

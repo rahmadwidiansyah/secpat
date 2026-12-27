@@ -33,6 +33,7 @@ import {
 import { list as listAdmin, uploadMedia } from '../api/admin';
 import { errorMessage } from '../api/errors';
 import { formatDateTime } from '../lib/datetime';
+import { displayName, formatActionTypeLabel, formatPriorityLabel } from '../lib/display';
 import { formatStatusLabel, incidentAssignmentStatusLabel, statusBadgeClass } from '../lib/status';
 import PageTopbar from '../components/layout/PageTopbar.vue';
 import ModalDialog from '../components/ui/ModalDialog.vue';
@@ -69,7 +70,7 @@ const availableGuards = computed(() =>
 );
 
 function guardName(id: string): string {
-  return guards.value.find(g => g.id === id)?.name ?? id;
+  return displayName(guards.value.find(g => g.id === id)?.name, 'Petugas tidak diketahui');
 }
 
 // triage
@@ -145,7 +146,7 @@ const NOTIFICATION_LABELS: Record<string, string> = {
 };
 
 function notificationLabel(status: string): string {
-  return NOTIFICATION_LABELS[status] ?? status.replace(/_/g, ' ');
+  return NOTIFICATION_LABELS[status] ?? 'Status tidak dikenal';
 }
 
 const galleryItems = computed(() => {
@@ -205,7 +206,7 @@ async function load() {
     const i = await getIncident(route.params.id as string);
     inc.value = i;
     priority.value = i.priority?.id ?? i.priority?.code ?? 'medium';
-    status.value = i.allowed_status_transitions?.[0] ?? i.status;
+    status.value = i.status;
     docs.value = await listDocuments(i.id).catch(() => []);
   } catch {
     error.value = 'Tidak bisa memuat insiden.';
@@ -358,7 +359,7 @@ async function doPdf() {
 }
 
 function actionTypeLabel(type: string): string {
-  return ACTION_TYPES.find(t => t.value === type)?.label ?? type.replace(/_/g, ' ');
+  return formatActionTypeLabel(type);
 }
 </script>
 
@@ -551,7 +552,7 @@ function actionTypeLabel(type: string): string {
               <li v-for="r in inc.recipients" :key="r.id" class="recipient-item">
                 <span class="recipient-avatar" aria-hidden="true">{{ (r.user?.name ?? '?').slice(0, 1) }}</span>
                 <span class="recipient-meta">
-                  <strong>{{ r.user?.name ?? r.user_id }}</strong>
+                  <strong>{{ displayName(r.user?.name, 'Pengguna tidak diketahui') }}</strong>
                   <small class="meta">{{ notificationLabel(r.notification_status) }}</small>
                 </span>
                 <span v-if="r.acknowledged_at" class="recipient-ack meta mono">

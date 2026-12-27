@@ -170,6 +170,7 @@ onUnmounted(() => document.removeEventListener('fullscreenchange', onFullscreenC
               class="icon-button"
               :class="{ active: controlsOpen }"
               :title="controlsOpen ? 'Sembunyikan kontrol' : 'Kontrol peta'"
+               :aria-label="controlsOpen ? 'Sembunyikan kontrol' : 'Kontrol peta'"
               :aria-pressed="controlsOpen"
               @click="controlsOpen = !controlsOpen"
             >
@@ -179,28 +180,29 @@ onUnmounted(() => document.removeEventListener('fullscreenchange', onFullscreenC
           <div v-if="controlsOpen" class="control-row group-nav">
             <span class="control-group-label">Aksi peta</span>
             <template v-if="controlsOpen">
-            <button type="button" class="icon-button" title="Perbesar" @click="zoom(1.2)">
+            <button type="button" class="icon-button" title="Perbesar" aria-label="Perbesar" @click="zoom(1.2)">
               <ZoomIn class="icon-sm" aria-hidden="true" />
             </button>
-            <button type="button" class="icon-button" title="Perkecil" @click="zoom(1 / 1.2)">
+            <button type="button" class="icon-button" title="Perkecil" aria-label="Perkecil" @click="zoom(1 / 1.2)">
               <ZoomOut class="icon-sm" aria-hidden="true" />
             </button>
-            <button type="button" class="icon-button" title="Putar kiri" @click="rotate(-0.25)">
+            <button type="button" class="icon-button" title="Putar kiri" aria-label="Putar kiri" @click="rotate(-0.25)">
               <RotateCcw class="icon-sm" aria-hidden="true" />
             </button>
-            <button type="button" class="icon-button" title="Putar kanan" @click="rotate(0.25)">
+            <button type="button" class="icon-button" title="Putar kanan" aria-label="Putar kanan" @click="rotate(0.25)">
               <RotateCw class="icon-sm" aria-hidden="true" />
             </button>
             <button
               type="button"
               class="icon-button"
               :title="isFullscreen ? 'Keluar layar penuh' : 'Layar penuh'"
+               :aria-label="isFullscreen ? 'Keluar layar penuh' : 'Layar penuh'"
               @click="toggleFullscreen"
             >
               <Minimize v-if="isFullscreen" class="icon-sm" aria-hidden="true" />
               <Maximize v-else class="icon-sm" aria-hidden="true" />
             </button>
-            <button type="button" class="icon-button" title="Atur ulang tampilan" @click="reset">
+            <button type="button" class="icon-button" title="Atur ulang tampilan" aria-label="Atur ulang tampilan" @click="reset">
               <LocateFixed class="icon-sm" aria-hidden="true" />
             </button>
             </template>
@@ -212,6 +214,7 @@ onUnmounted(() => document.removeEventListener('fullscreenchange', onFullscreenC
               type="button"
               class="icon-button"
               :title="camera.is3D ? 'Tampilan 2D' : 'Tampilan 3D'"
+               :aria-label="camera.is3D ? 'Tampilan 2D' : 'Tampilan 3D'"
               @click="toggleProjection"
             >
               <Box v-if="camera.is3D" class="icon-sm" aria-hidden="true" />
@@ -221,7 +224,7 @@ onUnmounted(() => document.removeEventListener('fullscreenchange', onFullscreenC
               type="button"
               class="icon-button"
               :class="{ active: panelOpen }"
-              title="Daftar bangunan"
+              title="Daftar bangunan" aria-label="Daftar bangunan"
               :aria-pressed="panelOpen"
               @click="panelOpen = !panelOpen"
             >
@@ -231,7 +234,8 @@ onUnmounted(() => document.removeEventListener('fullscreenchange', onFullscreenC
               type="button"
               class="icon-button"
               :class="{ active: showLabels }"
-              title="Tampilkan nama bangunan"
+              title="Tampilkan nama bangunan" aria-label="Tampilkan nama bangunan"
+               :aria-pressed="showLabels"
               @click="showLabels = !showLabels"
             >
               <Tag class="icon-sm" aria-hidden="true" />
@@ -240,7 +244,8 @@ onUnmounted(() => document.removeEventListener('fullscreenchange', onFullscreenC
               type="button"
               class="icon-button"
               :class="{ active: showCheckpoints }"
-              title="Tampilkan checkpoint"
+              title="Tampilkan checkpoint" aria-label="Tampilkan checkpoint"
+               :aria-pressed="showCheckpoints"
               @click="showCheckpoints = !showCheckpoints"
             >
               <MapPin class="icon-sm" aria-hidden="true" />
@@ -250,6 +255,8 @@ onUnmounted(() => document.removeEventListener('fullscreenchange', onFullscreenC
               class="icon-button"
               :class="{ active: layer !== 'schematic' }"
               :title="`Lapisan: ${layerLabel}`"
+               :aria-label="`Lapisan: ${layerLabel}`"
+               :aria-pressed="layer !== 'schematic'"
               @click="toggleLayer"
             >
               <component :is="layerIcon" class="icon-sm" aria-hidden="true" />
@@ -260,6 +267,8 @@ onUnmounted(() => document.removeEventListener('fullscreenchange', onFullscreenC
               class="icon-button"
               :class="{ active: showDesign }"
               :title="showDesign ? 'Sembunyikan skema' : 'Tampilkan skema'"
+               :aria-label="showDesign ? 'Sembunyikan skema' : 'Tampilkan skema'"
+               :aria-pressed="showDesign"
               @click="toggleDesign"
             >
               <Eye v-if="showDesign" class="icon-sm" aria-hidden="true" />
@@ -270,6 +279,8 @@ onUnmounted(() => document.removeEventListener('fullscreenchange', onFullscreenC
               class="icon-button"
               :class="{ active: showLegend }"
               :title="showLegend ? 'Sembunyikan legenda' : 'Tampilkan legenda'"
+              :aria-label="showLegend ? 'Sembunyikan legenda' : 'Tampilkan legenda'"
+              :aria-pressed="showLegend"
               @click="showLegend = !showLegend"
             >
               <List class="icon-sm" aria-hidden="true" />
@@ -282,7 +293,7 @@ onUnmounted(() => document.removeEventListener('fullscreenchange', onFullscreenC
           <div class="map-side-head">
             <h2>Daftar bangunan</h2>
             <span class="badge">{{ filteredBuildings.length }}</span>
-            <button type="button" class="icon-button" title="Tutup daftar" @click="panelOpen = false">
+            <button type="button" class="icon-button" title="Tutup daftar" aria-label="Tutup daftar" @click="panelOpen = false">
               <X class="icon-sm" aria-hidden="true" />
             </button>
           </div>
@@ -327,7 +338,7 @@ onUnmounted(() => document.removeEventListener('fullscreenchange', onFullscreenC
             <h3>{{ buildingName(selected, overrides) }}</h3>
             <p>{{ selected.sub }}</p>
           </div>
-          <button type="button" class="icon-button" title="Tutup detail" @click="select(selected.id)">
+          <button type="button" class="icon-button" title="Tutup detail" aria-label="Tutup detail" @click="select(selected.id)">
             <X class="icon-sm" aria-hidden="true" />
           </button>
         </div>
@@ -346,7 +357,7 @@ onUnmounted(() => document.removeEventListener('fullscreenchange', onFullscreenC
         <button
           type="button"
           class="hint-close"
-          title="Tutup panduan"
+          title="Tutup panduan" aria-label="Tutup panduan"
           @click="hintVisible = false"
         >
           <X class="icon-xs" aria-hidden="true" />
