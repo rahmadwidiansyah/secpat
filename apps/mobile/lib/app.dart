@@ -10,6 +10,8 @@ import 'package:secpat_mobile/core/notifications/fcm_route.dart';
 import 'package:secpat_mobile/core/notifications/fcm_service.dart';
 import 'package:secpat_mobile/core/notifications/incident_deep_links.dart';
 import 'package:secpat_mobile/core/notifications/urgent_alarm.dart';
+import 'package:secpat_mobile/core/notifications/urgent_alert.dart';
+import 'package:secpat_mobile/features/incident/presentation/screens/urgent_inbox_screen.dart';
 import 'package:secpat_mobile/core/database/app_database.dart' hide SyncState;
 import 'package:secpat_mobile/core/network/api_client.dart';
 import 'package:secpat_mobile/core/security/secure_storage.dart';
@@ -131,6 +133,25 @@ class _SecPatAppState extends State<SecPatApp> {
   FcmService? _fcmService;
   final UrgentAlarm _urgentAlarm = UrgentAlarm();
   final IncidentDeepLinks _incidentDeepLinks = IncidentDeepLinks();
+  late final UrgentAlert _urgentAlert = UrgentAlert(
+    navigatorKey: _navigatorKey,
+    startSound: () => _urgentAlarm.start(),
+    stopSound: () => _urgentAlarm.stop(),
+    openIncident: (id) {
+      if (id.isNotEmpty) {
+        _incidentDeepLinks.open(id);
+      } else {
+        final context = _navigatorKey.currentContext;
+        if (context != null) {
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const UrgentInboxScreen(),
+            ),
+          );
+        }
+      }
+    },
+  );
   ConnectivitySyncBinder? _connectivitySyncBinder;
   Timer? _syncDebounce;
   Timer? _foregroundSyncTimer;
@@ -394,12 +415,12 @@ class _SecPatAppState extends State<SecPatApp> {
     // server agar broadcast bisa dikirim ke HP ini.
     _fcmService = FcmService(
       onRoute: (route, data) {
+        final incidentId = (data['incident_id'] ?? '').toString().trim();
         if (route == FcmRoute.openIncident) {
-          _urgentAlarm.stop();
-          final incidentId = (data['incident_id'] ?? '').toString().trim();
+          _urgentAlert.dismiss();
           if (incidentId.isNotEmpty) _incidentDeepLinks.open(incidentId);
         } else if (route == FcmRoute.pullUrgent) {
-          _urgentAlarm.start();
+          _urgentAlert.show(incidentId);
         }
         _incidentBloc.add(const RefreshUrgentIncidents());
       },
@@ -509,7 +530,7 @@ class _SecPatAppState extends State<SecPatApp> {
     _dutySyncSubscription?.cancel();
     _patrolSyncSubscription?.cancel();
     _incidentSyncSubscription?.cancel();
-    _urgentAlarm.stop();
+    _urgentAlert.dismiss();
     unawaited(_fcmService?.dispose());
     unawaited(_incidentDeepLinks.dispose());
     _connectivitySyncBinder?.stop();

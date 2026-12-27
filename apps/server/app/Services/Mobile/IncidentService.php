@@ -133,6 +133,28 @@ class IncidentService
             throw new ApiException('URGENT_PRIORITY_MISSING', 422);
         }
 
+        $existing = Incident::query()
+            ->where('reporter_user_id', $reporter->id)
+            ->where('priority_id', $priority->id)
+            ->where('title', 'SOS: butuh bantuan')
+            ->whereNotIn('status', ['resolved', 'closed', 'rejected'])
+            ->latest('received_at_server')
+            ->first();
+
+        if ($existing !== null) {
+            $existing->forceFill([
+                'description' => $data['note'] ?? $existing->description,
+                'duty_session_id' => $data['duty_session_id'] ?? $existing->duty_session_id,
+                'occurred_at_device' => $data['occurred_at_device'] ?? $existing->occurred_at_device,
+                'reported_at_device' => $data['occurred_at_device'] ?? $existing->reported_at_device,
+                'latitude' => $data['latitude'] ?? $existing->latitude,
+                'longitude' => $data['longitude'] ?? $existing->longitude,
+                'gps_accuracy_m' => $data['gps_accuracy_m'] ?? $existing->gps_accuracy_m,
+            ])->save();
+
+            return $existing->fresh(['category', 'priority', 'recipients']);
+        }
+
         $receivedAt = now();
 
         $incident = DB::transaction(function () use ($reporter, $data, $priority, $receivedAt) {
