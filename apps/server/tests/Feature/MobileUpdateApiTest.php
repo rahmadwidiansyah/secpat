@@ -35,7 +35,8 @@ class MobileUpdateApiTest extends TestCase
     public function test_endpoint_returns_normalized_payload_without_authentication(): void
     {
         $this->fakeGithub([
-            $this->release('v0.2.2'), // generic tag is ignored
+            $this->release('v0.2.2'), // lower primary tag loses to newer legacy tag
+            $this->release('vnot-semver'),
             $this->release('mobile-v0.2.3'),
             $this->release('mobile-v0.2.2'),
             $this->release('mobile-v9.0.0', ['draft' => true]),
@@ -128,7 +129,8 @@ class MobileUpdateApiTest extends TestCase
     public function test_returns_404_when_no_mobile_release_tag_matches(): void
     {
         $this->fakeGithub([
-            $this->release('v0.2.2'),
+            $this->release('vnext'),
+            $this->release('v0.3'),
             $this->release('mobile-v0.2'),
             $this->release('mobile-vnext'),
             $this->release('mobile-v0.2.3', ['draft' => true]),
@@ -138,6 +140,62 @@ class MobileUpdateApiTest extends TestCase
             ->assertStatus(404)
             ->assertJsonPath('success', false)
             ->assertJsonPath('error.code', 'UPDATE_NOT_AVAILABLE');
+    }
+
+    public function test_unified_v_tag_takes_precedence_over_legacy_mobile_tag(): void
+    {
+        $this->fakeGithub([
+            $this->release('mobile-v0.3.1'),
+            $this->release('v0.4.0'),
+        ], [
+            'mobile-v0.3.1' => $this->manifest([], 'mobile-v0.3.1'),
+            'v0.4.0' => $this->manifest([], 'v0.4.0'),
+        ]);
+
+        $this->getJson('/api/v1/mobile/update/android?channel=stable')
+            ->assertOk()
+            ->assertJsonPath('data.version', '0.4.0')
+            ->assertJsonPath('data.version_code', 4000)
+            ->assertJsonPath(
+                'data.download_url',
+                'https://github.com/'.self::REPO.'/releases/download/v0.4.0/tvri-security-android-universal.apk',
+            )
+            ->assertJsonPath('data.release_url', 'https://github.com/'.self::REPO.'/releases/tag/v0.4.0');
+    }
+
+    public function test_invalid_unified_v_manifest_falls_back_to_legacy_mobile_release(): void
+    {
+        $this->fakeGithub([
+            $this->release('v0.4.0'),
+            $this->release('mobile-v0.3.1'),
+        ], [
+            'v0.4.0' => $this->manifest(['version' => '9.9.9'], 'v0.4.0'),
+            'mobile-v0.3.1' => $this->manifest([], 'mobile-v0.3.1'),
+        ]);
+
+        $this->getJson('/api/v1/mobile/update/android?channel=stable')
+            ->assertOk()
+            ->assertJsonPath('data.version', '0.3.1')
+            ->assertJsonPath('data.version_code', 3001)
+            ->assertJsonPath(
+                'data.download_url',
+                'https://github.com/'.self::REPO.'/releases/download/mobile-v0.3.1/tvri-security-android-universal.apk',
+            );
+    }
+
+    public function test_missing_unified_v_manifest_falls_back_to_legacy_mobile_release(): void
+    {
+        $this->fakeGithub([
+            $this->release('v0.4.0'),
+            $this->release('mobile-v0.3.1'),
+        ], [
+            'mobile-v0.3.1' => $this->manifest([], 'mobile-v0.3.1'),
+        ]);
+
+        $this->getJson('/api/v1/mobile/update/android?channel=stable')
+            ->assertOk()
+            ->assertJsonPath('data.version', '0.3.1')
+            ->assertJsonPath('data.version_code', 3001);
     }
 
     public function test_skips_release_with_invalid_manifest_and_uses_next_valid_release(): void
@@ -431,8 +489,8 @@ class MobileUpdateApiTest extends TestCase
      */
     private function manifest(array $overrides = [], string $tag = 'mobile-v0.2.3'): array
     {
-        $version = substr($tag, strlen('mobile-v'));
-        $parts = array_map('intval', explode('.', $version));
+        $version = preg_replace('/^(?:mobile-v|v)/', '', $tag);
+        $parts = array_map('intval', explode('.', (string) $version));
         $versionCode = $parts[0] * 1000000 + $parts[1] * 1000 + $parts[2];
 
         return array_merge([

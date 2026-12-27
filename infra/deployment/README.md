@@ -31,8 +31,8 @@ docker build -f infra/deployment/dashboard/Dockerfile \
 ```bash
 docker compose -f infra/docker/compose.production.yaml up -d --build
 
-# Migrasi manual, tidak otomatis saat container start
-docker compose -f infra/docker/compose.production.yaml run --rm api php artisan migrate --force
+# Migrasi tertunda berjalan otomatis saat container runtime start
+# (gunakan SECPAT_RUN_MIGRATIONS=0 untuk menonaktifkan auto-migration)
 ```
 
 - API: `http://localhost:8000` (php-fpm di balik nginx `web`)

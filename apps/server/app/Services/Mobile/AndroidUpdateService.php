@@ -271,8 +271,16 @@ class AndroidUpdateService
      */
     private function parseTag(string $tag): ?array
     {
-        $prefix = preg_quote((string) config('mobile_update.tag_prefix'), '/');
-        if (! preg_match('/^'.$prefix.'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/', $tag, $matches)) {
+        $matches = null;
+        foreach ($this->tagPrefixes() as $prefix) {
+            $pattern = '/^'.preg_quote($prefix, '/').'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/';
+            if (preg_match($pattern, $tag, $candidateMatches)) {
+                $matches = $candidateMatches;
+                break;
+            }
+        }
+
+        if ($matches === null) {
             return null;
         }
 
@@ -299,6 +307,29 @@ class AndroidUpdateService
             'version' => $major.'.'.$minor.'.'.$patch,
             'version_code' => $versionCode,
         ];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function tagPrefixes(): array
+    {
+        $prefixes = [];
+        $primary = config('mobile_update.tag_prefix');
+        if (is_string($primary) && trim($primary) !== '') {
+            $prefixes[] = trim($primary);
+        }
+
+        $legacy = config('mobile_update.legacy_tag_prefixes', []);
+        if (is_array($legacy)) {
+            foreach ($legacy as $prefix) {
+                if (is_string($prefix) && trim($prefix) !== '') {
+                    $prefixes[] = trim($prefix);
+                }
+            }
+        }
+
+        return array_values(array_unique($prefixes));
     }
 
     private function isExpectedAssetUrl(string $url, string $tag, string $assetName): bool

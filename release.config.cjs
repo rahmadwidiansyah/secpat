@@ -1,24 +1,29 @@
 module.exports = {
   branches: ['main'],
-  tagFormat: 'mobile-v${version}',
+  tagFormat: 'v${version}',
   plugins: [
     [
       '@semantic-release/commit-analyzer',
       {
         preset: 'conventionalcommits',
         presetConfig: {},
-        // Scope `mobile` alone triggers Android releases. The explicit
-        // catch-all prevents unrelated commits from falling back to the
-        // default semantic-release rules.
+        // Semua scope monorepo (server, dashboard, mobile, infra, atau tanpa
+        // scope) mengikuti aturan SemVer yang sama. Tipe housekeeping dibuat
+        // eksplisit false agar fallback default analyzer tidak memicu rilis.
         releaseRules: [
-          { breaking: true, scope: 'mobile', release: 'major' },
-          { type: 'feat', scope: 'mobile', release: 'minor' },
-          { type: 'fix', scope: 'mobile', release: 'patch' },
-          { type: 'perf', scope: 'mobile', release: 'patch' },
-          // Suppress the default semantic-release rules for every scope other
-          // than `mobile`, including unscoped commits (`scope: null`).
-          { scope: '!mobile', release: false },
-          { scope: null, release: false },
+          { breaking: true, release: 'major' },
+          { revert: true, release: 'patch' },
+          { type: 'revert', release: 'patch' },
+          { type: 'feat', release: 'minor' },
+          { type: 'fix', release: 'patch' },
+          { type: 'perf', release: 'patch' },
+          { type: 'docs', release: false },
+          { type: 'test', release: false },
+          { type: 'chore', release: false },
+          { type: 'ci', release: false },
+          { type: 'build', release: false },
+          { type: 'style', release: false },
+          { type: 'refactor', release: false },
         ],
       },
     ],
@@ -44,10 +49,33 @@ module.exports = {
       },
     ],
     [
+      '@semantic-release/changelog',
+      {
+        changelogFile: 'CHANGELOG.md',
+        changelogTitle: '# Changelog',
+      },
+    ],
+    [
       '@semantic-release/exec',
       {
         prepareCmd:
-          'bash scripts/release/prepare-android-release.sh "${nextRelease.version}" "${nextRelease.gitTag}"',
+          'bash scripts/release/prepare-monorepo-release.sh "${nextRelease.version}" "${nextRelease.gitTag}"',
+      },
+    ],
+    [
+      '@semantic-release/git',
+      {
+        message: 'chore(release): v${nextRelease.version} [skip ci]',
+        assets: [
+          'CHANGELOG.md',
+          'package.json',
+          'apps/dashboard/package.json',
+          'apps/dashboard/src/lib/apkRelease.ts',
+          'apps/mobile/pubspec.yaml',
+          'apps/mobile/lib/core/theme/app_tokens.dart',
+          'infra/docker/compose.mono.yaml',
+          'infra/docker/.env.mono.example',
+        ],
       },
     ],
     [

@@ -11,6 +11,7 @@
     "lint": "tsc --noEmit",
     "release:dry-run": "semantic-release --dry-run --no-ci --config release.config.cjs",
     "release:test-rules": "node scripts/release/test-release-rules.mjs",
+    "release:test-bump": "node scripts/release/test-bump-monorepo-versions.mjs",
     "commitlint": "commitlint --config commitlint.config.cjs"
   },
   "dependencies": {
@@ -28,8 +29,10 @@
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
+    "@semantic-release/changelog": "^8.0.0",
     "@semantic-release/commit-analyzer": "^14.0.0",
     "@semantic-release/exec": "^8.0.1",
+    "@semantic-release/git": "^12.0.0",
     "@semantic-release/github": "^13.0.2",
     "@semantic-release/release-notes-generator": "^15.0.1",
     "@types/express": "^4.17.21",
