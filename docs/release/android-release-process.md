@@ -2,7 +2,7 @@
 
 Dokumen ini menjelaskan pipeline rilis resmi Android TVRI Security (`com.tvri.security`, channel `stable`), mulai dari konvensi commit, build dan signing APK, validasi artefak, publikasi GitHub Release, metadata API Laravel, hingga In-App OTA Updater di aplikasi Flutter. Dokumen juga memuat bukti audit APK produksi yang menjadi dasar kebijakan baseline.
 
-> **Status gate:** Tag baseline `mobile-v0.2.2` sudah dibuat dan di-push ke `origin` pada commit `60bc8fe9985f202081c6106cd6ee10b2589369cd` (dereference terverifikasi). Publikasi rilis produksi pertama dan upgrade test dengan APK rilis baru masih menunggu otorisasi eksplisit.
+> **Status gate:** Baseline monorepo `v0.3.1` sudah dibuat secara lokal sebagai annotated tag pada commit `bcc4b7ed062b4a8430ca702ec61fe15b5f1dba40` (commit yang sama dengan `mobile-v0.3.1`). Tag tersebut **wajib di-push ke `origin`** sebelum perubahan pipeline rilis di-push ke `main`. Publikasi rilis produksi pertama dan upgrade test dengan APK rilis baru masih menunggu otorisasi eksplisit.
 
 ---
 
@@ -12,15 +12,16 @@ Dokumen ini menjelaskan pipeline rilis resmi Android TVRI Security (`com.tvri.se
 | --- | --- |
 | Package ID resmi | `com.tvri.security` |
 | Channel distribusi | `stable` (hanya channel ini yang didukung saat ini) |
-| Format tag rilis | `mobile-vMAJOR.MINOR.PATCH` (bukan tag generik `v*`) |
-| Pemicu rilis Android | Commit Conventional Commits dengan scope `mobile` pada branch `main` |
-| Build tool | Single workflow `.github/workflows/android-release.yml` + `semantic-release` |
+| Format tag rilis | `vMAJOR.MINOR.PATCH` (utama, monorepo); `mobile-vMAJOR.MINOR.PATCH` dipertahankan sebagai legacy yang tetap dibaca OTA |
+| Pemicu rilis | Commit Conventional Commits pada branch `main` untuk semua scope (`server`, `dashboard`, `mobile`, `infra`, atau tanpa scope) |
+| Build tool | Single workflow `.github/workflows/release.yml` + `semantic-release` (`changelog`, `exec`, `git`, `github`) |
 | Artefak APK | `tvri-security-android-universal.apk` (universal, release, signed) |
 | Artefak metadata | `update-manifest.json`, `SHA256SUMS.txt` |
-| Distribusi | GitHub Releases → API Laravel publik → Flutter In-App Updater → Android system installer |
+| Artefak Docker | Image mono `ghcr.io/rahmadwidiansyah/secpat` tag `vX.Y.Z`, `X.Y.Z`, `X.Y`, `latest` |
+| Distribusi | GitHub Releases → API Laravel publik → Flutter In-App Updater → Android system installer; GHCR untuk deployment |
 | Signing | Keystore produksi yang sama dengan APK terpasang `0.1.9` dan APK rilis `v0.2.2` |
 | Formula `versionCode` | `major × 1.000.000 + minor × 1.000 + patch` |
-| Baseline commit | `60bc8fe9985f202081c6106cd6ee10b2589369cd` (commit produksi `v0.2.2`) |
+| Baseline commit | `bcc4b7ed062b4a8430ca702ec61fe15b5f1dba40` (commit produksi `mobile-v0.3.1` / baseline `v0.3.1`) |
 
 Package ID, signing key, dan identitas aplikasi **tidak boleh diubah** tanpa otorisasi eksplisit. Jangan melakukan rotasi key, mengganti package ID, atau membuat ulang baseline secara diam-diam.
 
@@ -74,35 +75,36 @@ Tag `v0.2.2` adalah annotated tag (`6261719f8deadded90d50bad323972002fd55c46`) y
 ### 2.4 Keamanan `versionCode`
 
 - `versionCode` aktual pada APK `v0.2.2` adalah `13` (bukan hasil formula baru).
-- Baseline policy: `minimum_next_version_code_exclusive = 13`.
-- Rilis berikutnya (mis. `0.2.3`) memiliki `versionCode = 0 × 1.000.000 + 2 × 1.000 + 3 = 2003`.
-- Urutan aman: `10` (terpasang) < `13` (aktual `v0.2.2`) < `2003` (rilis berikutnya) dan `2003 > 2002` (baseline formula).
-- `versionCode` harus selalu monoton; jangan pernah menurunkan atau menjelaskan ulang nomor versi yang sudah terpakai.
+- Tag `mobile-v0.3.1` / baseline `v0.3.1` memiliki `versionCode = 0 × 1.000.000 + 3 × 1.000 + 1 = 3001`.
+- Baseline policy: `minimum_next_version_code_exclusive = 3001`.
+- Rilis berikutnya (mis. `0.4.0`) memiliki `versionCode = 0 × 1.000.000 + 4 × 1.000 + 0 = 4000`.
+- Urutan aman: `10` (terpasang) < `13` (aktual `v0.2.2`) < `3001` (`mobile-v0.3.1`/`v0.3.1`) < `4000` (rilis berikutnya).
+- `versionCode` harus selalu monoton dan `check-release-baseline.sh` memeriksa seluruh tag `v*` serta `mobile-v*`; jangan pernah menurunkan atau menjelaskan ulang nomor versi yang sudah terpakai.
 
 ---
 
 ## 3. Konvensi Commit dan Aturan Semantic Release
 
-Konfigurasi berada di [`release.config.cjs`](../../release.config.cjs) dan [`commitlint.config.cjs`](../../commitlint.config.cjs). Hanya scope `mobile` yang memicu rilis Android.
+Konfigurasi berada di [`release.config.cjs`](../../release.config.cjs) dan [`commitlint.config.cjs`](../../commitlint.config.cjs). Pipeline rilis bersifat monorepo: seluruh scope (`server`, `dashboard`, `mobile`, `infra`, `release`, atau tanpa scope) mengikuti aturan SemVer yang sama.
 
 | Pola commit | Efek rilis |
 | --- | --- |
-| `feat(mobile): ...` | MINOR |
-| `fix(mobile): ...` | PATCH |
-| `perf(mobile): ...` | PATCH |
-| `... (mobile)!:` atau `BREAKING CHANGE` pada scope `mobile` | MAJOR |
-| `docs`, `test`, `chore`, `ci`, `build`, `refactor`, `style` dengan/tanpa scope `mobile` | Tidak memicu rilis |
-| Scope lain (`server`, `dashboard`, `release`, dll.) termasuk breaking | Tidak memicu rilis |
-| Commit tanpa scope | Tidak memicu rilis |
+| `feat(...): ...` atau `feat: ...` | MINOR |
+| `fix(...): ...` atau `fix: ...` | PATCH |
+| `perf(...): ...` atau `perf: ...` | PATCH |
+| `revert(...): ...` atau tipe `revert` | PATCH |
+| `...!:` atau `BREAKING CHANGE:` (scope apa pun) | MAJOR |
+| `docs`, `test`, `chore`, `ci`, `build`, `refactor`, `style` (dengan/tanpa scope) | Tidak memicu rilis |
+| `chore(release): vX.Y.Z [skip ci]` dari `semantic-release-bot` | Tidak memicu rilis |
 
-Aturan “catch-all” `scope: '!mobile'` dan `scope: null` dengan `release: false` ditambahkan agar fallback default semantic-release tidak memicu rilis untuk commit non-mobile.
+Tipe housekeeping dibuat eksplisit `release: false` agar fallback default `commit-analyzer` tidak memicu rilis. Commit bot memakai header tunggal tanpa body agar aman terhadap batas panjang baris `commitlint`.
 
 Contoh commit yang benar:
 
 ```text
 feat(mobile): tambah pusat pembaruan aplikasi
-fix(mobile): verifikasi checksum APK sebelum pemasangan
-perf(mobile): streaming unduhan APK tanpa memuat ke memori
+fix(server): perbaiki validasi manifest pembaruan
+feat(infra): aktifkan migrasi otomatis saat container boot
 feat(mobile)!: ganti format outbox sinkronisasi
 
 BREAKING CHANGE: format outbox naik ke versi 2
@@ -113,49 +115,61 @@ Validasi pesan commit dijalankan oleh `.github/workflows/commit-lint.yml` pada p
 ```bash
 npm run commitlint -- --from HEAD~1 --to HEAD
 npm run release:test-rules
+npm run release:test-bump
 ```
 
 ---
 
 ## 4. Pipeline GitHub Actions
 
-Workflow utama: [`.github/workflows/android-release.yml`](../../.github/workflows/android-release.yml).
+Workflow utama: [`.github/workflows/release.yml`](../../.github/workflows/release.yml). Workflow lama `.github/workflows/android-release.yml` sudah dihapus agar tidak ada dua pipeline rilis yang berjalan bersamaan pada push ke `main`.
 
 ### 4.1 Karakteristik workflow
 
-- Satu workflow untuk seluruh siklus rilis Android; **tidak ada workflow kedua** yang menunggu tag `mobile-v*`.
-- Trigger: `push` ke `main` dan `workflow_dispatch` (opsional override `api_base_url`).
-- `actions/checkout` memakai `fetch-depth: 0` agar seluruh tag dan riwayat commit tersedia untuk semantic-release dan baseline guard.
-- Izin default workflow `contents: read`; hanya job release yang mendapat `contents: write` (least privilege) untuk membuat tag/release dan mengunggah aset.
-- `concurrency` group `android-release-${{ github.ref }}`, `cancel-in-progress: false` mencegah dua rilis berjalan bersamaan.
-- Semua action dipin ke commit SHA (dengan komentar versi):
+- Satu workflow untuk seluruh siklus rilis monorepo: changelog, bump versi, APK Android, manifest/checksum, Mono Docker Image GHCR, tag `v*`, dan GitHub Release.
+- Trigger: `push` ke `main` dan `workflow_dispatch` dengan input `api_base_url` (default `https://patroli.widify.web.id`). Tidak ada input `push_image`; setiap rilis yang memenuhi aturan selalu membangun dan mendorong Docker image.
+- `actions/checkout` memakai `fetch-depth: 0` dan `persist-credentials: true` agar seluruh tag/riwayat tersedia dan commit bot dapat di-push.
+- Izin default workflow `contents: read`; hanya job release yang mendapat `contents: write` dan `packages: write`.
+- `concurrency` group `monorepo-release-${{ github.ref }}`, `cancel-in-progress: false` mencegah dua rilis berjalan bersamaan.
+- Action utama dipin ke commit SHA:
   - `actions/checkout@11d5960a326750d5838078e36cf38b85af677262` (v4)
   - `actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020` (v4)
   - `actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3` (v4)
   - `subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc` (v2)
-- Toolchain: Node.js 26 (semantic-release 26 mensyaratkan Node `>=26.13`), Java 17 (Temurin), Flutter `3.47.4` stable.
-- Memakai `GITHUB_TOKEN` bawaan Actions untuk semantic-release (tanpa PAT tambahan).
+  - serta `docker/setup-buildx-action@v3` dan `docker/login-action@v3`.
+- Toolchain: Node.js 26 (`semantic-release` 26), Java 17 (Temurin), Flutter `3.47.4` stable, Docker Buildx.
+- Token: checkout dan `semantic-release` memakai `secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN`; login GHCR memakai `GITHUB_TOKEN` agar izin `packages: write` selalu tersedia. Disarankan mengisi `RELEASE_TOKEN` (PAT/App token dengan izin `contents: write`, `packages: write`) bila branch `main` dilindungi atau ingin commit/tag bot memicu workflow lain.
+- Identitas commit bot dieksplisitkan:
+  - `GIT_AUTHOR_NAME` / `GIT_COMMITTER_NAME`: `semantic-release-bot`
+  - `GIT_AUTHOR_EMAIL` / `GIT_COMMITTER_EMAIL`: `32174276+semantic-release-bot@users.noreply.github.com`
+  - Email noreply tersebut terhubung ke akun bot resmi sehingga commit rilis terhitung di **Contributors** GitHub.
 
 ### 4.2 Urutan langkah
 
-1. **Checkout** (`fetch-depth: 0`), setup Node/Java/Flutter.
+1. **Checkout** (`fetch-depth: 0`, `persist-credentials: true`), setup Node/Java/Flutter, setup Docker Buildx, login GHCR.
 2. **Install release tooling** (`npm ci`).
-3. **Verify mobile release baseline**:
-   - Tag baseline `mobile-v0.2.2` harus ada dan menunjuk commit `60bc8fe9985f202081c6106cd6ee10b2589369cd` (`git rev-list -n1`).
+3. **Verify monorepo release baseline**:
+   - Tag baseline `v0.3.1` harus ada dan menunjuk commit `bcc4b7ed062b4a8430ca702ec61fe15b5f1dba40` (`git rev-list -n1`).
    - Bila variable `ANDROID_SIGNING_CERT_SHA256` diset, nilainya harus cocok dengan policy.
    - Bila baseline belum ada, workflow berhenti dengan error yang mengarah ke dokumen ini.
 4. **Flutter dependencies** (`flutter pub get`).
 5. **Semantic release** (`npx semantic-release --config release.config.cjs`):
-   - `@semantic-release/commit-analyzer` menentukan versi dari commit sejak tag `mobile-v*` terakhir.
+   - `@semantic-release/commit-analyzer` menentukan versi dari commit sejak tag `v*` terakhir; tag format `v${version}`.
    - `@semantic-release/release-notes-generator` menyusun catatan rilis.
-   - `@semantic-release/exec` `prepareCmd` menjalankan `scripts/release/prepare-android-release.sh <version> <tag>`:
-     - decode keystore ke lokasi sementara (izin 600) dan tulis `apps/mobile/android/key.properties` sementara;
-     - jalankan `flutter build apk --release --build-name=<version> --build-number=<versionCode>` dengan Dart defines API/FCM/signer;
-     - validasi APK dengan `verify-android-apk.sh`;
+   - `@semantic-release/changelog` menulis/memperbarui `CHANGELOG.md`.
+   - `@semantic-release/exec` `prepareCmd` menjalankan `bash scripts/release/prepare-monorepo-release.sh <version> <tag>`:
+     - bersihkan `release-dist/`;
+     - validasi baseline dan monotonisitas `versionCode` lintas tag `v*` dan `mobile-v*`;
+     - sinkronkan referensi versi monorepo lewat `bump-monorepo-versions.mjs` (`package.json`, dashboard `package.json`, `apkRelease.ts`, `pubspec.yaml`, `app_tokens.dart`, `compose.mono.yaml`, `.env.mono.example`);
+     - build APK release bertanda tangan produksi, verifikasi artefak;
      - buat `update-manifest.json` dan `SHA256SUMS.txt`;
-     - membersihkan keystore dan `key.properties` sementara lewat `trap EXIT`.
+     - build & push Mono Docker Image ke GHCR (`vX.Y.Z`, `X.Y.Z`, `X.Y`, `latest`) lewat `publish-docker-mono.sh`.
+   - `@semantic-release/git` membuat commit `chore(release): vX.Y.Z [skip ci]` berisi `CHANGELOG.md` dan tujuh referensi versi (delapan aset total), lalu push branch.
+   - Core `semantic-release` membuat annotated tag `vX.Y.Z` dan push tag.
    - `@semantic-release/github` membuat GitHub Release dan mengunggah tiga aset: APK, manifest, checksums.
-6. Jika build atau validasi gagal, `prepareCmd` keluar non-zero → semantic-release dibatalkan sebelum fase publish → **tidak ada tag, release, atau aset yang dipublikasikan**.
+6. Jika baseline, bump, build APK, verifikasi, manifest, atau Docker gagal di `prepareCmd`, semantic-release dibatalkan sebelum commit/tag/publish → **tidak ada tag, release, commit rilis, atau aset yang dipublikasikan**.
+7. **Residual risk:** karena commit dan tag dibuat sebelum `@semantic-release/github`, kegagalan API GitHub pada tahap publish dapat meninggalkan commit/tag `v*` tanpa GitHub Release. Perbaiki penyebabnya lalu jalankan ulang pipeline atau buat rilis perbaikan; jangan menghapus/memindahkan tag yang sudah dipakai klien.
+8. **Manual dispatch:** menjalankan pipeline penuh. Jika tidak ada commit yang memenuhi aturan rilis sejak tag terakhir, `semantic-release` keluar sukses tanpa membuat rilis. Untuk verifikasi aturan lokal tanpa rilis, gunakan `npm run release:dry-run`.
 
 ### 4.3 Build dan signing
 
@@ -201,12 +215,12 @@ APK debug, unsigned, multi-signer, atau fingerprint berbeda tidak akan pernah lo
   "app_id": "com.tvri.security",
   "platform": "android",
   "channel": "stable",
-  "version": "0.2.3",
-  "version_code": 2003,
+  "version": "0.4.0",
+  "version_code": 4000,
   "minimum_supported_version_code": 0,
   "mandatory_update": false,
   "apk_asset": "tvri-security-android-universal.apk",
-  "download_url": "https://github.com/rahmadwidiansyah/secpat/releases/download/mobile-v0.2.3/tvri-security-android-universal.apk",
+  "download_url": "https://github.com/rahmadwidiansyah/secpat/releases/download/v0.4.0/tvri-security-android-universal.apk",
   "sha256": "<sha256 apk>",
   "file_size": 12345678,
   "signer_cert_sha256": "fab8f65ae37b16d23506d34e897baddde1d03ae43f51283026189caa08264168"
@@ -228,10 +242,11 @@ Secrets wajib untuk build release:
 | `ANDROID_KEY_ALIAS` | Alias key produksi |
 | `ANDROID_KEY_PASSWORD` | Password key |
 
-Secrets opsional (FCM/konfigurasi aplikasi):
+Secrets opsional/ops:
 
 | Nama | Isi |
 | --- | --- |
+| `RELEASE_TOKEN` | PAT/fine-grained token dengan `contents: write` dan `packages: write` untuk checkout, push commit/tag bot, dan GitHub Release. Bila kosong, fallback ke `GITHUB_TOKEN` Actions |
 | `GOOGLE_SERVICES_JSON` | Isi `google-services.json` (JSON mentah atau base64) |
 | `SECPAT_FCM_API_KEY`, `SECPAT_FCM_APP_ID`, `SECPAT_FCM_SENDER_ID`, `SECPAT_FCM_PROJECT_ID`, `SECPAT_FCM_STORAGE_BUCKET` | Override Dart defines FCM |
 | `API_CERT_SHA256` | Pin sertifikat API (bila dipakai) |
@@ -243,7 +258,7 @@ Variables opsional:
 | --- | --- |
 | `ANDROID_SIGNING_CERT_SHA256` | Fingerprint SHA-256 sertifikat produksi. Bila diset harus sama dengan policy; dipakai sebagai guard tambahan |
 
-`GITHUB_TOKEN` disediakan otomatis oleh Actions. Jangan menyimpan `google-services.json`, keystore `.jks`, private key, password, atau file `.b64` di dalam repository.
+`GITHUB_TOKEN` disediakan otomatis oleh Actions dan dipakai untuk login GHCR. Jangan menyimpan `google-services.json`, keystore `.jks`, private key, password, atau file `.b64` di dalam repository.
 
 Penting FCM: `apps/mobile/android/app/google-services.json` lokal sudah diverifikasi berisi satu client untuk `com.tvri.security` (project `tvri-security`), namun file tersebut tetap di-ignore dan tidak boleh di-commit. Karena CI tidak melihat file lokal, salin isi file ini ke secret GitHub `GOOGLE_SERVICES_JSON` (JSON mentah atau base64); pipeline memilih client `com.tvri.security` (fallback ke client pertama) untuk Dart defines FCM.
 
@@ -254,35 +269,46 @@ Penting FCM: `apps/mobile/android/app/google-services.json` lokal sudah diverifi
 Baseline policy ada di [`release/android-update-policy.json`](../../release/android-update-policy.json):
 
 ```json
+"tag_prefix": "v",
+"legacy_tag_prefixes": ["mobile-v"],
 "baseline": {
-  "tag": "mobile-v0.2.2",
-  "version": "0.2.2",
-  "commit": "60bc8fe9985f202081c6106cd6ee10b2589369cd",
-  "minimum_next_version_code_exclusive": 13
+  "tag": "v0.3.1",
+  "version": "0.3.1",
+  "commit": "bcc4b7ed062b4a8430ca702ec61fe15b5f1dba40",
+  "minimum_next_version_code_exclusive": 3001
 }
 ```
 
-Baseline sudah diaktifkan setelah otorisasi eksplisit: annotated tag `mobile-v0.2.2` dibuat pada commit produksi `60bc8fe9985f202081c6106cd6ee10b2589369cd` lalu di-push ke `origin` (tag object `55e34c231c08ef3b8f36ffc35480ddaeccf17c78`, dereference `^{}` = commit baseline). Untuk referensi, perintah yang dipakai:
+Tag `v0.3.1` dibuat sebagai annotated tag pada commit produksi `bcc4b7ed062b4a8430ca702ec61fe15b5f1dba40` (commit yang sama dengan `mobile-v0.3.1`, `versionCode = 3001`). Tag sudah dibuat di repositori lokal dan **wajib di-push** sebelum perubahan pipeline di-push ke `main`:
 
 ```bash
-git tag -a mobile-v0.2.2 60bc8fe9985f202081c6106cd6ee10b2589369cd \
-  -m "Baseline mobile release mobile-v0.2.2"
-git push origin mobile-v0.2.2
+git push origin v0.3.1
+```
+
+Bila perlu dibuat ulang dari nol (hanya bila belum ada di remote):
+
+```bash
+git tag -a v0.3.1 bcc4b7ed062b4a8430ca702ec61fe15b5f1dba40 \
+  -m "Baseline monorepo release v0.3.1 (mobile-v0.3.1)"
+git push origin v0.3.1
 ```
 
 Verifikasi:
 
 ```bash
-git rev-list -n1 refs/tags/mobile-v0.2.2
-# 60bc8fe9985f202081c6106cd6ee10b2589369cd
-bash scripts/release/check-release-baseline.sh 0.3.0
-# Baseline OK: mobile-v0.2.2 -> 0.3.0 (versionCode 3000, baseline min 13)
+git rev-list -n1 refs/tags/v0.3.1
+# bcc4b7ed062b4a8430ca702ec61fe15b5f1dba40
+bash scripts/release/check-release-baseline.sh 0.4.0
+# Baseline OK: v0.3.1 -> 0.4.0 (versionCode 4000, baseline min 3001)
+bash scripts/release/check-release-baseline.sh 0.3.1
+# harus gagal: versionCode 3001 tidak lebih besar dari baseline 3001
 ```
 
 Catatan:
 
-- Baseline tidak memerlukan GitHub Release dan tidak boleh menunjuk object annotated tag `6261719f...`.
-- Tag lama `v0.2.0`–`v0.2.2` tetap dipertahankan; API dan semantic-release mengabaikannya karena tidak cocok dengan `mobile-vMAJOR.MINOR.PATCH`.
+- Baseline tidak memerlukan GitHub Release dan harus menunjuk **commit hasil dereference** (`git rev-list -n1`), bukan object annotated tag.
+- Tag lama `v0.2.0`–`v0.2.2` dan `mobile-v0.2.2`–`mobile-v0.3.1` tetap dipertahankan. Semantic-release hanya memakai tag `v*`; API OTA membaca keduanya.
+- `check-release-baseline.sh` memeriksa monotonisitas seluruh tag per prefix (`v*` dan `mobile-v*`) serta memastikan `versionCode` rilis baru lebih besar dari seluruh tag dan dari `3001`.
 - Tag baseline bersifat permanen dan tidak boleh dipindahkan atau dihapus.
 
 ---
@@ -292,14 +318,17 @@ Catatan:
 | File | Fungsi |
 | --- | --- |
 | `scripts/release/calculate-version-code.sh` | Validasi SemVer dan hitung `versionCode` (`major×1.000.000 + minor×1.000 + patch`; minor/patch 0..999; batas Android 2.100.000.000) |
-| `scripts/release/check-release-baseline.sh` | Pastikan tag baseline ada dan benar, tag `mobile-v*` valid/monoton, `versionCode` baru > tag terakhir dan > baseline minimum |
+| `scripts/release/check-release-baseline.sh` | Pastikan tag baseline `v0.3.1` ada dan benar, seluruh tag `v*`/`mobile-v*` valid/monoton, `versionCode` baru > semua tag dan > baseline minimum |
+| `scripts/release/bump-monorepo-versions.mjs` | Sinkronkan tujuh referensi versi monorepo secara deterministik dan idempoten |
 | `scripts/release/build-android-release.sh` | Siapkan signing sementara, build APK release dengan Dart defines, salin ke `release-dist/`, panggil verifikasi |
 | `scripts/release/verify-android-apk.sh` | Validasi package/version/label/ABI universal/signer v2/fingerprint/nama aset |
 | `scripts/release/generate-update-manifest.sh` | Buat `update-manifest.json` dan `SHA256SUMS.txt` dari APK terverifikasi |
-| `scripts/release/prepare-android-release.sh` | Orkestrasi `prepareCmd` semantic-release: bersihkan `release-dist`, build, manifest |
-| `scripts/release/test-release-rules.mjs` | Uji aturan scope/tipe/breaking semantic-release (21 skenario) |
+| `scripts/release/publish-docker-mono.sh` | Build & push image mono GHCR (`vX.Y.Z`, `X.Y.Z`, `X.Y`, `latest`); `SECPAT_PUSH_DOCKER=false` memakai `--load` untuk uji lokal |
+| `scripts/release/prepare-monorepo-release.sh` | Orkestrasi `prepareCmd` semantic-release: bersihkan `release-dist`, baseline, bump versi, build APK, manifest, Docker publish |
+| `scripts/release/test-release-rules.mjs` | Uji aturan scope/tipe/breaking, plugin, aset, dan pesan commit bot semantic-release (33 skenario) |
+| `scripts/release/test-bump-monorepo-versions.mjs` | Uji bump versi pada fixture sementara: update, idempoten, validasi input, custom repo |
 
-Semua script shell memakai `set -euo pipefail`. Hapus `release-dist/` sebelum build ulang dilakukan oleh `prepare-android-release.sh`.
+Semua script shell memakai `set -euo pipefail`. `prepare-monorepo-release.sh` membersihkan `release-dist/` sebelum build ulang dan dipanggil dari `prepareCmd` sebelum commit/tag dibuat.
 
 ---
 
@@ -322,9 +351,9 @@ Implementasi:
 ### 7.1 Perilaku
 
 - Channel default `stable`; channel tidak dikenal → `422` dengan `error.code = INVALID_CHANNEL`.
-- Mengambil daftar release dari `GET https://api.github.com/repos/{owner}/{repo}/releases?per_page=30` (bukan `/releases/latest`), lalu memilih release non-draft, non-prerelease, dengan tag cocok regex `^mobile-v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`.
-- Tag generik `v0.2.2`, prerelease, draft, dan tag tidak valid diabaikan.
-- Kandidat diurutkan berdasarkan `version_code` menurun.
+- Mengambil daftar release dari `GET https://api.github.com/repos/{owner}/{repo}/releases?per_page=30` (bukan `/releases/latest`), lalu memilih release non-draft, non-prerelease, dengan tag cocok prefix utama `v` (`^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`) atau prefix legacy `mobile-v` (`^mobile-v...$`) dari konfigurasi `mobile_update.tag_prefix` dan `mobile_update.legacy_tag_prefixes`.
+- Tag non-SemVer, prerelease, draft, dan tag dengan prefix lain diabaikan. Tag `v0.4.0+` dan legacy `mobile-v0.3.1` sama-sama valid.
+- Kandidat diurutkan berdasarkan `version_code` menurun sehingga tag `v*` terbaru menang atas legacy `mobile-v*` yang lebih lama; bila kandidat `v*` gagal manifest, kandidat legacy valid berikutnya tetap dapat dipakai.
 - Untuk tiap kandidat, ambil `update-manifest.json` dari URL aset rilis yang diharapkan dan validasi ketat:
   - `schema_version = 1`;
   - `app_id = com.tvri.security`, `platform = android`, `channel` sesuai request;
@@ -334,7 +363,7 @@ Implementasi:
   - `sha256` 64 hex, `file_size` integer > 0 dan sama dengan ukuran aset APK di GitHub;
   - `signer_cert_sha256` 64 hex dan sama dengan fingerprint produksi;
   - aset `SHA256SUMS.txt` tersedia, aset APK berstatus `uploaded` dan namanya sesuai.
-- Bila manifest rilis terbaru tidak valid, kandidat dilewati dan dicoba rilis valid berikutnya. Bila tidak ada kandidat valid sama sekali → `503 UPDATE_SOURCE_UNAVAILABLE`. Bila tidak ada release `mobile-v*` sama sekali → `404 UPDATE_NOT_AVAILABLE`.
+- Bila manifest rilis terbaru tidak valid, kandidat dilewati dan dicoba rilis valid berikutnya. Bila tidak ada kandidat valid sama sekali → `503 UPDATE_SOURCE_UNAVAILABLE`. Bila tidak ada release `v*`/`mobile-v*` sama sekali → `404 UPDATE_NOT_AVAILABLE`.
 - Sukses di-cache 15 menit (`MOBILE_UPDATE_CACHE_TTL=900`); salinan *last-known-good* disimpan 30 hari (`MOBILE_UPDATE_STALE_TTL=2592000`).
 - Saat GitHub gagal (timeout, koneksi, 403/429 rate limit, 5xx, JSON rusak/manifest gagal diambil), API mengembalikan data stale terakhir yang valid dengan status `200` dan header `X-Update-Cache: stale`. Bila tidak ada stale → `503`.
 - Header `X-Update-Cache`: `hit` (cache segar), `miss` (baru diambil), `stale` (fallback).
@@ -349,18 +378,18 @@ Implementasi:
     "app_id": "com.tvri.security",
     "platform": "android",
     "channel": "stable",
-    "version": "0.2.3",
-    "version_code": 2003,
+    "version": "0.4.0",
+    "version_code": 4000,
     "minimum_supported_version_code": 0,
     "mandatory_update": false,
     "apk_asset": "tvri-security-android-universal.apk",
-    "download_url": "https://github.com/rahmadwidiansyah/secpat/releases/download/mobile-v0.2.3/tvri-security-android-universal.apk",
+    "download_url": "https://github.com/rahmadwidiansyah/secpat/releases/download/v0.4.0/tvri-security-android-universal.apk",
     "sha256": "<64 hex>",
     "file_size": 12345678,
     "signer_cert_sha256": "fab8f65ae37b16d23506d34e897baddde1d03ae43f51283026189caa08264168",
     "published_at": "2026-12-24T10:00:00Z",
     "release_notes": "...",
-    "release_url": "https://github.com/rahmadwidiansyah/secpat/releases/tag/mobile-v0.2.3"
+    "release_url": "https://github.com/rahmadwidiansyah/secpat/releases/tag/v0.4.0"
   }
 }
 ```
@@ -384,6 +413,7 @@ Di `apps/server/.env.example`:
 ```dotenv
 GITHUB_UPDATE_REPOSITORY=rahmadwidiansyah/secpat
 GITHUB_TOKEN=
+MOBILE_UPDATE_TAG_PREFIX=v
 ANDROID_SIGNING_CERT_SHA256=fab8f65ae37b16d23506d34e897baddde1d03ae43f51283026189caa08264168
 MOBILE_UPDATE_CACHE_TTL=900
 MOBILE_UPDATE_STALE_TTL=2592000
@@ -452,7 +482,7 @@ Lokasi kode: `apps/mobile/lib/features/update/`.
 
 ### 9.1 Workflow gagal di baseline
 
-Pesan: `Baseline tag mobile-v0.2.2 belum ada`. Ini perilaku yang diharapkan sebelum otorisasi. Ikuti bagian 5 setelah disetujui.
+Pesan: `Baseline tag v0.3.1 belum ada di remote`. Pipeline berhenti sebelum rilis sampai annotated tag baseline `v0.3.1` pada commit `bcc4b7ed062b4a8430ca702ec61fe15b5f1dba40` di-push ke `origin` (lihat bagian 5).
 
 ### 9.2 Workflow gagal validasi APK
 
@@ -463,11 +493,11 @@ Lihat log langkah `verify-android-apk.sh`. Penyebab umum:
 - `versionName`/`versionCode` tidak sesuai versi SemVer → periksa output `flutter build` dan `--build-name`/`--build-number`.
 - Secret keystore/password kosong atau base64 terpotong.
 
-Jangan menonaktifkan validasi atau publishing manual tanpa persetujuan. Perbaiki konfigurasi lalu commit `fix(mobile): ...` atau `ci(mobile): ...` (hanya `fix` yang memicu patch; perubahan workflow saja tidak boleh memicu rilis — gunakan scope non-mobile untuk perubahan CI).
+Jangan menonaktifkan validasi atau publishing manual tanpa persetujuan. Perbaiki konfigurasi lalu commit `fix(mobile): ...` atau `fix(infra): ...` untuk memicu rilis patch. Commit `ci(...)`/`docs(...)` tidak memicu rilis; jangan gunakan commit perbaikan pipeline sebagai `fix` bila tidak ingin merilis ulang APK/Docker.
 
 ### 9.3 Rilis buruk sudah terbit
 
-- Utamakan membuat rilis perbaikan baru (`fix(mobile): ...` atau `feat(mobile): ...`) dengan `versionCode` lebih tinggi. API memilih kandidat dengan `versionCode` tertinggi yang manifestnya valid.
+- Utamakan membuat rilis perbaikan baru (`fix(...)`, `feat(...)`, atau breaking change pada scope apa pun) dengan `versionCode` lebih tinggi. API memilih kandidat dengan `versionCode` tertinggi yang manifestnya valid.
 - Jangan menghapus/menimpa aset rilis lama yang sudah dipakai klien; cache dan klien bisa masih merujuknya.
 - Bila perlu menahan rilis dari API, tandai release GitHub sebagai draft/prerelease atau nonaktifkan manifest; API akan melewatinya dan memakai kandidat valid berikutnya/stale.
 - Jangan menurunkan versi atau memakai ulang `versionCode`.
@@ -532,15 +562,23 @@ Hasil verifikasi yang sudah dijalankan pada implementasi ini:
 | Analisis statis Flutter | `cd apps/mobile && flutter analyze` | `No issues found!` |
 | Test Flutter penuh | `cd apps/mobile && flutter test` | `675` test lulus |
 | Test fitur update & manifest | `flutter test test/features/update test/core/security/android_manifest_test.dart test/features/shell/presentation/screens/profile_screen_test.dart` | Lulus |
-| Test API Laravel | `php artisan test --filter=MobileUpdateApiTest` (DB host container) | `13` test, `124` assertion lulus |
-| Suite Laravel penuh | `php artisan test` (DB host container) | `293` test, `1817` assertion lulus |
-| Aturan semantic-release | `node scripts/release/test-release-rules.mjs` | `21` skenario lulus |
+| Test API Laravel | `php artisan test --filter=MobileUpdateApiTest` | `16` test, `136` assertion lulus |
+| Suite Laravel penuh | `php artisan test` (DB host container) | `293` test, `1817` assertion lulus (sebelum perubahan monorepo) |
+| Auto-migration command | `php artisan test --filter=AutoMigrateCommandTest` | `7` test, `35` assertion lulus |
+| Aturan semantic-release | `npm run release:test-rules` | `33` skenario lulus |
+| Bump versi monorepo | `npm run release:test-bump` | Lulus (update 7 file, idempoten, validasi input, custom repo) |
+| Baseline & manifest guard | `bash scripts/release/check-release-baseline.sh 0.4.0` / `0.3.1` / `0.2.3`; manifest temp `v0.4.0` | `0.4.0` OK (`4000 > 3001`), `0.3.1`/`0.2.3` ditolak; manifest & SHA256SUMS terbentuk |
+| Docker publish script (stub docker) | `PATH=<stub> bash scripts/release/publish-docker-mono.sh 0.4.0 v0.4.0` | Tag `v0.4.0`, `0.4.0`, `0.4`, `latest` + `--push`; mode `SECPAT_PUSH_DOCKER=false` memakai `--load` |
 | Syntax script shell | `bash -n scripts/release/*.sh` | Lulus |
+| Syntax PHP & Pint | `php -l` file berubah; `./vendor/bin/pint --test` | Lulus |
+| Test UI dashboard APK | `npx vitest run tests/unit/apk-release.spec.ts` | `5` test lulus |
+| Pipeline YAML | parse `.github/workflows/release.yml` | Valid |
+| Commit lint pesan bot | `echo 'chore(release): v0.4.0 [skip ci]' \| npx commitlint --config commitlint.config.cjs` | Lulus |
 | Syntax PHP | `php -l` seluruh file baru/berubah | Lulus |
 | Build debug Android (kompilasi Kotlin/Manifest) | `cd apps/mobile && flutter build apk --debug` | Berhasil: `✓ Built build/app/outputs/flutter-apk/app-debug.apk` (hanya peringatan plugin KGP dari dependency lama) |
 | Validasi APK menolak APK debug | `bash scripts/release/verify-android-apk.sh apps/mobile/build/app/outputs/flutter-apk/app-debug.apk 0.2.2 2002` | Gagal sebagaimana mestinya (versionCode `13` ≠ hasil formula, signer debug `8ef797c5...` ≠ produksi) |
 
-Verifikasi yang **belum bisa** dilakukan sampai baseline/rils terbit:
+Verifikasi yang **belum bisa** dilakukan sampai baseline/rilis terbit:
 
 - Build APK release bertanda tangan produksi melalui workflow (butuh secrets dan otorisasi).
 - Publikasi GitHub Release nyata dan pengambilan metadata oleh API produksi.
@@ -552,19 +590,22 @@ Verifikasi yang **belum bisa** dilakukan sampai baseline/rils terbit:
 ## 12. Daftar File Implementasi
 
 ### Root / rilis
-- `.github/workflows/android-release.yml`
+- `.github/workflows/release.yml`
 - `.github/workflows/commit-lint.yml`
 - `release.config.cjs`
 - `commitlint.config.cjs`
 - `release/android-update-policy.json`
 - `scripts/release/calculate-version-code.sh`
 - `scripts/release/check-release-baseline.sh`
+- `scripts/release/bump-monorepo-versions.mjs`
 - `scripts/release/build-android-release.sh`
 - `scripts/release/verify-android-apk.sh`
 - `scripts/release/generate-update-manifest.sh`
-- `scripts/release/prepare-android-release.sh`
+- `scripts/release/publish-docker-mono.sh`
+- `scripts/release/prepare-monorepo-release.sh`
 - `scripts/release/test-release-rules.mjs`
-- `package.json` / `package-lock.json` (script rilis & devDependencies semantic-release/commitlint)
+- `scripts/release/test-bump-monorepo-versions.mjs`
+- `package.json` / `package-lock.json` (script rilis, `semantic-release`, `@semantic-release/changelog`, `@semantic-release/git`, commitlint)
 
 ### Laravel API
 - `apps/server/routes/api.php`
@@ -597,7 +638,13 @@ Verifikasi yang **belum bisa** dilakukan sampai baseline/rils terbit:
 
 ## 13. Pending / Butuh Otorisasi
 
-1. Commit/push perubahan implementasi rilis (commit lokal sudah dibuat; `main` belum di-push; jangan stage `apps/server/storage/*`, `.opencode/skills/unslop/`, atau artefak build/runtime).
-2. Menjalankan workflow rilis produksi pertama (butuh secrets signing/FCM terpasang di GitHub; push `main` memicu `android-release.yml`).
-3. Rotasi key, migrasi package ID, atau perubahan kebijakan signer — hanya dengan keputusan eksplisit.
-4. Upgrade test `adb install -r` dengan APK rilis baru setelah rilis pertama tersedia.
+1. Push perubahan implementasi ke `origin/main` (commit auto-migration + monorepo semantic release; jangan stage `apps/server/storage/*`, `.opencode/skills/unslop/`, atau artefak build/runtime).
+2. Push annotated tag baseline `v0.3.1` ke `origin` **sebelum** push `main`:
+   ```bash
+   git push origin v0.3.1
+   git push origin main
+   ```
+3. Menjalankan workflow rilis pertama (`release.yml`) yang dipicu push `main` atau `workflow_dispatch`; butuh secrets signing/FCM dan (disarankan) `RELEASE_TOKEN`. Tanpa commit rilis baru, workflow akan selesai tanpa rilis.
+4. Rotasi key, migrasi package ID, atau perubahan kebijakan signer — hanya dengan keputusan eksplisit.
+5. Upgrade test `adb install -r` dengan APK rilis baru setelah rilis pertama tersedia.
+6. Jika `@semantic-release/github` gagal setelah tag terbuat, periksa/buat GitHub Release manual untuk tag tersebut atau rilis perbaikan; jangan hapus/mindahkan tag yang sudah dipakai klien.
