@@ -54,10 +54,18 @@ jobs:
         if: github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000'
         shell: bash
         run: |
-          npx commitlint --config commitlint.config.cjs \
-            --from "${{ github.event.before }}" \
-            --to "${{ github.sha }}" \
-            --verbose
+          set -euo pipefail
+          mapfile -t commits < <(git rev-list --no-merges --reverse \
+            "${{ github.event.before }}..${{ github.sha }}")
+          if (( ${#commits[@]} == 0 )); then
+            echo 'No non-merge commits to validate.'
+            exit 0
+          fi
+          for commit in "${commits[@]}"; do
+            echo "Validating ${commit}"
+            git show --format=%B --no-patch "${commit}" | \
+              npx commitlint --config commitlint.config.cjs --verbose
+          done
 
       - name: Validate new branch head
         if: github.event_name == 'push' && github.event.before == '0000000000000000000000000000000000000000'
