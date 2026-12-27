@@ -97,7 +97,10 @@ class TargetsScreen extends StatelessWidget {
                             child: LinearProgressIndicator(
                               value: expectedRounds == 0
                                   ? 0
-                                  : (completedRounds / expectedRounds).clamp(0, 1),
+                                  : (completedRounds / expectedRounds).clamp(
+                                      0,
+                                      1,
+                                    ),
                               minHeight: 6,
                               backgroundColor: glass.input,
                             ),
@@ -135,30 +138,32 @@ class TargetsScreen extends StatelessWidget {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 10),
-                    GlassCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Putaran aktif',
-                            style: TextStyle(
-                              color: glass.textPrimary,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 13,
+                    if (requiredCheckpoints > 0) ...[
+                      const SizedBox(height: 10),
+                      GlassCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Putaran aktif',
+                              style: TextStyle(
+                                color: glass.textPrimary,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '$doneCheckpoints dari $requiredCheckpoints checkpoint wajib',
-                            style: TextStyle(
-                              color: glass.textSecondary,
-                              fontSize: 12,
+                            const SizedBox(height: 4),
+                            Text(
+                              '$doneCheckpoints dari $requiredCheckpoints checkpoint wajib',
+                              style: TextStyle(
+                                color: glass.textSecondary,
+                                fontSize: 12,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                   const SizedBox(height: 10),
                   Text(

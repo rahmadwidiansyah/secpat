@@ -28,17 +28,21 @@ List<Incident> applyIncidentFilter(
           .where((i) => urgentPriorityIds.contains(i.priorityId))
           .toList(growable: false);
     case IncidentFilter.inProgress:
-      return items.where((i) {
-        final status = IncidentStatus.fromWire(i.status);
-        return status == IncidentStatus.inProgress ||
-            status == IncidentStatus.verified;
-      }).toList(growable: false);
+      return items
+          .where((i) {
+            final status = IncidentStatus.fromWire(i.status);
+            return status == IncidentStatus.inProgress ||
+                status == IncidentStatus.verified;
+          })
+          .toList(growable: false);
     case IncidentFilter.resolved:
-      return items.where((i) {
-        final status = IncidentStatus.fromWire(i.status);
-        return status == IncidentStatus.resolved ||
-            status == IncidentStatus.closed;
-      }).toList(growable: false);
+      return items
+          .where((i) {
+            final status = IncidentStatus.fromWire(i.status);
+            return status == IncidentStatus.resolved ||
+                status == IncidentStatus.closed;
+          })
+          .toList(growable: false);
   }
 }
 
@@ -258,10 +262,7 @@ class _IncidentCard extends StatelessWidget {
                   ),
                 ),
               ),
-              IncidentStatusPill(
-                status: incident.status,
-                urgent: isUrgent,
-              ),
+              IncidentStatusPill(status: incident.status, urgent: isUrgent),
             ],
           ),
           const SizedBox(height: 4),
@@ -277,7 +278,7 @@ class _IncidentCard extends StatelessWidget {
           Text(
             [
               if (incident.checkpointId != null) incident.checkpointId!,
-              'Pelapor ${incident.reporterUserId}',
+              'Pelapor ${_reporterLabel(incident)}',
               _relative(incident.receivedAtServer ?? incident.reportedAtDevice),
             ].join(' · '),
             style: TextStyle(color: glass.textMuted, fontSize: 10.5),
@@ -292,6 +293,15 @@ class _IncidentCard extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  String _reporterLabel(Incident incident) {
+    final name = incident.reporterName?.trim();
+    if (name != null && name.isNotEmpty) return name;
+    final id = incident.reporterUserId.trim();
+    if (id.isEmpty) return '-';
+    final uuidLike = RegExp(r'^[0-9a-fA-F-]{20,}$').hasMatch(id);
+    return uuidLike ? 'tidak diketahui' : id;
   }
 
   String _relative(DateTime? at) {

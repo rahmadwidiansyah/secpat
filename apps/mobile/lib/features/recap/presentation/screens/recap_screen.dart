@@ -12,11 +12,18 @@ class RecapScreen extends StatelessWidget {
 
   final PerformanceRecap recap;
 
+  String _dayLabel(int index) {
+    final day = DateTime.now().subtract(Duration(days: 6 - index));
+    const names = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+    return names[day.weekday - 1];
+  }
+
   @override
   Widget build(BuildContext context) {
     final glass = GlassColors.of(context);
     final maxCount = recap.dailyCounts.fold<int>(0, (a, b) => a > b ? a : b);
-    final hasActivity = recap.roundsCompleted > 0 ||
+    final hasActivity =
+        recap.roundsCompleted > 0 ||
         recap.checkpointsScanned > 0 ||
         recap.dailyCounts.any((count) => count > 0);
 
@@ -93,15 +100,16 @@ class RecapScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 12),
                         SizedBox(
-                          height: 120,
+                          height: 140,
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
                               for (var i = 0; i < recap.dailyCounts.length; i++)
                                 Expanded(
                                   child: Padding(
-                                    padding:
-                                        const EdgeInsets.symmetric(horizontal: 3),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 3,
+                                    ),
                                     child: Column(
                                       mainAxisAlignment: MainAxisAlignment.end,
                                       children: [
@@ -116,20 +124,22 @@ class RecapScreen extends StatelessWidget {
                                         Container(
                                           height: maxCount == 0
                                               ? 4
-                                              : 96 *
-                                                  recap.dailyCounts[i] /
-                                                  maxCount,
+                                              : (72 *
+                                                      recap.dailyCounts[i] /
+                                                      maxCount)
+                                                  .clamp(4, 72),
                                           decoration: BoxDecoration(
                                             color: recap.dailyCounts[i] == 0
                                                 ? glass.input
                                                 : glass.accent,
-                                            borderRadius:
-                                                BorderRadius.circular(4),
+                                            borderRadius: BorderRadius.circular(
+                                              4,
+                                            ),
                                           ),
                                         ),
                                         const SizedBox(height: 4),
                                         Text(
-                                          '${i + 1}',
+                                          _dayLabel(i),
                                           style: TextStyle(
                                             color: glass.textMuted,
                                             fontSize: 9,
@@ -186,10 +196,7 @@ class _Metric extends StatelessWidget {
               fontWeight: FontWeight.w800,
             ),
           ),
-          Text(
-            label,
-            style: TextStyle(color: glass.textMuted, fontSize: 10.5),
-          ),
+          Text(label, style: TextStyle(color: glass.textMuted, fontSize: 10.5)),
         ],
       ),
     );

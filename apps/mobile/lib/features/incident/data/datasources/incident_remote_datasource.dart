@@ -136,7 +136,9 @@ class IncidentRemoteDataSourceImpl implements IncidentRemoteDataSource {
             payload is Map<String, dynamic> ? payload : data,
           );
         }
-        throw const IncidentDetailRequestException('Detail laporan tidak valid.');
+        throw const IncidentDetailRequestException(
+          'Detail laporan tidak valid.',
+        );
       }
       throw IncidentDetailRequestException(
         'Detail laporan belum bisa dimuat (${response.statusCode}).',
@@ -167,6 +169,7 @@ class IncidentRemoteDataSourceImpl implements IncidentRemoteDataSource {
       priorityId: json['priority_id'] as String?,
       categoryId: json['category_id'] as String?,
       reporterUserId: json['reporter_user_id'] as String? ?? '',
+      reporterName: (json['reporter'] as Map<String, dynamic>?)?['name'] as String?,
       dutySessionId: json['duty_session_id'] as String?,
       patrolSessionId: json['patrol_session_id'] as String?,
       checkpointId: json['checkpoint_id'] as String?,

@@ -4,8 +4,12 @@ enum ScheduleStatus { ready, upcoming, expired, done }
 
 /// A schedule's status at [now]. Deliberately derived from the assignment's own
 /// window so the UI can never enable a start outside it.
-ScheduleStatus deriveScheduleStatus(DutyAssignment assignment, DateTime now) {
-  if (assignment.assignmentStatus == 'completed') {
+ScheduleStatus deriveScheduleStatus(
+  DutyAssignment assignment,
+  DateTime now, {
+  bool targetReached = false,
+}) {
+  if (assignment.assignmentStatus == 'completed' || targetReached) {
     return ScheduleStatus.done;
   }
   if (now.isBefore(assignment.checkInOpensAt)) {
@@ -21,8 +25,8 @@ ScheduleStatus deriveScheduleStatus(DutyAssignment assignment, DateTime now) {
 }
 
 String scheduleStatusLabel(ScheduleStatus status) => switch (status) {
-      ScheduleStatus.ready => 'Siap',
-      ScheduleStatus.upcoming => 'Belum waktunya',
-      ScheduleStatus.expired => 'Terlewat',
-      ScheduleStatus.done => 'Selesai',
-    };
+  ScheduleStatus.ready => 'Siap',
+  ScheduleStatus.upcoming => 'Belum waktunya',
+  ScheduleStatus.expired => 'Terlewat',
+  ScheduleStatus.done => 'Selesai',
+};
