@@ -1,4 +1,4 @@
-import 'dart:ui' show SemanticsFlag;
+import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -35,13 +35,25 @@ void main() {
     expect(find.text('Tugas'), findsOneWidget);
     final selectedSemantics = tester.getSemantics(find.text('Tugas'));
     expect(selectedSemantics.label, 'Tugas');
-    expect(selectedSemantics.hasFlag(SemanticsFlag.isButton), isTrue);
-    expect(selectedSemantics.hasFlag(SemanticsFlag.isSelected), isTrue);
+    expect(
+      selectedSemantics.flagsCollection.isButton,
+      isTrue,
+    );
+    expect(
+      selectedSemantics.flagsCollection.isSelected,
+      Tristate.isTrue,
+    );
 
     final unselectedSemantics = tester.getSemantics(find.text('Peta'));
     expect(unselectedSemantics.label, 'Peta');
-    expect(unselectedSemantics.hasFlag(SemanticsFlag.isButton), isTrue);
-    expect(unselectedSemantics.hasFlag(SemanticsFlag.isSelected), isFalse);
+    expect(
+      unselectedSemantics.flagsCollection.isButton,
+      isTrue,
+    );
+    expect(
+      unselectedSemantics.flagsCollection.isSelected,
+      Tristate.isFalse,
+    );
 
     semantics.dispose();
   });
