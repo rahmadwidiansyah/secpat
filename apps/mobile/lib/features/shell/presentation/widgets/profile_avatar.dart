@@ -8,9 +8,10 @@ import 'package:secpat_mobile/features/incident/presentation/widgets/authenticat
 /// Avatar pengguna: menampilkan foto profil dari API dan memungkinkan
 /// mengganti/menghapusnya. Unggahan memakai Dio karena butuh Bearer token.
 class ProfileAvatar extends StatefulWidget {
-  const ProfileAvatar({super.key, required this.userId, this.size = 68});
+  const ProfileAvatar({super.key, required this.userId, this.name, this.size = 68});
 
   final String? userId;
+  final String? name;
   final double size;
 
   @override
@@ -25,15 +26,15 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
       widget.userId == null ? null : '/api/v1/auth/avatar/${widget.userId}';
 
   String get _base => const String.fromEnvironment(
-        'SECPAT_API_BASE_URL',
-        defaultValue: 'https://secpat.widify.cyou',
-      );
+    'SECPAT_API_BASE_URL',
+    defaultValue: 'https://patroli.widify.web.id',
+  );
 
   Future<Options> _options() async {
     final token = await context.read<SecureStorage>().getAuthToken();
-    return Options(headers: {
-      if (token != null) 'Authorization': 'Bearer $token',
-    });
+    return Options(
+      headers: {if (token != null) 'Authorization': 'Bearer $token'},
+    );
   }
 
   Future<void> _pickAndUpload() async {
@@ -47,7 +48,10 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
     setState(() => _busy = true);
     try {
       final form = FormData.fromMap({
-        'photo': await MultipartFile.fromFile(picked.path, filename: picked.name),
+        'photo': await MultipartFile.fromFile(
+          picked.path,
+          filename: picked.name,
+        ),
       });
       await Dio().post(
         '$_base/api/v1/auth/avatar',
@@ -69,7 +73,10 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
   Future<void> _remove() async {
     setState(() => _busy = true);
     try {
-      await Dio().delete('$_base/api/v1/auth/avatar', options: await _options());
+      await Dio().delete(
+        '$_base/api/v1/auth/avatar',
+        options: await _options(),
+      );
       if (mounted) setState(() => _revision++);
     } catch (_) {
       if (mounted) {
@@ -128,6 +135,7 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
                   path: _path,
                   width: widget.size,
                   height: widget.size,
+                  placeholder: _InitialAvatar(name: widget.name, size: widget.size),
                 ),
               ),
             ),
@@ -156,14 +164,38 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
                   shape: BoxShape.circle,
                   color: scheme.primary,
                 ),
-                child: Icon(
-                  Icons.edit,
-                  size: 12,
-                  color: scheme.onPrimary,
-                ),
+                child: Icon(Icons.edit, size: 12, color: scheme.onPrimary),
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _InitialAvatar extends StatelessWidget {
+  const _InitialAvatar({required this.name, required this.size});
+
+  final String? name;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final parts = (name ?? '').trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty);
+    final initials = parts.isEmpty ? '?' : parts.take(2).map((p) => p[0].toUpperCase()).join();
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      color: scheme.primaryContainer,
+      child: Text(
+        initials,
+        style: TextStyle(
+          color: scheme.onPrimaryContainer,
+          fontWeight: FontWeight.w700,
+          fontSize: size * 0.32,
         ),
       ),
     );

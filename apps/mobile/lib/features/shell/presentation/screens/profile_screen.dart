@@ -75,7 +75,7 @@ class ProfileScreen extends StatelessWidget {
                             const SizedBox(height: 2),
                             Text(
                               themeScope?.themeMode == ThemeMode.system
-                                  ? 'Mengikuti sistem'
+                                  ? 'Mengikuti sistem · ${isDark ? 'gelap' : 'terang'}'
                                   : isDark
                                   ? 'Nyaman untuk patroli malam'
                                   : 'Lebih jelas di siang hari',
@@ -299,7 +299,7 @@ class _UserHeader extends StatelessWidget {
     final glass = GlassColors.of(context);
     return Column(
       children: [
-        ProfileAvatar(userId: user?.id),
+        ProfileAvatar(userId: user?.id, name: user?.name),
         const SizedBox(height: 10),
         Text(
           user?.name ?? 'Pengguna',

@@ -19,7 +19,7 @@ class RoundHistoryDetailScreen extends StatefulWidget {
 
   final RoundHistoryEntry round;
   final Future<List<RoundCheckpointEntry>> Function(String sessionId)
-      loadCheckpoints;
+  loadCheckpoints;
 
   @override
   State<RoundHistoryDetailScreen> createState() =>
@@ -60,7 +60,7 @@ class _RoundHistoryDetailScreenState extends State<RoundHistoryDetailScreen> {
             PageHeader(
               title: 'Detail Putaran',
               subtitle:
-                  '${round.routeName} · ${when == null ? '-' : DateFormat('dd MMM yyyy, HH:mm').format(when.toLocal())}',
+                  '${round.routeName} · ${when == null ? '-' : DateFormat('dd MMM yyyy, HH:mm', 'id_ID').format(when.toLocal())}',
             ),
             Expanded(
               child: FutureBuilder<List<RoundCheckpointEntry>>(
@@ -69,7 +69,8 @@ class _RoundHistoryDetailScreenState extends State<RoundHistoryDetailScreen> {
                   if (snapshot.connectionState != ConnectionState.done) {
                     return const Center(child: CircularProgressIndicator());
                   }
-                  final entries = snapshot.data ?? const <RoundCheckpointEntry>[];
+                  final entries =
+                      snapshot.data ?? const <RoundCheckpointEntry>[];
                   if (entries.isEmpty) {
                     return Center(
                       child: Padding(
@@ -137,7 +138,8 @@ class _CheckpointRow extends StatelessWidget {
           ),
           const SizedBox(height: 2),
           Text(
-            DateFormat('dd MMM yyyy, HH:mm:ss').format(entry.occurredAt.toLocal()),
+            DateFormat('dd MMM yyyy, HH:mm:ss', 'id_ID')
+                .format(entry.occurredAt.toLocal()),
             style: TextStyle(color: glass.textMuted, fontSize: 10.5),
           ),
           if ((entry.photoPath ?? entry.selfiePath) != null) ...[

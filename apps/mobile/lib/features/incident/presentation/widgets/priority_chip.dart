@@ -20,14 +20,21 @@ class PriorityChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final glass = GlassColors.of(context);
-    final color = _color ?? glass.textSecondary;
+    final isUrgent =
+        label.toUpperCase().contains('URGENT') ||
+        label.toLowerCase().contains('darurat');
+    final color = _color ?? (isUrgent ? glass.danger : glass.textSecondary);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: _color?.withValues(alpha: 0.12) ?? glass.card,
+        color: (_color ?? (isUrgent ? glass.danger : null))
+                ?.withValues(alpha: 0.12) ??
+            glass.card,
         borderRadius: BorderRadius.circular(6),
         border: Border.all(
-          color: _color?.withValues(alpha: 0.28) ?? glass.border,
+          color: (_color ?? (isUrgent ? glass.danger : null))
+                  ?.withValues(alpha: 0.28) ??
+              glass.border,
         ),
       ),
       child: Row(
