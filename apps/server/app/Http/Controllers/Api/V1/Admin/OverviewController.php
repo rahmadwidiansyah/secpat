@@ -67,7 +67,7 @@ class OverviewController extends Controller
             ->get();
 
         $urgentQuery = Incident::query()
-            ->with(['priority:id,code'])
+            ->with(['priority:id,code', 'reporter:id,name'])
             ->whereIn('status', ['submitted', 'verified', 'in_progress'])
             ->whereHas('priority', fn ($query) => $query->where('broadcast_to_on_duty', true))
             ->withCount([
@@ -133,6 +133,8 @@ class OverviewController extends Controller
                         'title' => $incident->title,
                         'priority' => $incident->priority?->code,
                         'received_at_server' => $incident->received_at_server,
+                        'reporter_name' => $incident->reporter?->name,
+                        'reporter_user_id' => $incident->reporter_user_id,
                         'recipients_total' => $incident->recipients_count,
                         'recipients_acknowledged' => $incident->recipients_acknowledged_count,
                     ])->values(),

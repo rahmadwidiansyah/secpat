@@ -28,6 +28,8 @@ const error = ref<string | null>(null);
 const listStatus = ref('');
 const query = ref('');
 const lastUpdated = ref<Date | null>(null);
+const page = ref(1);
+const pageSize = 20;
 let refreshTimer: ReturnType<typeof setInterval> | undefined;
 
 async function load(silent = false) {
@@ -84,6 +86,25 @@ const filteredIncidents = computed(() => {
   });
 });
 
+const totalPages = computed(() => Math.max(1, Math.ceil(filteredIncidents.value.length / pageSize)));
+const pagedIncidents = computed(() => {
+  const start = (page.value - 1) * pageSize;
+  return filteredIncidents.value.slice(start, start + pageSize);
+});
+
+const groupedIncidents = computed(() => {
+  const groups = new Map<string, Incident[]>();
+  for (const incident of pagedIncidents.value) {
+    const key = incident.received_at_server
+      ? new Date(incident.received_at_server).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+      : 'Tanggal tidak diketahui';
+    const list = groups.get(key) ?? [];
+    list.push(incident);
+    groups.set(key, list);
+  }
+  return [...groups.entries()].map(([label, items]) => ({ label, items }));
+});
+
 function firstImagePath(i: Incident): string | null {
   const att = i.attachments?.find(
     (a) => a.media?.mime_type?.startsWith('image/') && a.media.download_path,
@@ -94,18 +115,18 @@ function firstImagePath(i: Incident): string | null {
 function resetFilters() {
   listStatus.value = '';
   query.value = '';
+  page.value = 1;
+}
+
+function setStatusFilter(value: string) {
+  listStatus.value = value;
+  page.value = 1;
 }
 </script>
 
 <template>
   <main>
-    <PageTopbar title="Insiden" subtitle="Ringkasan triage dan tindak lanjut">
-      <template #actions>
-        <span class="urgent-count badge" :class="urgentCount > 0 ? 'badge-red' : 'badge-neutral'">
-          <strong>{{ urgentCount }}</strong> Urgent aktif
-        </span>
-      </template>
-    </PageTopbar>
+    <PageTopbar title="Insiden" subtitle="Ringkasan triage dan tindak lanjut" />
 
     <section class="incident-stats" aria-label="Ringkasan insiden">
       <div class="stat-card card" :class="{ alert: urgentCount > 0 }">
@@ -131,7 +152,7 @@ function resetFilters() {
         <div class="incident-toolbar">
           <label class="status-filter">
             <span class="visually-hidden">Filter status insiden</span>
-            <select v-model="listStatus" class="status-select" aria-label="Filter status insiden">
+            <select v-model="listStatus" class="status-select" aria-label="Filter status insiden" @change="page = 1">
               <option v-for="f in STATUS_FILTERS" :key="f.value || 'all'" :value="f.value">
                 {{ f.label }} ({{ countFor(f.value) }})
               </option>
@@ -144,6 +165,7 @@ function resetFilters() {
               type="search"
               placeholder="Cari judul, nomor, pelapor…"
               aria-label="Cari insiden"
+              @input="page = 1"
             />
           </label>
           <div class="toolbar-right">
@@ -170,55 +192,63 @@ function resetFilters() {
           message="Tidak ada insiden yang cocok dengan filter ini."
         />
         <div v-else>
-          <RouterLink v-for="i in filteredIncidents" :key="i.id" class="triage-item" :to="`/incidents/${i.id}`">
-            <div class="triage-left">
-              <div
-                class="triage-bar"
-                :class="{
-                  urgent: i.priority?.code === 'urgent',
-                  important: i.priority?.code === 'high',
-                }"
-              />
-              <AuthorizedImage
-                v-if="firstImagePath(i)"
-                :path="firstImagePath(i)"
-                :alt="i.title"
-                class="triage-thumb"
-              />
-              <div class="triage-body">
-                <span class="mono triage-code">{{ i.report_number || 'Belum bernomor' }}</span>
-                <strong class="triage-title">{{ i.title }}</strong>
-                <span class="triage-guard">
-                  {{ i.reporter?.name || 'Pelapor tidak diketahui' }}
-                  <template v-if="i.received_at_server"> · {{ formatDateTime(i.received_at_server) }}</template>
-                  <template v-if="i.category"> · {{ i.category.name }}</template>
-                  <template v-else-if="i.room"> · {{ i.room.name }}</template>
-                </span>
+          <section v-for="group in groupedIncidents" :key="group.label" class="incident-group">
+            <h2 class="group-title">{{ group.label }}</h2>
+            <RouterLink v-for="i in group.items" :key="i.id" class="triage-item" :to="`/incidents/${i.id}`">
+              <div class="triage-left">
+                <div
+                  class="triage-bar"
+                  :class="{
+                    urgent: i.priority?.code === 'urgent',
+                    important: i.priority?.code === 'high',
+                  }"
+                />
+                <AuthorizedImage
+                  v-if="firstImagePath(i)"
+                  :path="firstImagePath(i)"
+                  :alt="i.title"
+                  class="triage-thumb"
+                />
+                <div class="triage-body">
+                  <span class="mono triage-code">{{ i.report_number || 'Belum bernomor' }}</span>
+                  <strong class="triage-title">{{ i.title }}</strong>
+                  <span class="triage-guard">
+                    {{ i.reporter?.name || 'Pelapor tidak diketahui' }}
+                    <template v-if="i.received_at_server"> · {{ formatDateTime(i.received_at_server) }}</template>
+                    <template v-if="i.category"> · {{ i.category.name }}</template>
+                    <template v-else-if="i.room"> · {{ i.room.name }}</template>
+                  </span>
+                </div>
               </div>
-            </div>
-            <span class="triage-badges">
-              <span
-                v-if="i.priority?.code === 'urgent' || i.priority?.code === 'high'"
-                class="badge"
-                :class="statusBadgeClass(i.priority?.code)"
-              >
-                {{ i.priority?.name }}
+              <span class="triage-badges">
+                <span
+                  v-if="i.priority?.code === 'urgent' || i.priority?.code === 'high'"
+                  class="badge"
+                  :class="statusBadgeClass(i.priority?.code)"
+                >
+                  {{ i.priority?.name }}
+                </span>
+                <span
+                  v-if="(i.recipients_total ?? 0) > 0"
+                  class="badge badge-blue"
+                >
+                  Konfirmasi {{ i.recipients_acknowledged ?? 0 }}/{{ i.recipients_total }}
+                </span>
+                <span
+                  v-else-if="i.priority?.code === 'urgent'"
+                  class="badge badge-red no-recipient"
+                >
+                  Tidak ada penerima
+                </span>
+                <span class="badge" :class="statusBadgeClass(i.status)">{{ formatStatusLabel(i.status) }}</span>
               </span>
-              <span
-                v-if="(i.recipients_total ?? 0) > 0"
-                class="badge badge-blue"
-              >
-                Konfirmasi {{ i.recipients_acknowledged ?? 0 }}/{{ i.recipients_total }}
-              </span>
-              <span
-                v-else-if="i.priority?.code === 'urgent'"
-                class="badge badge-red no-recipient"
-              >
-                Tidak ada penerima
-              </span>
-              <span class="badge" :class="statusBadgeClass(i.status)">{{ formatStatusLabel(i.status) }}</span>
-            </span>
-          </RouterLink>
+            </RouterLink>
+          </section>
+          <div v-if="totalPages > 1" class="pager" aria-label="Paginasi insiden">
+            <button type="button" class="secondary" :disabled="page <= 1" @click="page -= 1">Sebelumnya</button>
+            <span class="meta">Halaman {{ page }} / {{ totalPages }} ({{ filteredIncidents.length }} insiden)</span>
+            <button type="button" class="secondary" :disabled="page >= totalPages" @click="page += 1">Berikutnya</button>
+          </div>
         </div>
       </div>
     </section>
@@ -297,6 +327,23 @@ function resetFilters() {
   color: #fff;
   border-color: var(--sem-red);
   font-weight: 700;
+}
+.incident-group + .incident-group { border-top: 1px solid var(--divider-color); }
+.group-title {
+  margin: 0;
+  padding: 10px 14px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: capitalize;
+}
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--divider-color);
 }
 @media (max-width: 900px) {
   .incident-toolbar {

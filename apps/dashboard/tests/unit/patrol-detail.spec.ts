@@ -98,7 +98,7 @@ describe('PatrolDetailPage contract', () => {
 
   it('summarises metrics, filters each section, and jumps between sections from attention links', () => {
     for (const token of [
-      'Checkpoint dikunjungi',
+      'checkpoint dikunjungi',
       'Verifikasi wajah',
       'window.print',
       'Cetak ringkasan',

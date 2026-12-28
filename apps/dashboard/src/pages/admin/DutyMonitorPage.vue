@@ -140,9 +140,9 @@ const personnelRows = computed<PersonnelRow[]>(() => {
         : 'Sedang bertugas · presence tidak segar';
       if (!online) attentionReason = 'Perlu perhatian: sedang bertugas tetapi offline';
     } else if (online) {
-      statusLabel = 'Online, belum mulai tugas';
+      statusLabel = 'Belum mulai tugas';
     } else if (presence) {
-      statusLabel = 'Offline, belum mulai tugas';
+      statusLabel = 'Belum mulai tugas';
     }
 
     const routes = duty?.assignment?.routes ?? [];

@@ -16,7 +16,7 @@ describe('duty & patrol monitor and modal contracts', () => {
     expect(dutyPage).toContain('row.device_name');
     expect(dutyPage).toContain('Aktivitas terakhir');
     expect(dutyPage).toContain('formatDateTime(row.lastActivityAt)');
-    expect(dutyPage).toContain('Online, belum mulai tugas');
+    expect(dutyPage).toContain('Belum mulai tugas');
     expect(dutyPage).toContain('Sedang bertugas · presence tidak segar');
     expect(dutyPage).toContain('Konteks tugas belum tersedia');
     expect(dutyPage).toContain('Personel & Tugas');
