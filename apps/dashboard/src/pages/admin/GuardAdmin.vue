@@ -4,12 +4,15 @@ import { KeyRound, Plus, Search } from '@lucide/vue';
 import * as admin from '../../api/admin';
 import { formatStatusLabel, statusBadgeClass } from '../../lib/status';
 import { watchMessageToast } from '../../composables/useToast';
+import { useAuthStore } from '../../stores/auth';
 import PageTopbar from '../../components/layout/PageTopbar.vue';
 import ModalDialog from '../../components/ui/ModalDialog.vue';
 import ConfirmDialog from '../../components/state/ConfirmDialog.vue';
 import EmptyState from '../../components/state/EmptyState.vue';
 import ErrorState from '../../components/state/ErrorState.vue';
 import LoadingState from '../../components/state/LoadingState.vue';
+
+const auth = useAuthStore();
 
 type Guard = {
   id: string;
@@ -103,7 +106,7 @@ onMounted(load);
 
 function startCreate() {
   editor.value = null;
-  form.value = blankForm();
+  form.value = { ...blankForm(), role: 'guard' };
   message.value = null;
   messageError.value = false;
 }
@@ -328,7 +331,8 @@ async function deactivate() {
               v-if="guard.status === 'active'"
               type="button"
               class="danger"
-              :disabled="submitting"
+              :disabled="submitting || auth.user?.id === guard.id"
+              :title="auth.user?.id === guard.id ? 'Akun sendiri tidak bisa dinonaktifkan dari sini' : undefined"
               @click="deactivateTarget = guard"
             >
               Nonaktifkan
@@ -406,11 +410,13 @@ async function deactivate() {
           <div class="form-grid-2">
             <label class="form-field">
               Role akun
-              <select v-model="form.role">
+              <select v-model="form.role" :disabled="!editor">
                 <option value="guard">Security</option>
-                <option value="supervisor">Admin</option>
+                <option v-if="editor" value="supervisor">Admin</option>
               </select>
-              <span class="field-help">Security menjalankan patroli; Admin mengelola data dan jadwal</span>
+              <span class="field-help">
+                {{ editor ? 'Role Admin dikelola terpisah; akun baru dibatasi ke Security.' : 'Akun baru dibatasi ke Security (petugas patroli).' }}
+              </span>
             </label>
             <label class="form-field">
               Status

@@ -75,6 +75,7 @@ type AssignmentSummary = {
   status: string;
   execution_status?: string;
   execution_label?: string;
+  outside_window?: boolean;
   target_met?: boolean;
   total_target?: number;
   total_completed?: number;
@@ -839,9 +840,12 @@ async function doCancelAssignment() {
                     <strong>{{ a.guard_user?.name ?? 'Satpam' }}</strong>
                     <span v-if="a.guard_user?.username" class="meta">{{ a.guard_user.username }}</span>
                   </div>
-                  <span :class="['badge', executionStatusBadgeClass(a.execution_status)]">
-                    {{ executionLabel(a) }}
-                  </span>
+                  <div class="assignment-badges">
+                    <span :class="['badge', executionStatusBadgeClass(a.execution_status)]">
+                      {{ executionLabel(a) }}
+                    </span>
+                    <span v-if="a.outside_window" class="badge badge-amber">Di luar jam shift</span>
+                  </div>
                 </div>
                 <div v-if="!(a.routes?.length)" class="field-help">Belum ada rute pada penugasan ini.</div>
                 <div v-else class="assignment-routes">

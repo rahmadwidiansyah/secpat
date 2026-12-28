@@ -658,8 +658,12 @@ async function removeCheckpoint(row: Checkpoint) {
             <span class="chip-row">
               <span v-if="row.requires_photo" class="badge badge-blue">Foto wajib</span>
               <span v-if="row.gps_required" class="status-chip warn">GPS wajib</span>
+              <span v-else class="status-chip danger">GPS tidak wajib</span>
               <span v-if="row.selfie_eligible" class="badge badge-amber">Selfie diizinkan</span>
             </span>
+            <p v-if="!row.gps_required" class="meta gps-warning">
+              Peringatan: QR bisa dipindai dari mana saja tanpa validasi lokasi.
+            </p>
           </div>
         </div>
         <div class="checkpoint-side">

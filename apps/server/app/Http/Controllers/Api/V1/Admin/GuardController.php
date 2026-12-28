@@ -58,7 +58,8 @@ class GuardController extends Controller
             'role' => ['nullable', Rule::enum(UserRole::class)],
         ]);
 
-        $role = isset($data['role']) ? UserRole::from($data['role']) : UserRole::Guard;
+        // Akun baru dari menu Akun dibatasi ke Security.
+        $role = UserRole::Guard;
 
         $result = DB::transaction(function () use ($data, $role) {
             $user = User::create([
@@ -116,7 +117,32 @@ class GuardController extends Controller
             'role' => ['sometimes', Rule::enum(UserRole::class)],
         ]);
 
+        // Pembatasan role dari menu Akun: tidak menaikkan ke Admin.
+        if (($data['role'] ?? null) === UserRole::Supervisor->value) {
+            abort(422, 'ROLE_NOT_ALLOWED');
+        }
+
         $before = $guard->only(['name', 'username', 'email', 'phone', 'status', 'role']);
+
+        $newStatus = $data['status'] ?? $guard->status->value;
+        $newRole = $data['role'] ?? $guard->role->value;
+        $willBeActiveSupervisor = $newRole === UserRole::Supervisor->value && $newStatus === UserStatus::Active->value;
+        $isActiveSupervisor = $guard->role === UserRole::Supervisor && $guard->status === UserStatus::Active;
+
+        if ($request->user()?->id === $guard->id && $newStatus !== UserStatus::Active->value) {
+            abort(422, 'CANNOT_DEACTIVATE_SELF');
+        }
+
+        if ($isActiveSupervisor && ! $willBeActiveSupervisor) {
+            $otherActiveAdmins = User::query()
+                ->where('role', UserRole::Supervisor)
+                ->where('status', UserStatus::Active)
+                ->where('id', '!=', $guard->id)
+                ->count();
+            if ($otherActiveAdmins === 0) {
+                abort(422, 'LAST_ACTIVE_ADMIN');
+            }
+        }
 
         DB::transaction(function () use ($guard, $data) {
             $guard->fill(array_intersect_key($data, array_flip(['name', 'username', 'email', 'phone', 'status', 'role'])))->save();
@@ -159,9 +185,24 @@ class GuardController extends Controller
         ]);
     }
 
-    public function destroy(User $guard): JsonResponse
+    public function destroy(Request $request, User $guard): JsonResponse
     {
         $this->ensureGuard($guard);
+
+        if ($request->user()?->id === $guard->id) {
+            abort(422, 'CANNOT_DEACTIVATE_SELF');
+        }
+
+        if ($guard->role === UserRole::Supervisor && $guard->status === UserStatus::Active) {
+            $otherActiveAdmins = User::query()
+                ->where('role', UserRole::Supervisor)
+                ->where('status', UserStatus::Active)
+                ->where('id', '!=', $guard->id)
+                ->count();
+            if ($otherActiveAdmins === 0) {
+                abort(422, 'LAST_ACTIVE_ADMIN');
+            }
+        }
 
         DB::transaction(function () use ($guard) {
             $guard->forceFill(['status' => UserStatus::Inactive])->save();

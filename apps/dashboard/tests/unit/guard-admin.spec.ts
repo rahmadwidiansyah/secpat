@@ -22,7 +22,7 @@ describe('GuardAdmin contract', () => {
       'Identitas akun',
       'Password awal',
       'Kepegawaian &amp; akses',
-      'Security menjalankan patroli; Admin mengelola data dan jadwal',
+      'Akun baru dibatasi ke Security',
       "input:not([type='checkbox'])",
     ]) {
       expect(page).toContain(token);
