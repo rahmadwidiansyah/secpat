@@ -248,8 +248,12 @@ class AssignmentProgressService
             // The shift is over but the duty is still open: surface rounds that
             // were never done instead of a permanent "on duty" state.
             if ($deadline !== null && $now->greaterThan($deadline) && ! $targetMet) {
+                if ($sessions->where('status', 'in_progress')->isNotEmpty()) {
+                    return 'patrolling';
+                }
+
                 $hasProgress = $sessions
-                    ->whereIn('status', ['completed', 'in_progress'])
+                    ->whereIn('status', ['completed'])
                     ->isNotEmpty();
 
                 return $hasProgress ? 'incomplete' : 'not_patrolled';

@@ -58,12 +58,19 @@ class UpdateInspection {
 
 /// Gateway native Android: versi terpasang, inspeksi APK, izin pemasangan,
 /// dan pembukaan pemasang sistem.
+class DeviceModelInfo {
+  const DeviceModelInfo({this.manufacturer, this.model});
+  final String? manufacturer;
+  final String? model;
+}
+
 abstract interface class UpdatePlatform {
   Future<AppVersionInfo> getCurrentVersion();
   Future<UpdateInspection> inspectApk(String path);
   Future<bool> canRequestPackageInstalls();
   Future<void> openInstallPermissionSettings();
   Future<bool> installApk(String path);
+  Future<DeviceModelInfo> getDeviceModel();
 }
 
 class MethodChannelUpdatePlatform implements UpdatePlatform {
@@ -122,5 +129,16 @@ class MethodChannelUpdatePlatform implements UpdatePlatform {
   Future<bool> installApk(String path) async {
     return await _channel.invokeMethod<bool>('installApk', {'path': path}) ??
         false;
+  }
+
+  @override
+  Future<DeviceModelInfo> getDeviceModel() async {
+    final result = await _channel.invokeMethod<Object?>('getDeviceInfo');
+    if (result is! Map) return const DeviceModelInfo();
+    final map = Map<Object?, Object?>.from(result);
+    return DeviceModelInfo(
+      manufacturer: map['manufacturer'] as String?,
+      model: map['model'] as String?,
+    );
   }
 }

@@ -40,7 +40,7 @@ export const TVRI_BUILDINGS: SiteBuilding[] = [
   { id: 'POS_SATPAM', name: 'Pos Satpam Gerbang', sub: 'Dua Pos Kiri-Kanan Jalan Gerbang Masuk Selatan', x: -14.0, y: 247.0, w: 23.8, d: 27.4, h: 16, style: 'guard', parts: [{ x: 16.8, y: 230.5, w: 23.8, d: 27.4, h: 16 }] },
   { id: 'PARKIR_GERBANG', name: 'Parkir Kecil Gerbang', sub: 'Area Parkir Kecil Sisi Kiri Pos Satpam', x: -38.5, y: 226.1, w: 16.9, d: 30.7, h: 2, style: 'parking' },
   { id: 'MUSHOLA', name: 'Mushola', sub: 'Mushola Kompleks (Sebelah Kiri Parkir Kecil)', x: -68.1, y: 226.8, w: 34.0, d: 34.0, h: 24, style: 'mushola' },
-  { id: 'PARKIR_SELATAN', name: 'Parkir Selatan GPO', sub: 'Area Parkir Sebelah Kiri Mushola', x: -103.9, y: 211.8, w: 32.6, d: 14.5, h: 2, style: 'parking' },
+  { id: 'PARKIR_SELATAN', name: 'Parkir Selatan Mushola', sub: 'Area Parkir Sebelah Kiri Mushola', x: -103.9, y: 211.8, w: 32.6, d: 14.5, h: 2, style: 'parking' },
   { id: 'PARKIR_BARAT', name: 'Parkir Samping Studio', sub: 'Area Parkir Barat Studio (Dekat Tower Pemancar)', x: -96.3, y: 69.3, w: 29.8, d: 17.4, h: 2, style: 'parking' },
   { id: 'PARKIR_BELAKANG_GPO', name: 'Parkir Belakang GPO', sub: 'Area Parkir Sisi Barat Luar Jalan GPO', x: -156.6, y: 151.7, w: 15.2, d: 66.6, h: 2, style: 'parking' },
   { id: 'GEDUNG_3', name: 'Gedung 3', sub: 'Gedung Tambahan Barat Studio', x: -41.4, y: -67.6, w: 25.3, d: 24.6, h: 16, style: 'office' },

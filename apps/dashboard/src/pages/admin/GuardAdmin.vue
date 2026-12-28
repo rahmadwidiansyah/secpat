@@ -403,7 +403,7 @@ async function deactivate() {
               <input v-model="form.employee_number" required placeholder="Contoh: EMP-001" />
             </label>
             <label class="form-field">
-              Tanggal mulai kerja
+              Tanggal mulai kerja (dd/mm/yyyy)
               <input v-model="form.hired_at" type="date" />
             </label>
           </div>

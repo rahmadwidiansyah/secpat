@@ -5,6 +5,7 @@ import 'package:secpat_mobile/core/network/api_client.dart';
 import 'package:secpat_mobile/core/security/secure_storage.dart';
 import 'package:secpat_mobile/features/auth/domain/entities/auth_result.dart';
 import 'package:secpat_mobile/features/auth/domain/entities/user.dart';
+import 'package:secpat_mobile/features/update/data/update_platform.dart';
 
 abstract class AuthRemoteDataSource {
   Future<AuthResult> login(String username, String password);
@@ -35,15 +36,35 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
   Future<AuthResult> login(String username, String password) async {
     try {
       final deviceUuid = await _apiClient.getOrCreateDeviceUuid();
+      final platform = Platform.isAndroid ? 'android' : 'ios';
+      var deviceName = 'TVRI Security';
+      String? appVersion;
+      try {
+        final updatePlatform = MethodChannelUpdatePlatform();
+        final version = await updatePlatform.getCurrentVersion();
+        appVersion = version.versionName;
+        final model = await updatePlatform.getDeviceModel();
+        final label = [model.manufacturer, model.model]
+            .whereType<String>()
+            .map((e) => e.trim())
+            .where((e) => e.isNotEmpty)
+            .join(' ');
+        if (label.isNotEmpty) {
+          deviceName = label;
+        }
+      } catch (_) {
+        // Best-effort; login must still work.
+      }
 
       final response = await _apiClient.post('/api/v1/auth/login', data: {
         'login': username,
         'password': password,
-        'device_name': 'TVRI Security',
+        'device_name': deviceName,
         'device': {
           'device_uuid': deviceUuid,
-          'device_name': 'TVRI Security',
-          'platform': Platform.isAndroid ? 'android' : 'ios',
+          'device_name': deviceName,
+          'platform': platform,
+          'app_version': appVersion,
         },
       });
 

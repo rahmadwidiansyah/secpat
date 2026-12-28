@@ -63,7 +63,7 @@ const hour = computed(() => (props.modelValue.includes('T') ? Number(props.model
 const minute = computed(() => (props.modelValue.includes('T') ? Number(props.modelValue.slice(14, 16)) : Number(props.defaultTime.split(':')[1] ?? 0)));
 const hourText = computed(() => hourDraft.value ?? formatTime24(hour.value, minute.value).slice(0, 2));
 const minuteText = computed(() => minuteDraft.value ?? formatTime24(hour.value, minute.value).slice(3, 5));
-const triggerLabel = computed(() => formatDateTimeField(props.modelValue, props.withTime) || props.placeholder || 'Pilih tanggal');
+const triggerLabel = computed(() => formatDateTimeField(props.modelValue, props.withTime) || props.placeholder || (props.withTime ? 'Pilih tanggal & jam' : 'Pilih tanggal'));
 const grid = computed(() => monthGrid(viewMonth.value.year, viewMonth.value.month));
 const monthLabel = computed(() =>
   new Date(viewMonth.value.year, viewMonth.value.month, 1).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' }),

@@ -123,6 +123,16 @@ class MainActivity : FlutterActivity() {
                             )
                         }
                     }
+                    "getDeviceInfo" -> {
+                        result.success(
+                            mapOf(
+                                "manufacturer" to Build.MANUFACTURER,
+                                "model" to Build.MODEL,
+                                "brand" to Build.BRAND,
+                                "device" to Build.DEVICE,
+                            ),
+                        )
+                    }
                     "inspectApk" -> {
                         val path = call.argument<String>("path")
                         if (path.isNullOrBlank()) {
