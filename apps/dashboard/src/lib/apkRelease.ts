@@ -8,8 +8,8 @@ export const APK_RELEASE_API_URL =
   'https://api.github.com/repos/rahmadwidiansyah/secpat/releases/latest';
 
 export const FALLBACK_APK_RELEASE: ApkRelease = {
-  tag: 'v0.5.1',
-  url: 'https://github.com/rahmadwidiansyah/secpat/releases/download/v0.5.1/tvri-security-android-universal.apk',
+  tag: 'v0.5.2',
+  url: 'https://github.com/rahmadwidiansyah/secpat/releases/download/v0.5.2/tvri-security-android-universal.apk',
   publishedAt: null,
 };
 

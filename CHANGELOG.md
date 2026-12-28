@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.5.2](https://github.com/rahmadwidiansyah/secpat/compare/v0.5.1...v0.5.2) (2026-12-28)
+
+### Perbaikan bug
+
+* **mobile:** handle sos recipient count and emergency fallback ([0cfd154](https://github.com/rahmadwidiansyah/secpat/commit/0cfd154b2d16bd0a946ca1e3d3456573ec87822d))
+* **security:** add ip backstop for api auth sos rate limits ([9806f2a](https://github.com/rahmadwidiansyah/secpat/commit/9806f2a4fd269ed10881ab0eb20b31a4c6bebf45))
+* **security:** isolate api auth and sos rate limits ([fa0d5a5](https://github.com/rahmadwidiansyah/secpat/commit/fa0d5a50b3616a94587fc1df23f5ff1e5f45c413))
+* **sos:** re-alert repeated sos with cooldown and recipient reset ([8ea9dc2](https://github.com/rahmadwidiansyah/secpat/commit/8ea9dc2e95104aee4348364639b87b41e6c24c4d))
+
+### Pengujian
+
+* **mobile:** stabilize task history date filter test ([6ea8232](https://github.com/rahmadwidiansyah/secpat/commit/6ea82321efeea607ab270278e24b55bf8f2da8fa))
+
+### CI
+
+* add required checks before release ([c9911fc](https://github.com/rahmadwidiansyah/secpat/commit/c9911fc88c42457332fe6cf85deea0cb5515654c))
+* create laravel cache directories before composer install ([638fd0d](https://github.com/rahmadwidiansyah/secpat/commit/638fd0d7519b77122ed70496ba86378e61911443))
+* use php 8.4 for server checks ([72164c1](https://github.com/rahmadwidiansyah/secpat/commit/72164c1372d347f07b817cd7f85ffdd4a9bdaff5))
+
 ## [0.5.1](https://github.com/rahmadwidiansyah/secpat/compare/v0.5.0...v0.5.1) (2026-12-28)
 
 ### Perbaikan bug
