@@ -11,6 +11,7 @@ import 'package:secpat_mobile/core/notifications/fcm_service.dart';
 import 'package:secpat_mobile/core/notifications/incident_deep_links.dart';
 import 'package:secpat_mobile/core/notifications/urgent_alarm.dart';
 import 'package:secpat_mobile/core/notifications/urgent_alert.dart';
+import 'package:secpat_mobile/core/notifications/urgent_push_bridge.dart';
 import 'package:secpat_mobile/features/incident/presentation/screens/incident_feed_screen.dart';
 import 'package:secpat_mobile/core/database/app_database.dart' hide SyncState;
 import 'package:secpat_mobile/core/network/api_client.dart';
@@ -133,6 +134,7 @@ class _SecPatAppState extends State<SecPatApp> {
   FcmService? _fcmService;
   final UrgentAlarm _urgentAlarm = UrgentAlarm();
   final IncidentDeepLinks _incidentDeepLinks = IncidentDeepLinks();
+  final UrgentPushBridge _urgentPushBridge = UrgentPushBridge();
   late final UrgentAlert _urgentAlert = UrgentAlert(
     navigatorKey: _navigatorKey,
     startSound: () => _urgentAlarm.start(),
@@ -430,11 +432,24 @@ class _SecPatAppState extends State<SecPatApp> {
         final deviceUuid = await apiClient.getOrCreateDeviceUuid();
         await apiClient.post(
           '/api/v1/devices/fcm-token',
-          data: {'device_uuid': deviceUuid, 'fcm_token': token},
+          data: {
+            'device_uuid': deviceUuid,
+            'fcm_token': token,
+            'supports_native_urgent_push': true,
+          },
         );
       },
     );
     unawaited(_fcmService!.init());
+    unawaited(
+      _urgentPushBridge.start(
+        onOpenIncident: (incidentId) {
+          _urgentAlert.dismiss();
+          _incidentDeepLinks.open(incidentId);
+          _incidentBloc.add(const RefreshUrgentIncidents());
+        },
+      ),
+    );
 
     // Update check berjalan setelah frame pertama dan tidak pernah memblokir
     // startup; kegagalan native/jaringan diabaikan (offline-first).
@@ -533,6 +548,7 @@ class _SecPatAppState extends State<SecPatApp> {
     _patrolSyncSubscription?.cancel();
     _incidentSyncSubscription?.cancel();
     _urgentAlert.dismiss();
+    _urgentPushBridge.dispose();
     unawaited(_fcmService?.dispose());
     unawaited(_incidentDeepLinks.dispose());
     _connectivitySyncBinder?.stop();

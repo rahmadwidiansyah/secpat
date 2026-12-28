@@ -73,8 +73,16 @@ android {
     }
 }
 
+val firebaseSdkVersion =
+    (rootProject.findProject(":firebase_core")?.properties?.get("FirebaseSDKVersion") as? String)
+        ?: "35.2.0"
+
 dependencies {
     implementation("androidx.core:core:1.13.1")
+    // SecPatFirebaseMessagingService memakai kelas Firebase Messaging yang
+    // masih `implementation` di plugin firebase_messaging; samakan BOM-nya.
+    implementation(platform("com.google.firebase:firebase-bom:$firebaseSdkVersion"))
+    implementation("com.google.firebase:firebase-messaging")
 }
 
 kotlin {

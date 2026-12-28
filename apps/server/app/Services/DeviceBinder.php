@@ -109,6 +109,9 @@ final class DeviceBinder
             'public_key' => $data['public_key'] ?? $device->public_key,
             'key_fingerprint' => $data['key_fingerprint'] ?? $device->key_fingerprint,
             'status' => DeviceStatus::Active,
+            // A fresh bind may come from an APK without native urgent action
+            // handlers; the current client opts back in with its token upload.
+            'supports_native_urgent_push' => false,
             'registered_at' => $device->registered_at ?? now(),
             'last_seen_at' => now(),
             'revoked_at' => null,

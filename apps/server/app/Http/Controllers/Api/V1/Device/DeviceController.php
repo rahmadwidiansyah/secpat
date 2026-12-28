@@ -54,6 +54,7 @@ class DeviceController extends Controller
         $data = $request->validate([
             'device_uuid' => ['required', 'uuid'],
             'fcm_token' => ['required', 'string'],
+            'supports_native_urgent_push' => ['sometimes', 'boolean'],
         ]);
 
         $device = Device::where('user_id', $request->user()->id)
@@ -61,10 +62,16 @@ class DeviceController extends Controller
             ->where('status', DeviceStatus::Active)
             ->firstOrFail();
 
-        $device->forceFill([
+        $updates = [
             'fcm_token' => $data['fcm_token'],
             'last_seen_at' => now(),
-        ])->save();
+        ];
+
+        if (array_key_exists('supports_native_urgent_push', $data)) {
+            $updates['supports_native_urgent_push'] = (bool) $data['supports_native_urgent_push'];
+        }
+
+        $device->forceFill($updates)->save();
 
         return response()->json(['message' => 'FCM token updated.']);
     }

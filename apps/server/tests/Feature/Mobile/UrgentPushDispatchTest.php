@@ -22,7 +22,10 @@ class UrgentPushDispatchTest extends MobileTestCase
         $dutyId = $this->startDuty($token, $assignment->id);
 
         [$reachableGuard, $reachableDevice] = $this->guardWithDevice();
-        $reachableDevice->forceFill(['fcm_token' => 'tok-ok'])->save();
+        $reachableDevice->forceFill([
+            'fcm_token' => 'tok-ok',
+            'supports_native_urgent_push' => true,
+        ])->save();
         $this->startDutyFor($reachableGuard, $this->publishedAssignment($reachableGuard)['assignment']->id);
 
         [$deadGuard, $deadDevice] = $this->guardWithDevice();
@@ -41,12 +44,12 @@ class UrgentPushDispatchTest extends MobileTestCase
 
         $sender = new class implements PushSender
         {
-            /** @var list<string> */
-            public array $sent = [];
+            /** @var list<PushMessage> */
+            public array $messages = [];
 
             public function send(PushMessage $message): ?string
             {
-                $this->sent[] = $message->token;
+                $this->messages[] = $message;
 
                 if ($message->token === 'tok-dead') {
                     throw new PushDeliveryException(404, 'UNREGISTERED');
@@ -58,7 +61,12 @@ class UrgentPushDispatchTest extends MobileTestCase
 
         (new DispatchUrgentIncidentPush($incidentId))->handle($sender);
 
-        $this->assertSame(['tok-ok', 'tok-dead'], $sender->sent);
+        $this->assertSame(
+            ['tok-ok', 'tok-dead'],
+            array_map(fn (PushMessage $message) => $message->token, $sender->messages),
+        );
+        $this->assertTrue($sender->messages[0]->dataOnly);
+        $this->assertFalse($sender->messages[1]->dataOnly);
         $this->assertDatabaseHas('incident_recipients', [
             'incident_id' => $incidentId,
             'user_id' => $reachableGuard->id,

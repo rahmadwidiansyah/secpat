@@ -14,5 +14,6 @@ final readonly class PushMessage
         public array $data = [],
         public bool $highPriority = true,
         public bool $urgent = false,
+        public bool $dataOnly = false,
     ) {}
 }
