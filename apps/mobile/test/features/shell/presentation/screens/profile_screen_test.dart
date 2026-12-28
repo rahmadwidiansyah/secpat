@@ -8,6 +8,7 @@ import 'package:secpat_mobile/core/theme/theme_mode_scope.dart';
 import 'package:secpat_mobile/core/widgets/primitives.dart';
 import 'package:secpat_mobile/features/auth/domain/entities/user.dart';
 import 'package:secpat_mobile/features/auth/presentation/bloc/auth_bloc.dart';
+import 'package:secpat_mobile/features/auth/presentation/bloc/auth_event.dart';
 import 'package:secpat_mobile/features/auth/presentation/bloc/auth_state.dart';
 import 'package:secpat_mobile/features/shell/presentation/screens/profile_screen.dart';
 import 'package:secpat_mobile/features/update/data/update_service.dart';
@@ -168,6 +169,11 @@ void main() {
       );
       await tester.pump();
 
+      await tester.scrollUntilVisible(
+        find.text('Cek Pembaruan'),
+        120,
+        scrollable: find.byType(Scrollable),
+      );
       expect(find.text('Cek Pembaruan'), findsOneWidget);
       expect(find.text('Versi 0.2.2 • ketuk untuk memeriksa'), findsOneWidget);
 
@@ -209,6 +215,11 @@ void main() {
     );
     await tester.pump();
 
+    await tester.scrollUntilVisible(
+      find.text('Cek Pembaruan'),
+      120,
+      scrollable: find.byType(Scrollable),
+    );
     await tester.tap(find.text('Cek Pembaruan'));
     await tester.pumpAndSettle();
 
@@ -242,6 +253,11 @@ void main() {
     );
     await tester.pump();
 
+    await tester.scrollUntilVisible(
+      find.text('Cek Pembaruan'),
+      120,
+      scrollable: find.byType(Scrollable),
+    );
     await tester.tap(find.text('Cek Pembaruan'));
     await tester.pumpAndSettle();
 
@@ -249,5 +265,36 @@ void main() {
       find.text('Tidak dapat terhubung ke server pembaruan.'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('tombol keluar tetap terlihat dan berfungsi di layar pendek', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 480);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final authBloc = _MockAuthBloc();
+    whenListen(
+      authBloc,
+      const Stream<AuthState>.empty(),
+      initialState: const Authenticated(user: user),
+    );
+
+    await tester.pumpWidget(
+      BlocProvider<AuthBloc>.value(
+        value: authBloc,
+        child: MaterialApp(
+          theme: buildAppTheme(Brightness.dark),
+          home: const ProfileScreen(),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Keluar').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('Keluar'));
+    verify(() => authBloc.add(const LogoutRequested())).called(1);
   });
 }

@@ -766,8 +766,9 @@ class _QrScannerScreenState extends State<QrScannerScreen>
                                   children: [
                                     for (final option
                                         in findingUrgencyLabels.entries)
-                                      ChoiceChip(
-                                        label: Text(option.value),
+                                      FindingUrgencyChip(
+                                        urgency: option.key,
+                                        label: option.value,
                                         selected:
                                             urgencies[item.itemKey] ==
                                                 option.key,

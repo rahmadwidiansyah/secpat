@@ -13,6 +13,8 @@ IdentityHeader header({
   String? dutyStatusLabel,
   String? patrolStatusLabel,
   String? checkpointLabel = '2/4',
+  int urgentCount = 0,
+  VoidCallback? onUrgentTap,
 }) =>
     IdentityHeader(
       name: 'Budi',
@@ -21,7 +23,8 @@ IdentityHeader header({
       dutyStatusLabel: dutyStatusLabel,
       patrolStatusLabel: patrolStatusLabel,
       checkpointLabel: checkpointLabel,
-      urgentCount: 0,
+      urgentCount: urgentCount,
+      onUrgentTap: onUrgentTap,
       onOpenDrawer: () {},
       onSyncTap: () {},
     );
@@ -85,6 +88,25 @@ void main() {
 
     expect(find.text('Security'), findsOneWidget);
     expect(find.text('guard'), findsNothing);
+  });
+
+  testWidgets('badge darurat dapat diketuk untuk membuka filter darurat', (
+    tester,
+  ) async {
+    var taps = 0;
+    await tester.pumpWidget(
+      wrap(
+        header(
+          presenceOnline: true,
+          urgentCount: 2,
+          onUrgentTap: () => taps++,
+        ),
+      ),
+    );
+
+    expect(find.text('2'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('header-urgent-badge')));
+    expect(taps, 1);
   });
 
   testWidgets('role supervisor ditampilkan sebagai Admin', (tester) async {

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:secpat_mobile/core/utils/indonesian_date.dart';
 import 'package:secpat_mobile/core/theme/app_theme.dart';
 import 'package:secpat_mobile/core/widgets/app_date_picker.dart';
 import 'package:secpat_mobile/core/widgets/feature_empty_state.dart';
@@ -189,7 +189,7 @@ class _DateFilter extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    DateFormat('dd MMM yyyy', 'id_ID').format(selectedDate),
+                    formatIndonesianDate(selectedDate),
                     style: TextStyle(
                       color: glass.textPrimary,
                       fontSize: 14,
@@ -301,7 +301,7 @@ class _ScheduleTile extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            '${entry.shiftName} · ${DateFormat('dd MMM yyyy', 'id_ID').format(entry.windowStartAt.toLocal())}',
+            '${entry.shiftName} · ${formatIndonesianDate(entry.windowStartAt.toLocal())}',
             style: TextStyle(color: glass.textSecondary, fontSize: 11.5),
           ),
           if (entry.routes.isEmpty)
@@ -385,7 +385,7 @@ class _RoundTile extends StatelessWidget {
                 Text(
                   when == null
                       ? '-'
-                      : DateFormat('dd MMM yyyy, HH:mm', 'id_ID').format(when.toLocal()),
+                      : formatIndonesianDate(when.toLocal(), pattern: 'dd MMM yyyy, HH:mm'),
                   style: TextStyle(color: glass.textSecondary, fontSize: 11.5),
                 ),
                 Text(

@@ -11,7 +11,7 @@ import 'package:secpat_mobile/core/notifications/fcm_service.dart';
 import 'package:secpat_mobile/core/notifications/incident_deep_links.dart';
 import 'package:secpat_mobile/core/notifications/urgent_alarm.dart';
 import 'package:secpat_mobile/core/notifications/urgent_alert.dart';
-import 'package:secpat_mobile/features/incident/presentation/screens/urgent_inbox_screen.dart';
+import 'package:secpat_mobile/features/incident/presentation/screens/incident_feed_screen.dart';
 import 'package:secpat_mobile/core/database/app_database.dart' hide SyncState;
 import 'package:secpat_mobile/core/network/api_client.dart';
 import 'package:secpat_mobile/core/security/secure_storage.dart';
@@ -145,7 +145,9 @@ class _SecPatAppState extends State<SecPatApp> {
         if (context != null) {
           Navigator.of(context).push(
             MaterialPageRoute<void>(
-              builder: (_) => const UrgentInboxScreen(),
+              builder: (_) => const IncidentFeedScreen(
+                initialFilter: IncidentFilter.urgent,
+              ),
             ),
           );
         }

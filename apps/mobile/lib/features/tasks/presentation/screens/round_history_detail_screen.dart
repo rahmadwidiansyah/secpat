@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:secpat_mobile/core/utils/indonesian_date.dart';
 import 'package:secpat_mobile/core/theme/app_theme.dart';
 import 'package:secpat_mobile/core/widgets/glass_card.dart';
 import 'package:secpat_mobile/core/widgets/page_header.dart';
@@ -60,7 +60,7 @@ class _RoundHistoryDetailScreenState extends State<RoundHistoryDetailScreen> {
             PageHeader(
               title: 'Detail Putaran',
               subtitle:
-                  '${round.routeName} · ${when == null ? '-' : DateFormat('dd MMM yyyy, HH:mm', 'id_ID').format(when.toLocal())}',
+                  '${round.routeName} · ${when == null ? '-' : formatIndonesianDate(when.toLocal(), pattern: 'dd MMM yyyy, HH:mm')}',
             ),
             Expanded(
               child: FutureBuilder<List<RoundCheckpointEntry>>(
@@ -138,8 +138,7 @@ class _CheckpointRow extends StatelessWidget {
           ),
           const SizedBox(height: 2),
           Text(
-            DateFormat('dd MMM yyyy, HH:mm:ss', 'id_ID')
-                .format(entry.occurredAt.toLocal()),
+            formatIndonesianDate(entry.occurredAt.toLocal(), pattern: 'dd MMM yyyy, HH:mm:ss'),
             style: TextStyle(color: glass.textMuted, fontSize: 10.5),
           ),
           if ((entry.photoPath ?? entry.selfiePath) != null) ...[

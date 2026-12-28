@@ -168,8 +168,6 @@ class MainDrawer extends StatelessWidget {
                 onTap: () => onOpenPage?.call('Zona & Posko')),
             entry(Icons.notifications_outlined, 'Notifikasi',
                 onTap: () => onOpenPage?.call('Notifikasi')),
-            entry(Icons.inbox_outlined, 'Inbox Darurat',
-                onTap: () => onOpenLegacy(2)),
             entry(Icons.insights_outlined, 'Rekap Kinerja',
                 onTap: () => onOpenPage?.call('Rekap Kinerja')),
             entry(Icons.flag_outlined, 'Target & Pencapaian',

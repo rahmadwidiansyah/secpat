@@ -25,7 +25,6 @@ import '../../../recap/domain/performance_recap.dart';
 import '../../../recap/presentation/screens/recap_screen.dart';
 import '../../../recap/presentation/screens/targets_screen.dart';
 import '../../../site/presentation/screens/site_hub_screen.dart';
-import '../../../incident/presentation/screens/urgent_inbox_screen.dart';
 import '../../../map/data/site_map_repository.dart';
 import '../../../map/data/satellite_tile_loader.dart';
 import '../../../map/domain/map_models.dart';
@@ -306,11 +305,15 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   void _openLegacy(int index) {
     final screen = switch (index) {
       1 => const IncidentFeedScreen(),
-      2 => const UrgentInboxScreen(),
+      2 => const IncidentFeedScreen(initialFilter: IncidentFilter.urgent),
       3 => const ProfileScreen(),
       _ => const DutyHomeScreen(),
     };
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
+  }
+
+  void _openUrgentIncidents() {
+    _push(const IncidentFeedScreen(initialFilter: IncidentFilter.urgent));
   }
 
   Future<void> _openPage(String title) async {
@@ -911,6 +914,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                           ? null
                           : '$done/$required',
                       urgentCount: incidentState.urgentIncidents.length,
+                      onUrgentTap: _openUrgentIncidents,
                       syncIndicator: indicator,
                       onOpenDrawer: () =>
                           _scaffoldKey.currentState?.openDrawer(),

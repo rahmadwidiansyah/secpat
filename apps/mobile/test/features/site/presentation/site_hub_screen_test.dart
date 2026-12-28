@@ -30,8 +30,10 @@ void main() {
     ));
 
     expect(find.text('TVRI Stasiun Jawa Tengah'), findsOneWidget);
-    expect(find.text('Lantai 1'), findsOneWidget);
-    expect(find.text('2 checkpoint'), findsOneWidget);
+    expect(find.text('Lantai 1 · 2 checkpoint'), findsOneWidget);
+    expect(find.text('Lantai 2 · 1 checkpoint'), findsOneWidget);
+    expect(find.text('Lantai 1'), findsNothing);
+    expect(find.text('2 checkpoint'), findsNothing);
     expect(find.text('Adat istiadat'), findsNothing);
   });
 }

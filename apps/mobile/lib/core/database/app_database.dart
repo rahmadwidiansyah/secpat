@@ -777,7 +777,15 @@ class AppDatabase extends _$AppDatabase {
         }
 
         if (from < 12) {
-          await m.addColumn(incidents, incidents.reporterName);
+          final tables = (await customSelect(
+            "SELECT name FROM sqlite_master WHERE type = 'table'",
+          ).get())
+              .map((row) => row.data['name']?.toString())
+              .whereType<String>()
+              .toSet();
+          if (tables.contains('incidents')) {
+            await m.addColumn(incidents, incidents.reporterName);
+          }
         }
       },
     );

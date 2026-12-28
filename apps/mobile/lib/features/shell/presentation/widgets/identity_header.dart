@@ -17,6 +17,7 @@ class IdentityHeader extends StatelessWidget {
     required this.presenceOnline,
     this.checkpointLabel,
     required this.urgentCount,
+    this.onUrgentTap,
     required this.onOpenDrawer,
     required this.onSyncTap,
     this.dutyStatusLabel,
@@ -32,6 +33,7 @@ class IdentityHeader extends StatelessWidget {
   final String? patrolStatusLabel;
   final String? checkpointLabel;
   final int urgentCount;
+  final VoidCallback? onUrgentTap;
   final VoidCallback onOpenDrawer;
   final VoidCallback onSyncTap;
   final String? userId;
@@ -159,19 +161,30 @@ class IdentityHeader extends StatelessWidget {
           ),
           _SyncButton(indicator: syncIndicator, onTap: onSyncTap, glass: glass),
           if (urgentCount > 0)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                color: glass.dangerBg,
+            Tooltip(
+              message: 'Lihat laporan darurat',
+              child: InkWell(
+                key: const ValueKey('header-urgent-badge'),
+                onTap: onUrgentTap,
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: glass.dangerBorder),
-              ),
-              child: Text(
-                '$urgentCount',
-                style: TextStyle(
-                  color: glass.danger,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: glass.dangerBg,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: glass.dangerBorder),
+                  ),
+                  child: Text(
+                    '$urgentCount',
+                    style: TextStyle(
+                      color: glass.danger,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
               ),
             ),

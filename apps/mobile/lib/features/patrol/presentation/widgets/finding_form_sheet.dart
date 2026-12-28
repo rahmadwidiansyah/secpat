@@ -30,6 +30,39 @@ const findingUrgencyLabels = <String, String>{
   'urgent': 'Darurat',
 };
 
+/// Urgency option chip; `urgent` stands out in the danger palette.
+class FindingUrgencyChip extends StatelessWidget {
+  const FindingUrgencyChip({
+    super.key,
+    required this.urgency,
+    required this.label,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final String urgency;
+  final String label;
+  final bool selected;
+  final ValueChanged<bool> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final glass = GlassColors.of(context);
+    final urgent = urgency == 'urgent';
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      onSelected: onSelected,
+      selectedColor: urgent ? glass.dangerBg : null,
+      side: urgent ? BorderSide(color: glass.dangerBorder) : null,
+      labelStyle: urgent
+          ? TextStyle(color: glass.danger, fontWeight: FontWeight.w700)
+          : null,
+      checkmarkColor: urgent ? glass.danger : null,
+    );
+  }
+}
+
 /// Bottom sheet form to record a light finding. Returns null when cancelled.
 Future<FindingDraft?> showFindingFormSheet(
   BuildContext context, {
@@ -173,8 +206,9 @@ Future<FindingDraft?> showFindingFormSheet(
                             spacing: 8,
                             children: [
                               for (final entry in findingUrgencyLabels.entries)
-                                ChoiceChip(
-                                  label: Text(entry.value),
+                                FindingUrgencyChip(
+                                  urgency: entry.key,
+                                  label: entry.value,
                                   selected: urgency == entry.key,
                                   onSelected: (_) =>
                                       setSheetState(() => urgency = entry.key),

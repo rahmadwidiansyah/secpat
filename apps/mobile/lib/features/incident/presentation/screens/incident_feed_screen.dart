@@ -1,12 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/emergency/sos_action.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/glass_card.dart';
 import '../../../../core/widgets/page_header.dart';
 import '../../domain/entities/incident.dart';
 import '../../domain/incident_status.dart';
 import '../../domain/repositories/incident_repository.dart';
+import '../bloc/incident_bloc.dart' hide IncidentStatus;
 import '../widgets/incident_detail_sheet.dart';
 import '../widgets/incident_detail_error.dart';
 import '../widgets/incident_status_pill.dart';
@@ -46,18 +50,22 @@ List<Incident> applyIncidentFilter(
   }
 }
 
-/// All incident reports with filter pills. When the remote load fails it shows
-/// whatever the local cache returns and says so.
+/// Unified incident page: all reports, urgent inbox, and SOS in one place.
+/// Remote loads fall back to the local cache and say so.
 class IncidentFeedScreen extends StatefulWidget {
   const IncidentFeedScreen({
     super.key,
+    this.initialFilter = IncidentFilter.all,
     this.loadIncidents,
     this.loadCachedIncidents,
+    this.loadUrgentPriorityIds,
     this.urgentPriorityIds = const {},
   });
 
+  final IncidentFilter initialFilter;
   final Future<List<Incident>> Function()? loadIncidents;
   final Future<List<Incident>> Function()? loadCachedIncidents;
+  final Future<Set<String>> Function()? loadUrgentPriorityIds;
   final Set<String> urgentPriorityIds;
 
   @override
@@ -65,15 +73,99 @@ class IncidentFeedScreen extends StatefulWidget {
 }
 
 class _IncidentFeedScreenState extends State<IncidentFeedScreen> {
-  IncidentFilter _filter = IncidentFilter.all;
+  late IncidentFilter _filter;
   List<Incident>? _items;
   bool _fromCache = false;
   bool _loading = true;
+  Set<String> _urgentPriorityIds = const {};
+  bool _contextLoaded = false;
+  IncidentBloc? _bloc;
+  StreamSubscription<IncidentState>? _blocSub;
+  List<Incident> _urgentFromBloc = const [];
 
   @override
   void initState() {
     super.initState();
-    _load();
+    _filter = widget.initialFilter;
+    _urgentPriorityIds = {...widget.urgentPriorityIds};
+    unawaited(_load());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_contextLoaded) return;
+    _contextLoaded = true;
+
+    final bloc = _maybeIncidentBloc();
+    if (bloc != null) {
+      _bloc = bloc;
+      try {
+        _urgentFromBloc = bloc.state.urgentIncidents;
+      } catch (_) {
+        _urgentFromBloc = const [];
+      }
+      _blocSub = bloc.stream.listen((state) {
+        if (!mounted) return;
+        setState(() => _urgentFromBloc = state.urgentIncidents);
+      });
+      bloc.add(const LoadUrgentIncidents());
+    }
+    unawaited(_loadUrgentPriorityIds());
+  }
+
+  @override
+  void dispose() {
+    _blocSub?.cancel();
+    super.dispose();
+  }
+
+  IncidentBloc? _maybeIncidentBloc() {
+    try {
+      return context.read<IncidentBloc>();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _loadUrgentPriorityIds() async {
+    try {
+      final Set<String> ids;
+      if (widget.loadUrgentPriorityIds != null) {
+        ids = await widget.loadUrgentPriorityIds!();
+      } else {
+        final priorities = await context
+            .read<IncidentRepository>()
+            .getPriorities();
+        ids = priorities
+            .where((priority) => priority.code == 'urgent')
+            .map((priority) => priority.id)
+            .toSet();
+      }
+      if (!mounted) return;
+      setState(() {
+        _urgentPriorityIds = {..._urgentPriorityIds, ...ids};
+      });
+    } catch (_) {
+      // Prioritas belum tersedia lokal; id dari inbox darurat tetap dipakai.
+    }
+  }
+
+  Set<String> get _effectiveUrgentIds => {
+    ..._urgentPriorityIds,
+    for (final incident in _urgentFromBloc)
+      if (incident.priorityId != null) incident.priorityId!,
+  };
+
+  List<Incident> get _mergedItems {
+    final byId = <String, Incident>{};
+    for (final incident in _items ?? const <Incident>[]) {
+      byId[incident.id] = incident;
+    }
+    for (final incident in _urgentFromBloc) {
+      byId[incident.id] = incident;
+    }
+    return byId.values.toList(growable: false);
   }
 
   Future<void> _load() async {
@@ -89,9 +181,22 @@ class _IncidentFeedScreenState extends State<IncidentFeedScreen> {
         _loading = false;
       });
     } catch (_) {
-      final cached = widget.loadCachedIncidents == null
-          ? const <Incident>[]
-          : await widget.loadCachedIncidents!();
+      List<Incident> cached;
+      if (widget.loadCachedIncidents != null) {
+        try {
+          cached = await widget.loadCachedIncidents!();
+        } catch (_) {
+          cached = const <Incident>[];
+        }
+      } else {
+        try {
+          cached = await context
+              .read<IncidentRepository>()
+              .getIncidentHistory();
+        } catch (_) {
+          cached = const <Incident>[];
+        }
+      }
       if (!mounted) return;
       setState(() {
         _items = cached;
@@ -101,13 +206,26 @@ class _IncidentFeedScreenState extends State<IncidentFeedScreen> {
     }
   }
 
+  Future<void> _refresh() async {
+    _bloc?.add(const RefreshUrgentIncidents());
+    await Future.wait([_load(), _loadUrgentPriorityIds()]);
+  }
+
+  String _emptyLabel(IncidentFilter filter) => switch (filter) {
+    IncidentFilter.all => 'Belum ada laporan insiden.',
+    IncidentFilter.urgent => 'Tidak ada laporan darurat.',
+    IncidentFilter.inProgress => 'Tidak ada laporan yang sedang diproses.',
+    IncidentFilter.resolved => 'Belum ada laporan yang selesai.',
+  };
+
   @override
   Widget build(BuildContext context) {
     final glass = GlassColors.of(context);
+    final urgentIds = _effectiveUrgentIds;
     final filtered = applyIncidentFilter(
-      _items ?? const [],
+      _mergedItems,
       _filter,
-      urgentPriorityIds: widget.urgentPriorityIds,
+      urgentPriorityIds: urgentIds,
     );
 
     return Scaffold(
@@ -116,9 +234,16 @@ class _IncidentFeedScreenState extends State<IncidentFeedScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const PageHeader(
+            PageHeader(
               title: 'Semua Laporan Insiden',
-              subtitle: 'Laporan insiden yang dapat Anda lihat',
+              subtitle: 'Laporan insiden & darurat yang dapat Anda lihat',
+              actions: [
+                OutlinedButton.icon(
+                  onPressed: () => showSosAction(context),
+                  icon: const Icon(Icons.phone_in_talk, size: 16),
+                  label: const Text('SOS'),
+                ),
+              ],
             ),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -171,24 +296,39 @@ class _IncidentFeedScreenState extends State<IncidentFeedScreen> {
                         style: TextStyle(color: glass.textMuted),
                       ),
                     )
-                  : filtered.isEmpty
-                  ? Center(
-                      child: Text(
-                        'Belum ada laporan insiden.',
-                        style: TextStyle(color: glass.textMuted),
-                      ),
-                    )
-                  : ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
-                      itemCount: filtered.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 8),
-                      itemBuilder: (context, index) => _IncidentCard(
-                        incident: filtered[index],
-                        isUrgent: widget.urgentPriorityIds.contains(
-                          filtered[index].priorityId,
-                        ),
-                        onTap: () => _openDetail(filtered[index]),
-                      ),
+                  : RefreshIndicator(
+                      onRefresh: _refresh,
+                      child: filtered.isEmpty
+                          ? ListView(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              padding: const EdgeInsets.all(24),
+                              children: [
+                                const SizedBox(height: 120),
+                                Center(
+                                  child: Text(
+                                    _emptyLabel(_filter),
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: glass.textMuted,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            )
+                          : ListView.separated(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+                              itemCount: filtered.length,
+                              separatorBuilder: (_, __) =>
+                                  const SizedBox(height: 8),
+                              itemBuilder: (context, index) => _IncidentCard(
+                                incident: filtered[index],
+                                isUrgent: urgentIds.contains(
+                                  filtered[index].priorityId,
+                                ),
+                                onTap: () => _openDetail(filtered[index]),
+                              ),
+                            ),
                     ),
             ),
           ],
@@ -209,17 +349,27 @@ class _IncidentFeedScreenState extends State<IncidentFeedScreen> {
         builder: (sheetContext) => IncidentDetailSheet(
           detail: detail,
           onClose: () => Navigator.of(sheetContext).maybePop(),
-          onAcknowledge: () async {
-            await repository.acknowledgeIncident(incident.id);
-            if (!mounted) return;
-            Navigator.of(sheetContext).maybePop();
-          },
+          onAcknowledge: () =>
+              unawaited(_acknowledgeIncident(incident.id, sheetContext)),
         ),
       );
     } catch (_) {
       if (!mounted) return;
       showIncidentDetailError(context, onRetry: () => _openDetail(incident));
     }
+  }
+
+  Future<void> _acknowledgeIncident(
+    String incidentId,
+    BuildContext sheetContext,
+  ) async {
+    final bloc = _bloc;
+    if (bloc != null) {
+      bloc.add(AcknowledgeIncident(incidentId));
+    } else {
+      await context.read<IncidentRepository>().acknowledgeIncident(incidentId);
+    }
+    if (sheetContext.mounted) Navigator.of(sheetContext).maybePop();
   }
 
   String _filterLabel(IncidentFilter filter) => switch (filter) {

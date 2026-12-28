@@ -19,6 +19,7 @@ import 'package:secpat_mobile/features/incident/data/repositories/sos_repository
 import 'package:secpat_mobile/features/incident/data/models/incident_detail.dart';
 import 'package:secpat_mobile/features/incident/domain/entities/incident.dart';
 import 'package:secpat_mobile/features/incident/domain/repositories/incident_repository.dart';
+import 'package:secpat_mobile/features/incident/presentation/screens/incident_feed_screen.dart';
 import 'package:secpat_mobile/features/incident/presentation/widgets/incident_detail_sheet.dart';
 import 'package:secpat_mobile/features/map/presentation/screens/map_tab.dart';
 import 'package:secpat_mobile/features/patrol/presentation/bloc/patrol_bloc.dart';
@@ -189,11 +190,52 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.text('Semua Laporan Insiden'), findsOneWidget);
+    expect(find.text('Inbox Darurat'), findsNothing);
     expect(find.text('Profil & Verifikasi Wajah'), findsOneWidget);
     expect(find.text('Jadwal & Tugas'), findsOneWidget);
     expect(find.text('Panggil Posko (SOS)'), findsOneWidget);
     expect(find.text('Security'), findsWidgets);
     expect(find.text('guard'), findsNothing);
+  });
+
+  testWidgets('badge darurat header membuka laporan filter Darurat', (
+    tester,
+  ) async {
+    final urgent = Incident(
+      id: 'inc-urgent',
+      reportNumber: 'INC-URGENT',
+      title: 'Kebakaran dapur',
+      description: 'Asap tebal',
+      status: 'submitted',
+      priorityId: 'priority-urgent',
+      reporterUserId: 'guard-1',
+      idempotencyKey: 'idem-urgent',
+    );
+    whenListen(
+      incidentBloc,
+      Stream<IncidentState>.value(
+        IncidentState(
+          status: IncidentStatus.loaded,
+          urgentIncidents: [urgent],
+        ),
+      ),
+      initialState: IncidentState(
+        status: IncidentStatus.loaded,
+        urgentIncidents: [urgent],
+      ),
+    );
+
+    await tester.pumpWidget(harness());
+    await tester.pump();
+
+    await tester.tap(find.byKey(const ValueKey('header-urgent-badge')));
+    await tester.pumpAndSettle();
+
+    final feed = tester.widget<IncidentFeedScreen>(
+      find.byType(IncidentFeedScreen),
+    );
+    expect(feed.initialFilter, IncidentFilter.urgent);
+    expect(find.text('Kebakaran dapur'), findsOneWidget);
   });
 
   testWidgets('Jadwal & Tugas membuka daftar per tanggal', (tester) async {
