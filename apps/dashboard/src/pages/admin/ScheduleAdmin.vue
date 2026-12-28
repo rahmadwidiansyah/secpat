@@ -41,7 +41,7 @@ type Shift = {
   is_active: boolean;
   routes?: ShiftRoute[];
 };
-type Guard = { id: string; name: string; username: string; status: string };
+type Guard = { id: string; name: string; username: string; status: string; role?: string };
 type RouteOption = { id: string; code: string; name: string; is_active?: boolean };
 type PatrolSessionBrief = {
   id: string;
@@ -265,7 +265,7 @@ const editingSchedule = computed(() => (editor.value !== false && editor.value !
 const selectedShift = computed(() => shifts.value.find((s) => s.id === form.value.shift_id));
 const shiftStart = computed(() => String(selectedShift.value?.starts_at ?? '08:00').slice(0, 5));
 const shiftEnd = computed(() => String(selectedShift.value?.ends_at ?? '17:00').slice(0, 5));
-const activeGuards = computed(() => guards.value.filter((g) => g.status === 'active'));
+const activeGuards = computed(() => guards.value.filter((g) => g.status === 'active' && g.role === 'guard'));
 
 const editableRoutes = computed(() => {
   const selectedIds = new Set(assignmentForm.value.routes.map((r) => r.route_id));

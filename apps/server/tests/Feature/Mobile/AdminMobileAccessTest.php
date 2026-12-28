@@ -121,10 +121,11 @@ class AdminMobileAccessTest extends MobileTestCase
         ]);
     }
 
-    public function test_schedule_and_incident_assignment_accept_active_admin_accounts(): void
+    public function test_schedule_assignment_rejects_admin_but_incident_assignment_still_accepts_admin(): void
     {
         [$supervisor, $supervisorToken] = $this->supervisorWithToken();
         $admin = $this->supervisor();
+        $guard = $this->guardUser();
 
         $building = Building::create(['code' => 'BLD-ADM', 'name' => 'Gedung Admin']);
         $zone = Zone::create(['building_id' => $building->id, 'code' => 'Z-ADM', 'name' => 'Zona Admin']);
@@ -150,27 +151,26 @@ class AdminMobileAccessTest extends MobileTestCase
             ],
         ])->assertCreated()->json('data.id');
 
+        // Patrol schedule assignment is Security-only.
         $this->withToken($supervisorToken)->postJson('/api/v1/admin/schedules', [
             'shift_id' => $shiftId,
             'duty_date' => now()->addDay()->toDateString(),
             'status' => 'published',
             'guard_user_ids' => [$admin->id],
-        ])
-            ->assertCreated()
-            ->assertJsonPath('data.assignments.0.guard_user_id', $admin->id);
+        ])->assertStatus(422)->assertJsonValidationErrors('guard_user_ids');
 
         $secondScheduleId = $this->withToken($supervisorToken)->postJson('/api/v1/admin/schedules', [
             'shift_id' => $shiftId,
             'duty_date' => now()->addDays(2)->toDateString(),
+            'status' => 'published',
+            'guard_user_ids' => [$guard->id],
         ])->assertCreated()->json('data.id');
 
         $this->withToken($supervisorToken)->postJson('/api/v1/admin/assignments', [
             'schedule_id' => $secondScheduleId,
             'guard_user_id' => $admin->id,
             'route_id' => $route->id,
-        ])
-            ->assertCreated()
-            ->assertJsonPath('data.guard_user_id', $admin->id);
+        ])->assertStatus(422)->assertJsonPath('code', 'INVALID_GUARD');
 
         $incidentId = $this->withToken($supervisorToken)
             ->postJson('/api/v1/incidents', ['title' => 'Insiden admin', 'description' => 'Uji penugasan admin'])

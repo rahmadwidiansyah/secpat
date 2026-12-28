@@ -410,13 +410,11 @@ async function deactivate() {
           <div class="form-grid-2">
             <label class="form-field">
               Role akun
-              <select v-model="form.role" :disabled="!editor">
+              <select v-model="form.role">
                 <option value="guard">Security</option>
-                <option v-if="editor" value="supervisor">Admin</option>
+                <option value="supervisor">Admin</option>
               </select>
-              <span class="field-help">
-                {{ editor ? 'Role Admin dikelola terpisah; akun baru dibatasi ke Security.' : 'Akun baru dibatasi ke Security (petugas patroli).' }}
-              </span>
+              <span class="field-help">Security menjalankan patroli; Admin mengelola data dan jadwal.</span>
             </label>
             <label class="form-field">
               Status

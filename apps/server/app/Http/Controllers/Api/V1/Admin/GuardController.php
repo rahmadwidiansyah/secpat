@@ -58,8 +58,7 @@ class GuardController extends Controller
             'role' => ['nullable', Rule::enum(UserRole::class)],
         ]);
 
-        // Akun baru dari menu Akun dibatasi ke Security.
-        $role = UserRole::Guard;
+        $role = isset($data['role']) ? UserRole::from($data['role']) : UserRole::Guard;
 
         $result = DB::transaction(function () use ($data, $role) {
             $user = User::create([
@@ -116,11 +115,6 @@ class GuardController extends Controller
             'status' => ['sometimes', Rule::enum(UserStatus::class)],
             'role' => ['sometimes', Rule::enum(UserRole::class)],
         ]);
-
-        // Pembatasan role dari menu Akun: tidak menaikkan ke Admin.
-        if (($data['role'] ?? null) === UserRole::Supervisor->value) {
-            abort(422, 'ROLE_NOT_ALLOWED');
-        }
 
         $before = $guard->only(['name', 'username', 'email', 'phone', 'status', 'role']);
 

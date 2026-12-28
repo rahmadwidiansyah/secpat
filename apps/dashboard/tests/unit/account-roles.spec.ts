@@ -6,10 +6,10 @@ const guardPage = readFileSync(resolve(process.cwd(), 'src/pages/admin/GuardAdmi
 const loginPage = readFileSync(resolve(process.cwd(), 'src/pages/LoginPage.vue'), 'utf8');
 
 describe('account role management', () => {
-  it('limits new account creation to Security while keeping role display', () => {
-    expect(guardPage).toContain('<option v-if="editor" value="supervisor">Admin</option>');
+  it('offers Admin and Security roles on create and edit and sends the role on create', () => {
+    expect(guardPage).toContain('<option value="supervisor">Admin</option>');
     expect(guardPage).toContain('<option value="guard">Security</option>');
-    expect(guardPage).toContain('Akun baru dibatasi ke Security');
+    expect(guardPage).not.toContain('Akun baru dibatasi ke Security');
     expect(guardPage).toContain('payload.role = form.value.role');
     expect(guardPage).toContain('Tambah Akun');
     expect(guardPage).toContain('Admin');

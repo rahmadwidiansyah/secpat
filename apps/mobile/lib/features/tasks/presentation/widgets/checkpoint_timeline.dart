@@ -87,6 +87,7 @@ class _CheckpointRow extends StatelessWidget {
     final glass = GlassColors.of(context);
     final titleColor = done ? glass.textMuted : glass.textPrimary;
     final secondaryColor = done ? glass.textMuted : glass.textSecondary;
+    final borderColor = isNext ? glass.accentBorder : glass.border;
     final backgroundColor = isNext ? glass.accentSoft : null;
 
     return GlassCard(
@@ -100,7 +101,10 @@ class _CheckpointRow extends StatelessWidget {
           child: Container(
             constraints: const BoxConstraints(minHeight: 48),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: isNext ? Border.all(color: borderColor) : null,
+            ),
             child: Row(
               children: [
                 Container(
