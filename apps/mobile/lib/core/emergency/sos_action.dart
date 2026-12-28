@@ -37,43 +37,67 @@ Future<void> showSosAction(BuildContext context) async {
     return;
   }
 
-  final confirmed = await showDialog<bool>(
+  final result = await showDialog<_SosSendResult>(
     context: context,
     builder: (dialogContext) {
       var sending = false;
+      String? error;
       return StatefulBuilder(
         builder: (dialogContext, setDialogState) => AlertDialog(
           title: const Text('Panggil Posko (SOS)'),
-          content: const Text(
-            'Alarm SOS akan dikirim ke posko dan petugas lain yang sedang siaga.',
+          content: Text(
+            error ??
+                'Alarm SOS akan dikirim ke posko dan petugas lain yang sedang siaga.',
           ),
           actions: [
+            if (error != null)
+              OutlinedButton.icon(
+                onPressed: sending
+                    ? null
+                    : () {
+                        Navigator.of(dialogContext).pop(
+                          _SosSendResult.callEmergency,
+                        );
+                      },
+                icon: const Icon(Icons.phone_in_talk, size: 18),
+                label: const Text('Telepon darurat'),
+              ),
             TextButton(
-              onPressed: sending
-                  ? null
-                  : () => Navigator.of(dialogContext).pop(false),
+              onPressed:
+                  sending ? null : () => Navigator.of(dialogContext).pop(null),
               child: const Text('Batal'),
             ),
             FilledButton(
               onPressed: sending
                   ? null
                   : () async {
-                      setDialogState(() => sending = true);
+                      setDialogState(() {
+                        sending = true;
+                        error = null;
+                      });
                       try {
-                        await repository.send();
-                        SosCooldown.markSent();
+                        final recipientCount = await repository.send();
                         if (!dialogContext.mounted) return;
-                        Navigator.of(dialogContext).pop(true);
+                        if (recipientCount == 0) {
+                          Navigator.of(dialogContext)
+                              .pop(_SosSendResult.noRecipients);
+                          return;
+                        }
+                        SosCooldown.markSent();
+                        Navigator.of(dialogContext).pop(
+                          recipientCount == null
+                              ? _SosSendResult.sentLegacy
+                              : _SosSendResult.sentWithRecipients(
+                                  recipientCount,
+                                ),
+                        );
                       } catch (_) {
                         if (!dialogContext.mounted) return;
-                        setDialogState(() => sending = false);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'SOS gagal dikirim. Periksa koneksi lalu coba lagi.',
-                            ),
-                          ),
-                        );
+                        setDialogState(() {
+                          sending = false;
+                          error =
+                              'SOS gagal dikirim. Periksa koneksi lalu coba lagi.';
+                        });
                       }
                     },
               child: Text(sending ? 'Mengirim...' : 'Kirim SOS'),
@@ -84,8 +108,60 @@ Future<void> showSosAction(BuildContext context) async {
     },
   );
 
-  if (!context.mounted || confirmed != true) return;
-  ScaffoldMessenger.of(context).showSnackBar(
-    const SnackBar(content: Text('SOS terkirim ke petugas yang siaga.')),
-  );
+  if (!context.mounted || result == null) return;
+
+  if (result.isCallEmergency) {
+    await EmergencyCallHelper().showAndCall(context);
+    return;
+  }
+
+  if (result.isNoRecipients) {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Tidak ada petugas yang menerima SOS'),
+        content: const Text(
+          'Tidak ada petugas siaga yang dapat menerima SOS saat ini. Hubungi darurat secara langsung.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Tutup'),
+          ),
+          FilledButton.icon(
+            onPressed: () {
+              Navigator.of(dialogContext).pop();
+              EmergencyCallHelper().showAndCall(context);
+            },
+            icon: const Icon(Icons.phone_in_talk, size: 18),
+            label: const Text('Telepon darurat'),
+          ),
+        ],
+      ),
+    );
+    return;
+  }
+
+  final message = result.recipientCount != null
+      ? 'SOS dikirim ke ${result.recipientCount} petugas.'
+      : 'SOS terkirim ke petugas yang siaga.';
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+}
+
+class _SosSendResult {
+  const _SosSendResult._({
+    this.recipientCount,
+    this.isNoRecipients = false,
+    this.isCallEmergency = false,
+  });
+
+  const _SosSendResult.sentWithRecipients(int count)
+      : this._(recipientCount: count);
+  static const sentLegacy = _SosSendResult._();
+  static const noRecipients = _SosSendResult._(isNoRecipients: true);
+  static const callEmergency = _SosSendResult._(isCallEmergency: true);
+
+  final int? recipientCount;
+  final bool isNoRecipients;
+  final bool isCallEmergency;
 }

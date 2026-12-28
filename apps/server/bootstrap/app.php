@@ -30,6 +30,24 @@ return Application::configure(basePath: dirname(__DIR__))
             $middleware->trustProxies(at: $trusted);
         }
 
+        // Jalankan throttle sebelum auth agar token acak/tidak sah tetap kena
+        // limit per-IP (auth default-nya mendahului throttle di priority).
+        // Pakai priority() penuh karena prependToPriorityList tidak memindahkan
+        // middleware yang sudah ada di daftar default.
+        $middleware->priority([
+            \Illuminate\Foundation\Http\Middleware\HandlePrecognitiveRequests::class,
+            \Illuminate\Cookie\Middleware\EncryptCookies::class,
+            \Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse::class,
+            \Illuminate\Session\Middleware\StartSession::class,
+            \Illuminate\View\Middleware\ShareErrorsFromSession::class,
+            \Illuminate\Routing\Middleware\ThrottleRequests::class,
+            \Illuminate\Routing\Middleware\ThrottleRequestsWithRedis::class,
+            \Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests::class,
+            \Illuminate\Contracts\Session\Middleware\AuthenticatesSessions::class,
+            \Illuminate\Routing\Middleware\SubstituteBindings::class,
+            \Illuminate\Auth\Middleware\Authorize::class,
+        ]);
+
         $middleware->alias([
             'active' => EnsureActiveUser::class,
             'role' => EnsureRole::class,
