@@ -114,8 +114,8 @@ onUnmounted(() => {
     </section>
 
     <form class="card filter-bar" @submit.prevent="load()">
-      <label class="filter-field">Dari<input v-model="filters.from" type="date" /></label>
-      <label class="filter-field">Sampai<input v-model="filters.to" type="date" /></label>
+      <label class="filter-field">Dari (dd/mm/yyyy)<input v-model="filters.from" type="date" /></label>
+      <label class="filter-field">Sampai (dd/mm/yyyy)<input v-model="filters.to" type="date" /></label>
       <label class="filter-field">
         Status
         <select v-model="filters.status">
@@ -171,8 +171,8 @@ onUnmounted(() => {
           <div class="session-body">
             <strong class="triage-title">{{ p.guard?.name ?? p.guard_user_id }}</strong>
             <span class="triage-guard">
-              <span class="mono">{{ p.route?.code ?? p.route_id }}</span>
-              <template v-if="p.route?.name"> · {{ p.route.name }}</template>
+              {{ p.route?.name ?? '-' }}
+              <template v-if="p.route?.code"> · <span class="mono route-code">{{ p.route.code }}</span></template>
               · Run {{ p.run_number }}
             </span>
             <span class="meta mono">

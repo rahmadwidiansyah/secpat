@@ -111,7 +111,6 @@ describe('PatrolDetailPage contract', () => {
       'eventQuery',
       'eventStatusFilter',
       'Ringkasan aktivitas',
-      'Jenis aktivitas',
       'Validasi event',
       'Event terakhir',
       'Menampilkan',

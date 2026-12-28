@@ -388,7 +388,7 @@ function actionTypeLabel(type: string): string {
             <div class="detail-heading">
               <div>
                 <small class="mono">{{ inc.report_number || 'Belum bernomor' }}</small>
-                <h1>{{ inc.title }}</h1>
+                <h1>{{ inc.title === 'SOS: butuh bantuan' ? ['SOS: butuh bantuan', inc.reporter?.name, inc.room?.name].filter(Boolean).join(' · ') : inc.title }}</h1>
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
                 <span class="badge" :class="statusBadgeClass(inc.priority?.code ?? 'neutral')">

@@ -112,6 +112,16 @@ function firstImagePath(i: Incident): string | null {
   return att?.media?.download_path ?? null;
 }
 
+function incidentTitle(i: Incident): string {
+  if (i.title === 'SOS: butuh bantuan') {
+    const parts = ['SOS: butuh bantuan'];
+    if (i.reporter?.name) parts.push(i.reporter.name);
+    if (i.room?.name) parts.push(i.room.name);
+    return parts.join(' · ');
+  }
+  return i.title;
+}
+
 function resetFilters() {
   listStatus.value = '';
   query.value = '';
@@ -211,7 +221,7 @@ function setStatusFilter(value: string) {
                 />
                 <div class="triage-body">
                   <span class="mono triage-code">{{ i.report_number || 'Belum bernomor' }}</span>
-                  <strong class="triage-title">{{ i.title }}</strong>
+                  <strong class="triage-title">{{ incidentTitle(i) }}</strong>
                   <span class="triage-guard">
                     {{ i.reporter?.name || 'Pelapor tidak diketahui' }}
                     <template v-if="i.received_at_server"> · {{ formatDateTime(i.received_at_server) }}</template>

@@ -808,8 +808,8 @@ function stepEvidence(delta: number) {
             <div class="guard-info">
               <h2>{{ session.guard?.name ?? session.guard_user_id }}</h2>
               <p class="meta guard-meta">
-                <span class="mono">{{ session.route?.code ?? '-' }}</span>
                 {{ session.route?.name ?? '-' }}
+                <template v-if="session.route?.code"> · <span class="mono route-code">{{ session.route.code }}</span></template>
                 <template v-if="session.run_number != null"> · Putaran {{ session.run_number }}</template>
               </p>
             </div>
@@ -1183,20 +1183,9 @@ function stepEvidence(delta: number) {
                   </div>
                   <strong class="evidence-caption">{{ evidenceTitle(item) }}</strong>
                   <div class="evidence-meta">
-                    <span class="mono">{{ formatDateTime(item.captured_at_device) }}</span>
+                    <span class="mono">{{ item.captured_at_device ? formatDateTime(item.captured_at_device) : 'Waktu tidak tercatat' }}</span>
                     <span class="mono">GPS {{ gpsLabel(item) }}</span>
                   </div>
-                  <button
-                    v-if="item.sha256"
-                    type="button"
-                    class="hash-row"
-                    title="Klik untuk menyalin SHA-256 lengkap"
-                    @click="copyHash(item.sha256)"
-                  >
-                    <span class="meta">SHA-256</span>
-                    <span class="mono">{{ copiedHash === item.sha256 ? 'Tersalin' : shortHash(item.sha256) }}</span>
-                    <Copy class="icon-xs" aria-hidden="true" />
-                  </button>
                   <div class="evidence-actions">
                     <button type="button" class="secondary compact-btn" @click="selectedEvidence = item">
                       <Maximize2 class="icon-xs" aria-hidden="true" /> Detail
@@ -1255,20 +1244,9 @@ function stepEvidence(delta: number) {
                   </div>
                   <strong class="evidence-caption">{{ item.caption || 'Bukti belum tertaut' }}</strong>
                   <div class="evidence-meta">
-                    <span class="mono">{{ formatDateTime(item.captured_at_device) }}</span>
+                    <span class="mono">{{ item.captured_at_device ? formatDateTime(item.captured_at_device) : 'Waktu tidak tercatat' }}</span>
                     <span class="mono">GPS {{ gpsLabel(item) }}</span>
                   </div>
-                  <button
-                    v-if="item.sha256"
-                    type="button"
-                    class="hash-row"
-                    title="Klik untuk menyalin SHA-256 lengkap"
-                    @click="copyHash(item.sha256)"
-                  >
-                    <span class="meta">SHA-256</span>
-                    <span class="mono">{{ copiedHash === item.sha256 ? 'Tersalin' : shortHash(item.sha256) }}</span>
-                    <Copy class="icon-xs" aria-hidden="true" />
-                  </button>
                   <div class="evidence-actions">
                     <button
                       type="button"
@@ -1307,10 +1285,6 @@ function stepEvidence(delta: number) {
               </div>
             </div>
             <dl class="audit-summary" aria-label="Ringkasan aktivitas">
-              <div>
-                <dt>Jenis aktivitas</dt>
-                <dd>{{ eventKindSummary }}</dd>
-              </div>
               <div>
                 <dt>Validasi event</dt>
                 <dd :class="{ 'audit-valid': session.events.length > 0 && flaggedEventCount === 0 }">
