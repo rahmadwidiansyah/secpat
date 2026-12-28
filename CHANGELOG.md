@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.5.0](https://github.com/rahmadwidiansyah/secpat/compare/v0.4.0...v0.5.0) (2026-12-28)
+
+### Fitur baru
+
+* **mobile:** add actionable background urgent notifications ([05367f2](https://github.com/rahmadwidiansyah/secpat/commit/05367f239063fe4a9de4053d177cdd4cfab7056f))
+
+### Perbaikan bug
+
+* address pre-merge config and assignment review ([4f6ca81](https://github.com/rahmadwidiansyah/secpat/commit/4f6ca81fb5ea54775426b8ed9a24cace246587c2))
+* **dashboard:** clean up config inconsistencies ([76de7ea](https://github.com/rahmadwidiansyah/secpat/commit/76de7ea910622730e4cd0db6d6ec5aa83714d8b7))
+* **dashboard:** clean up patrol detail and incident labels ([9b7daab](https://github.com/rahmadwidiansyah/secpat/commit/9b7daab7137a1ba8b51124e5b3c6a0737c127706))
+* **dashboard:** harden config access and patrol validity ([abf90bd](https://github.com/rahmadwidiansyah/secpat/commit/abf90bd99b037819115a6d9c0c255e8c9c68113c))
+* **dashboard:** improve UI UX accessibility and identity ([bde3099](https://github.com/rahmadwidiansyah/secpat/commit/bde30997d515af2ff7f20218fcc9cf341da8f870))
+* **dashboard:** reduce duplicate schedule actions ([eb21d4c](https://github.com/rahmadwidiansyah/secpat/commit/eb21d4c82a3168028668f0b5a1e7c07bdb2c33fd))
+* **dashboard:** simplify supervisor incident and patrol views ([54a2240](https://github.com/rahmadwidiansyah/secpat/commit/54a22409fdd9045ed6f6890d3066f03bcf80df31))
+* **dashboard:** surface urgent and patrol attention issues ([e80b0eb](https://github.com/rahmadwidiansyah/secpat/commit/e80b0eb4a6bb39d7862c3579592a21e5084d2ea6))
+* **mobile:** cache reporter name and align task and header status ([2532a9a](https://github.com/rahmadwidiansyah/secpat/commit/2532a9add8f07490313f7414d25f4f515f05dd3b))
+* **mobile:** improve recap, sync, notifications, and task status UI ([f7c894f](https://github.com/rahmadwidiansyah/secpat/commit/f7c894f1993a8c9c2ec796a3e27f2fbfc1868ebf))
+* **mobile:** polish profile, priority badge, and Indonesian dates ([8ab6c3c](https://github.com/rahmadwidiansyah/secpat/commit/8ab6c3c9d0678ae056c620d8c16805244afcefb6))
+* **mobile:** unify incident page and finish P2 polish ([70f58f2](https://github.com/rahmadwidiansyah/secpat/commit/70f58f2c69a20a5332d0a82148ef349381ce1b92))
+* **sos:** dedupe urgent alerts and throttle repeated sos ([fa7c200](https://github.com/rahmadwidiansyah/secpat/commit/fa7c2000e95a1f60efdf17f5de3972a77a195f9a))
+
+### Housekeeping
+
+* **mobile:** align default API base URL ([3f84cf7](https://github.com/rahmadwidiansyah/secpat/commit/3f84cf76556ad38a5736c3618c8439208072790e))
+
 ## [0.4.0](https://github.com/rahmadwidiansyah/secpat/compare/v0.3.1...v0.4.0) (2026-12-27)
 
 ### Fitur baru
