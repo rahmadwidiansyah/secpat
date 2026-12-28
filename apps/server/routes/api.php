@@ -76,7 +76,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         Route::middleware('role:guard,supervisor')->group(function () {
             Route::get('presence', [PresenceController::class, 'show']);
             Route::post('presence', [PresenceController::class, 'update']);
-            Route::post('sos', [SosController::class, 'store']);
+            // Rate limit SOS abuse; first request is never delayed.
+            Route::post('sos', [SosController::class, 'store'])->middleware('throttle:5,1');
 
             Route::post('duty-sessions/start', [DutySessionController::class, 'start']);
             Route::post('duty-sessions/{dutySession}/end', [DutySessionController::class, 'end']);
@@ -130,6 +131,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::put('settings/device-binding-policy', [AppSettingController::class, 'updateDeviceBindingPolicy']);
             Route::put('settings/building-name-overrides', [AppSettingController::class, 'updateBuildingNameOverrides']);
             Route::put('settings/presence-geofence', [AppSettingController::class, 'updatePresenceGeofence']);
+            Route::put('settings/patrol-alert-minutes', [AppSettingController::class, 'updatePatrolAlertMinutes']);
 
             Route::get('devices', [AdminDeviceController::class, 'index']);
             Route::delete('devices/{device}', [AdminDeviceController::class, 'revoke']);

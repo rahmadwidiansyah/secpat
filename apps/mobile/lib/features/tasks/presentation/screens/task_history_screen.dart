@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:secpat_mobile/core/utils/indonesian_date.dart';
 import 'package:secpat_mobile/core/theme/app_theme.dart';
 import 'package:secpat_mobile/core/widgets/app_date_picker.dart';
 import 'package:secpat_mobile/core/widgets/feature_empty_state.dart';
@@ -22,7 +22,7 @@ class TaskHistoryScreen extends StatefulWidget {
   final List<ScheduleTaskEntry> schedules;
   final List<RoundHistoryEntry> rounds;
   final Future<List<RoundCheckpointEntry>> Function(String sessionId)
-      loadRoundCheckpoints;
+  loadRoundCheckpoints;
 
   @override
   State<TaskHistoryScreen> createState() => _TaskHistoryScreenState();
@@ -37,10 +37,7 @@ class _TaskHistoryScreenState extends State<TaskHistoryScreen> {
   }
 
   Future<void> _pickDate() async {
-    final picked = await showAppDatePicker(
-      context,
-      initialDate: _selectedDate,
-    );
+    final picked = await showAppDatePicker(context, initialDate: _selectedDate);
     if (picked != null) {
       setState(() => _selectedDate = DateUtils.dateOnly(picked));
     }
@@ -185,10 +182,14 @@ class _DateFilter extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: Row(
                 children: [
-                  Icon(Icons.calendar_month_outlined, size: 18, color: glass.accentText),
+                  Icon(
+                    Icons.calendar_month_outlined,
+                    size: 18,
+                    color: glass.accentText,
+                  ),
                   const SizedBox(width: 8),
                   Text(
-                    DateFormat('dd MMM yyyy').format(selectedDate),
+                    formatIndonesianDate(selectedDate),
                     style: TextStyle(
                       color: glass.textPrimary,
                       fontSize: 14,
@@ -211,7 +212,11 @@ class _DateFilter extends StatelessWidget {
             spacing: 6,
             children: [
               _DayChip(label: 'Kemarin', onTap: onSelectYesterday),
-              _DayChip(label: 'Hari ini', onTap: onSelectToday, active: isToday),
+              _DayChip(
+                label: 'Hari ini',
+                onTap: onSelectToday,
+                active: isToday,
+              ),
               _DayChip(label: 'Besok', onTap: onSelectTomorrow),
             ],
           ),
@@ -222,7 +227,11 @@ class _DateFilter extends StatelessWidget {
 }
 
 class _DayChip extends StatelessWidget {
-  const _DayChip({required this.label, required this.onTap, this.active = false});
+  const _DayChip({
+    required this.label,
+    required this.onTap,
+    this.active = false,
+  });
 
   final String label;
   final VoidCallback onTap;
@@ -239,9 +248,7 @@ class _DayChip extends StatelessWidget {
         decoration: BoxDecoration(
           color: active ? glass.accentSoft : glass.input,
           borderRadius: BorderRadius.circular(999),
-          border: Border.all(
-            color: active ? glass.accentBorder : glass.border,
-          ),
+          border: Border.all(color: active ? glass.accentBorder : glass.border),
         ),
         child: Text(
           label,
@@ -255,7 +262,6 @@ class _DayChip extends StatelessWidget {
     );
   }
 }
-
 
 class _ScheduleTile extends StatelessWidget {
   const _ScheduleTile({required this.entry, required this.now});
@@ -295,7 +301,7 @@ class _ScheduleTile extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            '${entry.shiftName} · ${DateFormat('dd MMM yyyy').format(entry.windowStartAt.toLocal())}',
+            '${entry.shiftName} · ${formatIndonesianDate(entry.windowStartAt.toLocal())}',
             style: TextStyle(color: glass.textSecondary, fontSize: 11.5),
           ),
           if (entry.routes.isEmpty)
@@ -379,7 +385,7 @@ class _RoundTile extends StatelessWidget {
                 Text(
                   when == null
                       ? '-'
-                      : DateFormat('dd MMM yyyy, HH:mm').format(when.toLocal()),
+                      : formatIndonesianDate(when.toLocal(), pattern: 'dd MMM yyyy, HH:mm'),
                   style: TextStyle(color: glass.textSecondary, fontSize: 11.5),
                 ),
                 Text(

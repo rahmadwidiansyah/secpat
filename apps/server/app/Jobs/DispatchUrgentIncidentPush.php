@@ -56,6 +56,7 @@ class DispatchUrgentIncidentPush implements ShouldQueue
                         'report_number' => $incident->report_number,
                     ],
                     urgent: true,
+                    dataOnly: (bool) $device->supports_native_urgent_push,
                 ));
 
                 $recipient->forceFill([

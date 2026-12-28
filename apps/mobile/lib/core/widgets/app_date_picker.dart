@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import '../utils/indonesian_date.dart';
 
 import '../theme/app_theme.dart';
 import 'glass_card.dart';
@@ -104,7 +104,7 @@ class _AppDatePickerState extends State<AppDatePicker> {
               ),
               const Spacer(),
               Text(
-                DateFormat('dd MMM yyyy').format(_selected),
+                formatIndonesianDate(_selected),
                 style: TextStyle(color: glass.accentText, fontSize: 12),
               ),
             ],

@@ -10,6 +10,9 @@ import 'package:secpat_mobile/core/notifications/fcm_route.dart';
 import 'package:secpat_mobile/core/notifications/fcm_service.dart';
 import 'package:secpat_mobile/core/notifications/incident_deep_links.dart';
 import 'package:secpat_mobile/core/notifications/urgent_alarm.dart';
+import 'package:secpat_mobile/core/notifications/urgent_alert.dart';
+import 'package:secpat_mobile/core/notifications/urgent_push_bridge.dart';
+import 'package:secpat_mobile/features/incident/presentation/screens/incident_feed_screen.dart';
 import 'package:secpat_mobile/core/database/app_database.dart' hide SyncState;
 import 'package:secpat_mobile/core/network/api_client.dart';
 import 'package:secpat_mobile/core/security/secure_storage.dart';
@@ -131,6 +134,28 @@ class _SecPatAppState extends State<SecPatApp> {
   FcmService? _fcmService;
   final UrgentAlarm _urgentAlarm = UrgentAlarm();
   final IncidentDeepLinks _incidentDeepLinks = IncidentDeepLinks();
+  final UrgentPushBridge _urgentPushBridge = UrgentPushBridge();
+  late final UrgentAlert _urgentAlert = UrgentAlert(
+    navigatorKey: _navigatorKey,
+    startSound: () => _urgentAlarm.start(),
+    stopSound: () => _urgentAlarm.stop(),
+    openIncident: (id) {
+      if (id.isNotEmpty) {
+        _incidentDeepLinks.open(id);
+      } else {
+        final context = _navigatorKey.currentContext;
+        if (context != null) {
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const IncidentFeedScreen(
+                initialFilter: IncidentFilter.urgent,
+              ),
+            ),
+          );
+        }
+      }
+    },
+  );
   ConnectivitySyncBinder? _connectivitySyncBinder;
   Timer? _syncDebounce;
   Timer? _foregroundSyncTimer;
@@ -394,12 +419,12 @@ class _SecPatAppState extends State<SecPatApp> {
     // server agar broadcast bisa dikirim ke HP ini.
     _fcmService = FcmService(
       onRoute: (route, data) {
+        final incidentId = (data['incident_id'] ?? '').toString().trim();
         if (route == FcmRoute.openIncident) {
-          _urgentAlarm.stop();
-          final incidentId = (data['incident_id'] ?? '').toString().trim();
+          _urgentAlert.dismiss();
           if (incidentId.isNotEmpty) _incidentDeepLinks.open(incidentId);
         } else if (route == FcmRoute.pullUrgent) {
-          _urgentAlarm.start();
+          _urgentAlert.show(incidentId);
         }
         _incidentBloc.add(const RefreshUrgentIncidents());
       },
@@ -407,11 +432,24 @@ class _SecPatAppState extends State<SecPatApp> {
         final deviceUuid = await apiClient.getOrCreateDeviceUuid();
         await apiClient.post(
           '/api/v1/devices/fcm-token',
-          data: {'device_uuid': deviceUuid, 'fcm_token': token},
+          data: {
+            'device_uuid': deviceUuid,
+            'fcm_token': token,
+            'supports_native_urgent_push': true,
+          },
         );
       },
     );
     unawaited(_fcmService!.init());
+    unawaited(
+      _urgentPushBridge.start(
+        onOpenIncident: (incidentId) {
+          _urgentAlert.dismiss();
+          _incidentDeepLinks.open(incidentId);
+          _incidentBloc.add(const RefreshUrgentIncidents());
+        },
+      ),
+    );
 
     // Update check berjalan setelah frame pertama dan tidak pernah memblokir
     // startup; kegagalan native/jaringan diabaikan (offline-first).
@@ -509,7 +547,8 @@ class _SecPatAppState extends State<SecPatApp> {
     _dutySyncSubscription?.cancel();
     _patrolSyncSubscription?.cancel();
     _incidentSyncSubscription?.cancel();
-    _urgentAlarm.stop();
+    _urgentAlert.dismiss();
+    _urgentPushBridge.dispose();
     unawaited(_fcmService?.dispose());
     unawaited(_incidentDeepLinks.dispose());
     _connectivitySyncBinder?.stop();

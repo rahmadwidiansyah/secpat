@@ -14,8 +14,14 @@ void main() {
       await db.close();
     });
 
-    test('schemaVersion is 11', () {
-      expect(db.schemaVersion, 11);
+    test('schemaVersion is 12', () {
+      expect(db.schemaVersion, 12);
+    });
+
+    test('incidents table has reporter_name column', () async {
+      final columns = await db.customSelect('PRAGMA table_info(incidents)').get();
+      final columnNames = columns.map((c) => c.data['name'] as String).toSet();
+      expect(columnNames, contains('reporter_name'));
     });
 
     test('assignment_routes table exists after migration', () async {

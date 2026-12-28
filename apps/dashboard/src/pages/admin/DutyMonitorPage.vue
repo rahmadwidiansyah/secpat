@@ -55,6 +55,7 @@ type PersonnelRow = {
   routeLabel: string;
   lastActivityAt: string | null;
   attention: boolean;
+  attentionReason: string;
 };
 
 type Filter = 'all' | 'online' | 'on_duty' | 'patrolling' | 'attention';
@@ -123,16 +124,25 @@ const personnelRows = computed<PersonnelRow[]>(() => {
     const online = presence?.online === true;
 
     let statusLabel = 'Belum ada presence';
+    let attentionReason = '';
     if (patrol) {
-      statusLabel = 'Sedang patroli';
+      if (online) {
+        statusLabel = 'Sedang patroli';
+      } else {
+        statusLabel = presence?.last_seen_at
+          ? `Sedang patroli · tidak ada kabar sejak ${formatDateTime(presence.last_seen_at)}`
+          : 'Sedang patroli · tidak ada kabar';
+        attentionReason = 'Perlu perhatian: perangkat offline saat patroli masih berjalan';
+      }
     } else if (duty) {
       statusLabel = online
         ? 'Sedang bertugas'
         : 'Sedang bertugas · presence tidak segar';
+      if (!online) attentionReason = 'Perlu perhatian: sedang bertugas tetapi offline';
     } else if (online) {
-      statusLabel = 'Online, belum mulai tugas';
+      statusLabel = 'Belum mulai tugas';
     } else if (presence) {
-      statusLabel = 'Offline, belum mulai tugas';
+      statusLabel = 'Belum mulai tugas';
     }
 
     const routes = duty?.assignment?.routes ?? [];
@@ -162,7 +172,8 @@ const personnelRows = computed<PersonnelRow[]>(() => {
       statusLabel,
       routeLabel,
       lastActivityAt: activity.length === 0 ? null : activity[activity.length - 1],
-      attention: Boolean(duty && !online),
+      attention: Boolean((duty && !online) || (patrol && !online)),
+      attentionReason,
     };
   });
 });
@@ -263,9 +274,10 @@ const filteredRows = computed(() => {
           <span class="badge" :class="row.online ? 'badge-green' : 'badge-neutral'">
             {{ row.online ? 'Online' : 'Offline' }}
           </span>
-          <span class="badge" :class="row.patrol ? 'badge-amber' : row.duty ? 'badge-blue' : 'badge-neutral'">
+          <span class="badge" :class="row.attention ? 'badge-red' : row.patrol ? 'badge-amber' : row.duty ? 'badge-blue' : 'badge-neutral'">
             {{ row.statusLabel }}
           </span>
+          <span v-if="row.attentionReason" class="meta attention-reason">{{ row.attentionReason }}</span>
           <span class="meta">{{ row.routeLabel }}</span>
           <RouterLink v-if="row.patrol" class="secondary" :to="`/admin/patrol/${row.patrol.id}`">
             Lihat patroli
@@ -352,5 +364,6 @@ const filteredRows = computed(() => {
     justify-content: flex-start;
     text-align: left;
   }
+.attention-reason { color: var(--sem-red); font-weight: 500; }
 }
 </style>

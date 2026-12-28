@@ -15,8 +15,9 @@ class IdentityHeader extends StatelessWidget {
     required this.name,
     required this.role,
     required this.presenceOnline,
-    required this.checkpointLabel,
+    this.checkpointLabel,
     required this.urgentCount,
+    this.onUrgentTap,
     required this.onOpenDrawer,
     required this.onSyncTap,
     this.dutyStatusLabel,
@@ -30,8 +31,9 @@ class IdentityHeader extends StatelessWidget {
   final bool presenceOnline;
   final String? dutyStatusLabel;
   final String? patrolStatusLabel;
-  final String checkpointLabel;
+  final String? checkpointLabel;
   final int urgentCount;
+  final VoidCallback? onUrgentTap;
   final VoidCallback onOpenDrawer;
   final VoidCallback onSyncTap;
   final String? userId;
@@ -133,21 +135,25 @@ class IdentityHeader extends StatelessWidget {
                         background: glass.warningBg,
                         border: glass.warningBorder,
                       ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.route_outlined,
-                          size: 11,
-                          color: glass.textMuted,
-                        ),
-                        const SizedBox(width: 2),
-                        Text(
-                          checkpointLabel,
-                          style: TextStyle(color: glass.textMuted, fontSize: 10),
-                        ),
-                      ],
-                    ),
+                    if (checkpointLabel != null)
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.route_outlined,
+                            size: 11,
+                            color: glass.textMuted,
+                          ),
+                          const SizedBox(width: 2),
+                          Text(
+                            checkpointLabel!,
+                            style: TextStyle(
+                              color: glass.textMuted,
+                              fontSize: 10,
+                            ),
+                          ),
+                        ],
+                      ),
                   ],
                 ),
               ],
@@ -155,19 +161,30 @@ class IdentityHeader extends StatelessWidget {
           ),
           _SyncButton(indicator: syncIndicator, onTap: onSyncTap, glass: glass),
           if (urgentCount > 0)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                color: glass.dangerBg,
+            Tooltip(
+              message: 'Lihat laporan darurat',
+              child: InkWell(
+                key: const ValueKey('header-urgent-badge'),
+                onTap: onUrgentTap,
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: glass.dangerBorder),
-              ),
-              child: Text(
-                '$urgentCount',
-                style: TextStyle(
-                  color: glass.danger,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: glass.dangerBg,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: glass.dangerBorder),
+                  ),
+                  child: Text(
+                    '$urgentCount',
+                    style: TextStyle(
+                      color: glass.danger,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
               ),
             ),

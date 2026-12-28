@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:secpat_mobile/core/utils/indonesian_date.dart';
 import 'package:secpat_mobile/features/duty/domain/entities/duty_session.dart';
 import 'package:secpat_mobile/core/widgets/glass_card.dart';
 import 'package:secpat_mobile/core/widgets/primitives.dart';
@@ -45,7 +45,10 @@ class DutySessionCard extends StatelessWidget {
 
   String _formatDateTime(DateTime? dateTime) {
     if (dateTime == null) return '-';
-    return DateFormat('dd MMM yyyy, HH:mm:ss').format(dateTime.toLocal());
+    return formatIndonesianDate(
+      dateTime.toLocal(),
+      pattern: 'dd MMM yyyy, HH:mm:ss',
+    );
   }
 }
 

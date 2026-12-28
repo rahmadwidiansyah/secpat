@@ -12,6 +12,9 @@ IdentityHeader header({
   required bool presenceOnline,
   String? dutyStatusLabel,
   String? patrolStatusLabel,
+  String? checkpointLabel = '2/4',
+  int urgentCount = 0,
+  VoidCallback? onUrgentTap,
 }) =>
     IdentityHeader(
       name: 'Budi',
@@ -19,8 +22,9 @@ IdentityHeader header({
       presenceOnline: presenceOnline,
       dutyStatusLabel: dutyStatusLabel,
       patrolStatusLabel: patrolStatusLabel,
-      checkpointLabel: '2/4',
-      urgentCount: 0,
+      checkpointLabel: checkpointLabel,
+      urgentCount: urgentCount,
+      onUrgentTap: onUrgentTap,
       onOpenDrawer: () {},
       onSyncTap: () {},
     );
@@ -32,6 +36,17 @@ void main() {
     expect(find.text('Online'), findsOneWidget);
     expect(find.text('Sedang bertugas'), findsNothing);
     expect(find.text('Belum mulai tugas'), findsNothing);
+  });
+
+  testWidgets('baris checkpoint tidak tampil saat tidak ada patroli', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      wrap(header(presenceOnline: true, checkpointLabel: null)),
+    );
+
+    expect(find.byIcon(Icons.route_outlined), findsNothing);
+    expect(find.text('2/4'), findsNothing);
   });
 
   testWidgets('duty aktif tetap terlihat saat presence offline', (tester) async {
@@ -73,6 +88,25 @@ void main() {
 
     expect(find.text('Security'), findsOneWidget);
     expect(find.text('guard'), findsNothing);
+  });
+
+  testWidgets('badge darurat dapat diketuk untuk membuka filter darurat', (
+    tester,
+  ) async {
+    var taps = 0;
+    await tester.pumpWidget(
+      wrap(
+        header(
+          presenceOnline: true,
+          urgentCount: 2,
+          onUrgentTap: () => taps++,
+        ),
+      ),
+    );
+
+    expect(find.text('2'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('header-urgent-badge')));
+    expect(taps, 1);
   });
 
   testWidgets('role supervisor ditampilkan sebagai Admin', (tester) async {

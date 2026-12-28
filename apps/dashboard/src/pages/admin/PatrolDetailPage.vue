@@ -155,6 +155,15 @@ function printSummary() {
   window.print();
 }
 
+function shouldShowServerTime(deviceValue?: string | null, serverValue?: string | null): boolean {
+  if (!serverValue) return false;
+  if (!deviceValue) return true;
+  const device = new Date(deviceValue).getTime();
+  const server = new Date(serverValue).getTime();
+  if (Number.isNaN(device) || Number.isNaN(server)) return true;
+  return Math.abs(server - device) > 2 * 60 * 1000;
+}
+
 const pageSubtitle = computed(() => {
   if (!session.value) return 'Checkpoint, temuan, bukti, dan timeline';
   const parts = [session.value.route?.code, session.value.route?.name].filter(Boolean);
@@ -215,7 +224,11 @@ function formatSummaryValue(key: string, value: unknown): string {
 
 const summaryEntries = computed(() =>
   Object.entries(session.value?.completion_summary ?? {})
-    .filter(([key, value]) => !SUMMARY_HIDDEN.has(key) && value !== null && typeof value !== 'object')
+    .filter(([key, value]) => {
+      if (SUMMARY_HIDDEN.has(key) || value === null || typeof value === 'object') return false;
+      if (typeof value === 'number' && value === 0) return false;
+      return true;
+    })
     .map(([key, value]) => ({
       key,
       label: SUMMARY_LABELS[key] ?? formatStatusLabel(key),
@@ -349,10 +362,17 @@ type Evidence = PatrolMediaWithCheckpoint & {
   faceResult: string | null;
   faceReviewStatus: string | null;
   checkpoint: PatrolCheckpointDetail | null;
+  gpsSource?: 'media' | 'event' | null;
 };
 function evidenceFromEvent(event: PatrolEventDetail, media: PatrolMedia): Evidence {
+  const hasMediaGps = media.latitude != null && media.longitude != null;
+  const hasEventGps = event.latitude != null && event.longitude != null;
   return {
     ...media,
+    latitude: hasMediaGps ? media.latitude : event.latitude ?? null,
+    longitude: hasMediaGps ? media.longitude : event.longitude ?? null,
+    gps_accuracy_m: hasMediaGps ? media.gps_accuracy_m ?? null : event.gps_accuracy_m ?? null,
+    gpsSource: hasMediaGps ? 'media' : hasEventGps ? 'event' : null,
     checkpoint: resolveEventCheckpoint(event, session.value?.checkpoints ?? []),
     faceResult: event.face_verification?.result ?? null,
     faceReviewStatus: event.face_verification?.review_status ?? null,
@@ -409,6 +429,36 @@ const pendingFaceReviews = computed(() =>
 );
 const unlinkedCount = computed(() => session.value?.unlinked_media?.length ?? 0);
 
+const selfieEvidenceCount = computed(() =>
+  evidence.value.filter((item) => item.media_role === 'random_selfie').length,
+);
+
+const faceVerificationMismatch = computed(() =>
+  selfieEvidenceCount.value > 0 && (session.value?.face_verifications?.length ?? 0) === 0,
+);
+
+const suspiciouslyFastVisit = computed(() => {
+  const visits = (session.value?.checkpoints ?? [])
+    .map((c) => c.visited_at_device)
+    .filter((v): v is string => typeof v === 'string' && !!v)
+    .map((v) => new Date(v).getTime())
+    .filter((v) => !Number.isNaN(v))
+    .sort((a, b) => a - b);
+  if (visits.length < 4) return null;
+  const spanMs = visits[visits.length - 1] - visits[0];
+  const spanMinutes = spanMs / 60000;
+  // Heuristik: 8 checkpoint dalam ~5 menit atau rata-rata < 45 detik/checkpoint.
+  const avgSeconds = spanMs / Math.max(1, visits.length - 1) / 1000;
+  if (spanMinutes <= 10 && avgSeconds < 60) {
+    return {
+      count: visits.length,
+      spanMinutes: Math.max(1, Math.round(spanMinutes)),
+      avgSeconds: Math.max(1, Math.round(avgSeconds)),
+    };
+  }
+  return null;
+});
+
 const evidenceRoles = [
   { value: 'all', label: 'Semua' },
   { value: 'checkpoint_photo', label: 'Foto checkpoint' },
@@ -444,6 +494,27 @@ function eventGpsLabel(event: PatrolEventDetail) {
   if (event.latitude == null || event.longitude == null) return 'tidak tersedia';
   const accuracy = event.gps_accuracy_m != null ? ` ±${event.gps_accuracy_m} m` : '';
   return `${event.latitude}, ${event.longitude}${accuracy}`;
+}
+
+function locationLabel(zoneName?: string | null, buildingName?: string | null): string {
+  const zone = zoneName?.trim() || '';
+  const building = buildingName?.trim() || '';
+  if (zone && building && zone !== building) return `${zone} · ${building}`;
+  return zone || building || '-';
+}
+
+function validationReasonLabel(reason?: string | null): string {
+  if (!reason) return '';
+  const labels: Record<string, string> = {
+    GPS_NOT_CAPTURED: 'Scan tanpa GPS. Lokasi tidak terekam saat checkpoint dipindai.',
+    GPS_REQUIRED: 'GPS wajib, tetapi tidak tersedia.',
+    OUTSIDE_GEOFENCE: 'Lokasi scan berada di luar radius checkpoint.',
+    MINIMUM_DWELL_NOT_MET: 'Waktu tinggal di checkpoint kurang dari minimum.',
+    FIXED_ROUTE_ORDER_VIOLATION: 'Urutan checkpoint tidak sesuai rute tetap.',
+    CHECKPOINT_REVISITED: 'Checkpoint dipindai ulang.',
+    CHECKPOINT_NOT_IN_SESSION: 'Checkpoint tidak termasuk dalam sesi ini.',
+  };
+  return labels[reason] ?? reason;
 }
 
 const selectedEvidence = ref<Evidence | null>(null);
@@ -737,8 +808,8 @@ function stepEvidence(delta: number) {
             <div class="guard-info">
               <h2>{{ session.guard?.name ?? session.guard_user_id }}</h2>
               <p class="meta guard-meta">
-                <span class="mono">{{ session.route?.code ?? '-' }}</span>
                 {{ session.route?.name ?? '-' }}
+                <template v-if="session.route?.code"> · <span class="mono route-code">{{ session.route.code }}</span></template>
                 <template v-if="session.run_number != null"> · Putaran {{ session.run_number }}</template>
               </p>
             </div>
@@ -795,49 +866,15 @@ function stepEvidence(delta: number) {
         </div>
       </section>
 
-      <section class="kpi-grid detail-kpis" aria-label="Ringkasan hasil patroli">
-        <article class="kpi detail-kpi">
-          <span class="kpi-label">Checkpoint dikunjungi</span>
-          <strong>{{ visitedCount }}<span class="kpi-total">/{{ totalCheckpoints }}</span></strong>
-          <div class="kpi-foot">
-            <span
-              class="status-chip"
-              :class="totalCheckpoints && visitedCount >= totalCheckpoints ? 'st-completed' : 'warn'"
-            >{{ progressPercent }}%</span>
-            <span>
-              {{ checkpointStatusSummary || (totalCheckpoints ? 'Belum ada checkpoint dikunjungi' : 'Belum ada checkpoint') }}
-            </span>
-          </div>
-        </article>
-        <article class="kpi detail-kpi">
-          <span class="kpi-label">Temuan</span>
-          <strong>{{ findings.length }}</strong>
-          <div class="kpi-foot">
-            <span>{{ findings.length ? `${openFindings.length} belum ditangani` : 'Tidak ada temuan tercatat' }}</span>
-            <button v-if="findings.length" type="button" class="kpi-link" @click="jumpToSection('findings-section')">
-              Lihat temuan <ArrowRight class="icon-xs" aria-hidden="true" />
-            </button>
-          </div>
-        </article>
-        <article class="kpi detail-kpi" :class="{ 'is-attention': unlinkedCount > 0 }">
-          <span class="kpi-label">Bukti belum tertaut</span>
-          <strong>{{ unlinkedCount }}</strong>
-          <div class="kpi-foot">
-            <button v-if="unlinkedCount" type="button" class="kpi-link" @click="jumpToSection('unlinked-section')">
-              Periksa bukti <ArrowRight class="icon-xs" aria-hidden="true" />
-            </button>
-            <span v-else>Semua bukti tertaut ke checkpoint</span>
-          </div>
-        </article>
-        <article class="kpi detail-kpi">
-          <span class="kpi-label">Verifikasi wajah</span>
-          <strong>{{ session.face_verifications.length }}</strong>
-          <div class="kpi-foot">
-            <span v-if="pendingFaceReviews.length">{{ pendingFaceReviews.length }} perlu review</span>
-            <span v-else-if="session.face_verifications.length">Tidak ada perlu review</span>
-            <span v-else>Belum ada pemeriksaan</span>
-          </div>
-        </article>
+      <section v-if="suspiciouslyFastVisit || faceVerificationMismatch" class="patrol-warnings" aria-label="Peringatan patroli">
+        <p v-if="suspiciouslyFastVisit" class="warning-banner">
+          <strong>Putaran tidak wajar cepat.</strong>
+          {{ suspiciouslyFastVisit.count }} checkpoint tercatat dalam {{ suspiciouslyFastVisit.spanMinutes }} menit (rata-rata {{ suspiciouslyFastVisit.avgSeconds }} detik/checkpoint). Perlu ditinjau.
+        </p>
+        <p v-if="faceVerificationMismatch" class="warning-banner">
+          <strong>Verifikasi wajah tidak tercatat.</strong>
+          Ada {{ selfieEvidenceCount }} selfie, tetapi tidak ada record verifikasi wajah. Cek apakah verifikasi berjalan atau sinkronisasi verifikasi gagal.
+        </p>
       </section>
 
       <div class="detail-layout">
@@ -937,7 +974,7 @@ function stepEvidence(delta: number) {
                         <span class="checkpoint-cell-code mono">{{ c.code }}</span>
                       </td>
                       <td class="checkpoint-cell-location">
-                        {{ c.zone_name ?? '-' }} / {{ c.building_name ?? '-' }}
+                        {{ locationLabel(c.zone_name, c.building_name) }}
                       </td>
                       <td class="mono checkpoint-cell-time">
                         {{ c.visited_at_device ? formatDateTime(c.visited_at_device) : '-' }}
@@ -1146,20 +1183,9 @@ function stepEvidence(delta: number) {
                   </div>
                   <strong class="evidence-caption">{{ evidenceTitle(item) }}</strong>
                   <div class="evidence-meta">
-                    <span class="mono">{{ formatDateTime(item.captured_at_device) }}</span>
+                    <span class="mono">{{ item.captured_at_device ? formatDateTime(item.captured_at_device) : 'Waktu tidak tercatat' }}</span>
                     <span class="mono">GPS {{ gpsLabel(item) }}</span>
                   </div>
-                  <button
-                    v-if="item.sha256"
-                    type="button"
-                    class="hash-row"
-                    title="Klik untuk menyalin SHA-256 lengkap"
-                    @click="copyHash(item.sha256)"
-                  >
-                    <span class="meta">SHA-256</span>
-                    <span class="mono">{{ copiedHash === item.sha256 ? 'Tersalin' : shortHash(item.sha256) }}</span>
-                    <Copy class="icon-xs" aria-hidden="true" />
-                  </button>
                   <div class="evidence-actions">
                     <button type="button" class="secondary compact-btn" @click="selectedEvidence = item">
                       <Maximize2 class="icon-xs" aria-hidden="true" /> Detail
@@ -1218,20 +1244,9 @@ function stepEvidence(delta: number) {
                   </div>
                   <strong class="evidence-caption">{{ item.caption || 'Bukti belum tertaut' }}</strong>
                   <div class="evidence-meta">
-                    <span class="mono">{{ formatDateTime(item.captured_at_device) }}</span>
+                    <span class="mono">{{ item.captured_at_device ? formatDateTime(item.captured_at_device) : 'Waktu tidak tercatat' }}</span>
                     <span class="mono">GPS {{ gpsLabel(item) }}</span>
                   </div>
-                  <button
-                    v-if="item.sha256"
-                    type="button"
-                    class="hash-row"
-                    title="Klik untuk menyalin SHA-256 lengkap"
-                    @click="copyHash(item.sha256)"
-                  >
-                    <span class="meta">SHA-256</span>
-                    <span class="mono">{{ copiedHash === item.sha256 ? 'Tersalin' : shortHash(item.sha256) }}</span>
-                    <Copy class="icon-xs" aria-hidden="true" />
-                  </button>
                   <div class="evidence-actions">
                     <button
                       type="button"
@@ -1270,10 +1285,6 @@ function stepEvidence(delta: number) {
               </div>
             </div>
             <dl class="audit-summary" aria-label="Ringkasan aktivitas">
-              <div>
-                <dt>Jenis aktivitas</dt>
-                <dd>{{ eventKindSummary }}</dd>
-              </div>
               <div>
                 <dt>Validasi event</dt>
                 <dd :class="{ 'audit-valid': session.events.length > 0 && flaggedEventCount === 0 }">
@@ -1343,7 +1354,7 @@ function stepEvidence(delta: number) {
                       <span class="mono">{{ formatDateTime(e.occurred_at_device) }}</span>
                     </span>
                   </div>
-                  <p v-if="e.validation_reason" class="event-reason">{{ e.validation_reason }}</p>
+                  <p v-if="e.validation_reason" class="event-reason">{{ validationReasonLabel(e.validation_reason) }}</p>
                   <div class="event-meta">
                     <span><span class="meta-label">Server</span> <span class="mono">{{ formatDateTime(e.received_at_server) }}</span></span>
                     <span class="mono">GPS {{ eventGpsLabel(e) }}</span>
@@ -1356,19 +1367,19 @@ function stepEvidence(delta: number) {
                     <span v-if="eventNeedsReview(e)" class="status-chip warn">Perlu review</span>
                     <span v-else class="meta">Review: {{ formatStatusLabel(e.face_verification.review_status) }}</span>
                   </div>
-                  <div v-if="e.media.length" class="event-media">
+                  <div v-if="e.media.length" class="event-media event-media-thumbs">
                     <template v-for="m in e.media" :key="m.id">
                       <button
                         v-if="m.mime_type?.startsWith('image/') && m.download_path"
                         type="button"
-                        class="media-action"
+                        class="media-thumb"
+                        :title="`Buka ${eventMediaLabel(m, e, session.checkpoints)}`"
                         @click="openEventMedia(e, m)"
                       >
-                        <Maximize2 class="icon-xs" aria-hidden="true" />
-                        Lihat {{ eventMediaLabel(m, e, session.checkpoints) }}
+                        <AuthorizedImage :path="m.download_path" :alt="eventMediaLabel(m, e, session.checkpoints)" />
                       </button>
                       <button
-                        v-if="m.download_path"
+                        v-else-if="m.download_path"
                         type="button"
                         class="media-action"
                         @click="downloadEvidence(m)"
@@ -1387,7 +1398,13 @@ function stepEvidence(delta: number) {
         </div>
 
         <div class="detail-aside">
-          <section id="face-section" class="card" tabindex="-1" aria-labelledby="face-title">
+          <section
+            v-if="session.face_verifications.length > 0"
+            id="face-section"
+            class="card"
+            tabindex="-1"
+            aria-labelledby="face-title"
+          >
             <div class="section-head">
               <div>
                 <h2 id="face-title">Verifikasi wajah</h2>
@@ -1395,8 +1412,7 @@ function stepEvidence(delta: number) {
               </div>
               <span v-if="pendingFaceReviews.length" class="status-chip warn">Perlu review {{ pendingFaceReviews.length }}</span>
             </div>
-            <EmptyState v-if="!session.face_verifications.length" title="Belum ada verifikasi" message="Tidak ada verifikasi wajah pada sesi ini" />
-            <ul v-else class="face-list">
+            <ul class="face-list">
               <li
                 v-for="f in session.face_verifications"
                 :key="f.id"
@@ -1438,7 +1454,7 @@ function stepEvidence(delta: number) {
                     <span class="summary-tag">Perangkat</span>
                     <span class="mono">{{ formatDateTime(session.started_at_device) }}</span>
                   </span>
-                  <span class="summary-line">
+                  <span v-if="shouldShowServerTime(session.started_at_device, session.started_at_server)" class="summary-line">
                     <span class="summary-tag">Server</span>
                     <span class="mono">{{ formatDateTime(session.started_at_server) }}</span>
                   </span>
@@ -1451,19 +1467,11 @@ function stepEvidence(delta: number) {
                     <span class="summary-tag">Perangkat</span>
                     <span class="mono">{{ formatDateTime(session.completed_at_device) }}</span>
                   </span>
-                  <span class="summary-line">
+                  <span v-if="shouldShowServerTime(session.completed_at_device, session.completed_at_server)" class="summary-line">
                     <span class="summary-tag">Server</span>
                     <span class="mono">{{ formatDateTime(session.completed_at_server) }}</span>
                   </span>
                 </dd>
-              </div>
-              <div class="summary-row">
-                <dt>Durasi</dt>
-                <dd>{{ durationLabel }}</dd>
-              </div>
-              <div class="summary-row">
-                <dt>Mode urutan</dt>
-                <dd>{{ formatStatusLabel(session.sequence_mode_snapshot) }}</dd>
               </div>
             </dl>
             <div v-if="summaryEntries.length" class="summary-extra">
@@ -1489,7 +1497,7 @@ function stepEvidence(delta: number) {
       <template v-if="selectedCheckpoint">
         <dl class="facts">
           <div><dt>Urutan</dt><dd class="mono">{{ selectedCheckpoint.planned_order ?? '-' }}</dd></div>
-          <div><dt>Zona / Gedung</dt><dd>{{ selectedCheckpoint.zone_name ?? '-' }} / {{ selectedCheckpoint.building_name ?? '-' }}</dd></div>
+          <div><dt>Zona / Gedung</dt><dd>{{ locationLabel(selectedCheckpoint.zone_name, selectedCheckpoint.building_name) }}</dd></div>
           <div>
             <dt>Status</dt>
             <dd><span class="badge" :class="statusBadgeClass(selectedCheckpoint.status)">{{ formatStatusLabel(selectedCheckpoint.status) }}</span></dd>
@@ -1671,6 +1679,19 @@ function stepEvidence(delta: number) {
   gap: 16px;
   min-width: 0;
 }
+.patrol-warnings { display: grid; gap: 8px; margin: 0 0 12px; }
+.warning-banner {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--sem-amber-border, #f59e0b55);
+  background: var(--sem-amber-bg, #f59e0b18);
+  color: var(--text-primary);
+  font-size: 13px;
+}
+.event-media-thumbs { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+.media-thumb { width:56px; height:56px; padding:0; border:1px solid var(--glass-border-color); border-radius:8px; overflow:hidden; background:var(--glass-input); cursor:pointer; }
+.media-thumb :deep(img) { width:100%; height:100%; object-fit:cover; display:block; }
 .detail-tabs {
   position: sticky;
   top: 76px;

@@ -51,7 +51,10 @@ class SyncState extends Equatable {
   });
 
   SyncConnection get effectiveConnection =>
-      connection ?? (status == SyncStatus.offline ? SyncConnection.disconnected : SyncConnection.connected);
+      connection ??
+      (status == SyncStatus.offline
+          ? SyncConnection.disconnected
+          : SyncConnection.connected);
 
   SyncDataState get effectiveDataState {
     if (rejectedCount > 0) return SyncDataState.needsReview;
@@ -59,10 +62,13 @@ class SyncState extends Equatable {
     return switch (status) {
       SyncStatus.needsReview => SyncDataState.needsReview,
       SyncStatus.error => SyncDataState.retrying,
-      SyncStatus.inProgress => SyncDataState.syncing,
+      SyncStatus.inProgress =>
+        pendingCount > 0 ? SyncDataState.syncing : SyncDataState.synced,
       SyncStatus.success => SyncDataState.synced,
-      SyncStatus.offline => SyncDataState.pending,
-      SyncStatus.idle => pendingCount > 0 ? SyncDataState.pending : SyncDataState.synced,
+      SyncStatus.offline =>
+        pendingCount > 0 ? SyncDataState.pending : SyncDataState.synced,
+      SyncStatus.idle =>
+        pendingCount > 0 ? SyncDataState.pending : SyncDataState.synced,
     };
   }
 
@@ -89,8 +95,7 @@ class SyncState extends Equatable {
       result: result ?? this.result,
       message: message == _sentinel ? this.message : message as String?,
       pullFailed: pullFailed ?? this.pullFailed,
-      pullError:
-          pullError == _sentinel ? this.pullError : pullError as String?,
+      pullError: pullError == _sentinel ? this.pullError : pullError as String?,
       lastPulledAt: lastPulledAt ?? this.lastPulledAt,
       connection: connection ?? this.connection,
       dataState: dataState ?? this.dataState,
@@ -100,24 +105,24 @@ class SyncState extends Equatable {
 
   @override
   List<Object?> get props => [
-        status,
-        pendingCount,
-        lastSyncedAt,
-        result.total,
-        result.synced,
-        result.rejected,
-        result.retryable,
-        result.alreadyRunning,
-        result.pullFailed,
-        result.pullError,
-        message,
-        pullFailed,
-        pullError,
-        lastPulledAt,
-        connection,
-        dataState,
-        rejectedCount,
-      ];
+    status,
+    pendingCount,
+    lastSyncedAt,
+    result.total,
+    result.synced,
+    result.rejected,
+    result.retryable,
+    result.alreadyRunning,
+    result.pullFailed,
+    result.pullError,
+    message,
+    pullFailed,
+    pullError,
+    lastPulledAt,
+    connection,
+    dataState,
+    rejectedCount,
+  ];
 }
 
 const _sentinel = Object();

@@ -101,18 +101,11 @@ class SiteHubScreen extends StatelessWidget {
                                     const SizedBox(width: 6),
                                     Expanded(
                                       child: Text(
-                                        zone.name,
+                                        '${zone.name} · ${zone.checkpointCount} checkpoint',
                                         style: TextStyle(
                                           color: glass.textSecondary,
                                           fontSize: 12,
                                         ),
-                                      ),
-                                    ),
-                                    Text(
-                                      '${zone.checkpointCount} checkpoint',
-                                      style: TextStyle(
-                                        color: glass.textMuted,
-                                        fontSize: 10.5,
                                       ),
                                     ),
                                   ],

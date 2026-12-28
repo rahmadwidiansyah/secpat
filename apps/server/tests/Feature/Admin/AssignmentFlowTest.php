@@ -416,6 +416,46 @@ class AssignmentFlowTest extends ApiTestCase
         $this->assertSame('Dibatalkan', $service->decorateAssignment($cancelled, $upcoming)['execution_label']);
     }
 
+    public function test_assignment_rejects_admin_user(): void
+    {
+        [$supervisor, $token] = $this->supervisorWithToken();
+        $adminTarget = $this->supervisor(['name' => 'Admin Target']);
+        $guard = $this->guardUser();
+        $route = $this->route($supervisor->id);
+
+        $shiftId = $this->withToken($token)->postJson('/api/v1/admin/shifts', [
+            'code' => 'MALAM',
+            'name' => 'Shift Malam',
+            'starts_at' => '22:00',
+            'ends_at' => '06:00',
+            'routes' => [
+                ['route_id' => $route->id, 'expected_patrol_count' => 1],
+            ],
+        ])->assertCreated()->json('data.id');
+
+        $this->withToken($token)->postJson('/api/v1/admin/schedules', [
+            'shift_id' => $shiftId,
+            'duty_date' => now()->addDay()->toDateString(),
+            'guard_user_ids' => [$adminTarget->id],
+        ])->assertStatus(422)->assertJsonValidationErrors('guard_user_ids');
+
+        $scheduleId = $this->withToken($token)->postJson('/api/v1/admin/schedules', [
+            'shift_id' => $shiftId,
+            'duty_date' => now()->addDays(2)->toDateString(),
+            'status' => 'published',
+            'guard_user_ids' => [$guard->id],
+        ])->assertCreated()->json('data.id');
+
+        $this->withToken($token)->postJson('/api/v1/admin/assignments', [
+            'schedule_id' => $scheduleId,
+            'guard_user_id' => $adminTarget->id,
+            'routes' => [
+                ['route_id' => $route->id, 'expected_patrol_count' => 1],
+            ],
+        ])->assertStatus(422)
+            ->assertJsonPath('code', 'INVALID_GUARD');
+    }
+
     private function makeAssignment(
         PatrolSchedule $schedule,
         $guard,

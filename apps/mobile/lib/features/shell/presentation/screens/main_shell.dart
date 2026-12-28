@@ -3,7 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../../../core/database/app_database.dart' hide AssignmentRoute, SyncState;
+import '../../../../core/database/app_database.dart'
+    hide AssignmentRoute, SyncState;
 import '../../../../core/notifications/incident_deep_links.dart';
 import '../../../../core/security/secure_storage.dart';
 import '../../../../core/theme/app_theme.dart';
@@ -24,7 +25,6 @@ import '../../../recap/domain/performance_recap.dart';
 import '../../../recap/presentation/screens/recap_screen.dart';
 import '../../../recap/presentation/screens/targets_screen.dart';
 import '../../../site/presentation/screens/site_hub_screen.dart';
-import '../../../incident/presentation/screens/urgent_inbox_screen.dart';
 import '../../../map/data/site_map_repository.dart';
 import '../../../map/data/satellite_tile_loader.dart';
 import '../../../map/domain/map_models.dart';
@@ -230,22 +230,22 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
             const <String, RouteRoundProgress>{},
           )
         : database.patrolSessionsDao
-            .watchPatrolSessionsForDuty(dutySessionId)
-            .map((sessions) {
-            final progress = <String, RouteRoundProgress>{};
-            for (final session in sessions) {
-              final key = RouteRoundProgress.key(
-                session.assignmentId,
-                session.routeId,
-              );
-              progress[key] = (progress[key] ?? const RouteRoundProgress())
-                  .addSession(
-                completed: session.status == 'completed',
-                active: session.status == 'active',
-              );
-            }
-            return progress;
-          });
+              .watchPatrolSessionsForDuty(dutySessionId)
+              .map((sessions) {
+                final progress = <String, RouteRoundProgress>{};
+                for (final session in sessions) {
+                  final key = RouteRoundProgress.key(
+                    session.assignmentId,
+                    session.routeId,
+                  );
+                  progress[key] = (progress[key] ?? const RouteRoundProgress())
+                      .addSession(
+                        completed: session.status == 'completed',
+                        active: session.status == 'active',
+                      );
+                }
+                return progress;
+              });
     return _roundsStream;
   }
 
@@ -305,11 +305,15 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   void _openLegacy(int index) {
     final screen = switch (index) {
       1 => const IncidentFeedScreen(),
-      2 => const UrgentInboxScreen(),
+      2 => const IncidentFeedScreen(initialFilter: IncidentFilter.urgent),
       3 => const ProfileScreen(),
       _ => const DutyHomeScreen(),
     };
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
+  }
+
+  void _openUrgentIncidents() {
+    _push(const IncidentFeedScreen(initialFilter: IncidentFilter.urgent));
   }
 
   Future<void> _openPage(String title) async {
@@ -361,7 +365,15 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         final store = ReadStateStore();
         final readIds = await store.readIds();
         if (!mounted) return;
-        final incidents = context.read<IncidentBloc>().state.urgentIncidents;
+        var incidents = context.read<IncidentBloc>().state.urgentIncidents;
+        if (incidents.isEmpty) {
+          try {
+            incidents = await context.read<IncidentRepository>().getUrgentIncidents();
+          } catch (_) {
+            // keep bloc state fallback
+          }
+          if (!mounted) return;
+        }
         final duty = context.read<DutyBloc>().state;
         final items = deriveNotifications(
           urgentIncidents: incidents,
@@ -418,10 +430,12 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
               );
           for (final route in assignment.effectiveRoutes) {
             final done = today
-                .where((s) =>
-                    s.assignmentId == assignment.assignmentId &&
-                    s.routeId == route.routeId &&
-                    s.status == 'completed')
+                .where(
+                  (s) =>
+                      s.assignmentId == assignment.assignmentId &&
+                      s.routeId == route.routeId &&
+                      s.status == 'completed',
+                )
                 .length;
             routeTargets.add(
               TargetRouteProgress(
@@ -470,8 +484,9 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     final eventsBySession = <String, List<PatrolEvent>>{};
     final roundsByRoute = <String, int>{};
     for (final session in sessions) {
-      final events = await database.patrolEventsDao
-          .getPatrolEventsBySession(session.id);
+      final events = await database.patrolEventsDao.getPatrolEventsBySession(
+        session.id,
+      );
       eventsBySession[session.id] = events;
       if (session.status == 'completed') {
         final key = RouteRoundProgress.key(
@@ -497,8 +512,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
           routeName: row.routes.isEmpty
               ? (row.route?.name ?? row.assignment.routeId)
               : row.routes
-                  .map((route) => route.assignmentRoute.routeName)
-                  .join(', '),
+                    .map((route) => route.assignmentRoute.routeName)
+                    .join(', '),
           shiftName: row.shift?.name ?? row.schedule.shiftId,
           windowStartAt: row.assignment.windowStartAt,
           windowEndAt: row.assignment.windowEndAt,
@@ -512,10 +527,10 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                 ),
           completedRounds: row.routes.isEmpty
               ? (roundsByRoute[RouteRoundProgress.key(
-                    row.assignment.id,
-                    row.assignment.routeId,
-                  )] ??
-                  0)
+                      row.assignment.id,
+                      row.assignment.routeId,
+                    )] ??
+                    0)
               : row.routes.fold(
                   0,
                   (total, route) =>
@@ -532,10 +547,11 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                 routeId: route.assignmentRoute.routeId,
                 routeName: route.assignmentRoute.routeName,
                 expectedRounds: route.assignmentRoute.expectedPatrolCount,
-                completedRounds: roundsByRoute[RouteRoundProgress.key(
-                          row.assignment.id,
-                          route.assignmentRoute.routeId,
-                        )] ??
+                completedRounds:
+                    roundsByRoute[RouteRoundProgress.key(
+                      row.assignment.id,
+                      route.assignmentRoute.routeId,
+                    )] ??
                     0,
               ),
           ],
@@ -551,22 +567,22 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
           completedAt: session.completedAtDevice,
           status: session.status,
           checkpointCount: eventsBySession[session.id]?.length ?? 0,
-          photoCount: eventsBySession[session.id]
+          photoCount:
+              eventsBySession[session.id]
                   ?.where((event) => event.photoPath != null)
                   .length ??
               0,
         ),
     ];
 
-    Future<List<RoundCheckpointEntry>> loadCheckpoints(
-      String sessionId,
-    ) async {
+    Future<List<RoundCheckpointEntry>> loadCheckpoints(String sessionId) async {
       final events = eventsBySession[sessionId] ?? const <PatrolEvent>[];
       final checkpoints = <String, Checkpoint?>{};
       final entries = <RoundCheckpointEntry>[];
       for (final event in events) {
-        final checkpoint = checkpoints[event.checkpointId] ??=
-            await database.checkpointsDao.getCheckpoint(event.checkpointId);
+        final checkpoint = checkpoints[event.checkpointId] ??= await database
+            .checkpointsDao
+            .getCheckpoint(event.checkpointId);
         entries.add(
           RoundCheckpointEntry(
             checkpointName: checkpoint?.name ?? event.checkpointId,
@@ -761,8 +777,9 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
             onOpenLegacy: _openLegacy,
             onOpenPage: _openPage,
             onDuty: _onDuty,
-            onToggleOnDuty:
-                _presenceBusy ? null : () => unawaited(_setOnDuty(!_onDuty)),
+            onToggleOnDuty: _presenceBusy
+                ? null
+                : () => unawaited(_setOnDuty(!_onDuty)),
           );
         },
       ),
@@ -821,8 +838,11 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                               onDuty: _onDuty,
                               onSetOnDuty: (online) =>
                                   unawaited(_setOnDuty(online)),
-                              routeProgress: _completedRoundsStream(activeDutyId),
-                              online: syncState.effectiveConnection ==
+                              routeProgress: _completedRoundsStream(
+                                activeDutyId,
+                              ),
+                              online:
+                                  syncState.effectiveConnection ==
                                   SyncConnection.connected,
                             )
                           : const SizedBox.shrink(),
@@ -845,9 +865,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
           builder: (context, patrolState) {
             return BlocBuilder<IncidentBloc, IncidentState>(
               builder: (context, incidentState) {
-                final active = patrolState is PatrolActive
-                    ? patrolState
-                    : null;
+                final active = patrolState is PatrolActive ? patrolState : null;
                 final required = active == null
                     ? 0
                     : active.routeCheckpoints
@@ -868,29 +886,35 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                 return BlocBuilder<SyncBloc, SyncState>(
                   builder: (context, syncState) {
                     final indicator =
-                        syncState.effectiveDataState == SyncDataState.needsReview
+                        syncState.effectiveDataState ==
+                            SyncDataState.needsReview
                         ? SyncIndicator.pending
                         : switch (syncState.status) {
                             SyncStatus.inProgress => SyncIndicator.syncing,
                             SyncStatus.error => SyncIndicator.failed,
                             SyncStatus.offline => SyncIndicator.offline,
                             SyncStatus.needsReview => SyncIndicator.pending,
-                            _ => syncState.pendingCount > 0
-                                ? SyncIndicator.pending
-                                : SyncIndicator.synced,
+                            _ =>
+                              syncState.pendingCount > 0
+                                  ? SyncIndicator.pending
+                                  : SyncIndicator.synced,
                           };
                     return IdentityHeader(
                       name: user?.name ?? 'Security',
                       role: user?.role ?? 'guard',
                       userId: user?.id,
                       presenceOnline: _onDuty,
-                      dutyStatusLabel:
-                          activeDutyId != null ? 'Sedang bertugas' : null,
-                      patrolStatusLabel:
-                          active != null ? 'Sedang patroli' : null,
-                      checkpointLabel:
-                          active == null ? '–' : '$done/$required',
+                      dutyStatusLabel: activeDutyId != null && active == null
+                          ? 'Sedang bertugas'
+                          : null,
+                      patrolStatusLabel: active != null
+                          ? 'Sedang patroli'
+                          : null,
+                      checkpointLabel: active == null
+                          ? null
+                          : '$done/$required',
                       urgentCount: incidentState.urgentIncidents.length,
+                      onUrgentTap: _openUrgentIncidents,
                       syncIndicator: indicator,
                       onOpenDrawer: () =>
                           _scaffoldKey.currentState?.openDrawer(),

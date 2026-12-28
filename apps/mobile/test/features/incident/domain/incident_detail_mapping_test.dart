@@ -54,4 +54,15 @@ void main() {
     expect(detail.attachmentCount, 0);
     expect(detail.isUrgent, isFalse);
   });
+
+  test('memetakan nama pelapor dari relasi reporter', () {
+    final detail = IncidentDetail.fromJson({
+      'id': 'i1',
+      'title': 'T',
+      'reporter_user_id': 'g1',
+      'reporter': {'name': 'Budi Santoso'},
+    });
+
+    expect(detail.incident.reporterName, 'Budi Santoso');
+  });
 }

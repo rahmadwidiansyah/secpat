@@ -60,6 +60,87 @@ const executionCards = computed(() => {
 function scheduleFilter(status: string) {
   return { path: '/admin/schedules', query: { date: localDate.value, status } };
 }
+
+const patrolAlertMinutes = computed(() => data.value?.patrol_alert_minutes ?? 30);
+
+const groupedUrgentIncidents = computed(() => {
+  const items = data.value?.urgent.incidents ?? [];
+  const groups = new Map<string, {
+    key: string;
+    title: string;
+    reporter_name: string | null;
+    latest_at: string;
+    latest_id: string;
+    count: number;
+    recipients_total: number;
+    recipients_acknowledged: number;
+    anyMissingRecipient: boolean;
+  }>();
+
+  for (const incident of items) {
+    const isSos = (incident.title ?? '').toLowerCase().includes('sos');
+    const key = isSos
+      ? `sos:${incident.reporter_user_id ?? incident.reporter_name ?? 'unknown'}`
+      : `incident:${incident.id}`;
+    const existing = groups.get(key);
+    if (!existing) {
+      groups.set(key, {
+        key,
+        title: incident.title,
+        reporter_name: incident.reporter_name ?? null,
+        latest_at: incident.received_at_server,
+        latest_id: incident.id,
+        count: 1,
+        recipients_total: incident.recipients_total,
+        recipients_acknowledged: incident.recipients_acknowledged,
+        anyMissingRecipient: incident.recipients_total === 0,
+      });
+      continue;
+    }
+    existing.count += 1;
+    if (new Date(incident.received_at_server).getTime() > new Date(existing.latest_at).getTime()) {
+      existing.latest_at = incident.received_at_server;
+      existing.latest_id = incident.id;
+    }
+    existing.recipients_total += incident.recipients_total;
+    existing.recipients_acknowledged += incident.recipients_acknowledged;
+    existing.anyMissingRecipient = existing.anyMissingRecipient || incident.recipients_total === 0;
+  }
+
+  return [...groups.values()];
+});
+
+function minutesSince(value: string | null | undefined): number | null {
+  if (!value) return null;
+  const ms = Date.now() - new Date(value).getTime();
+  if (Number.isNaN(ms)) return null;
+  return Math.max(0, Math.floor(ms / 60000));
+}
+
+function lastActivityLabel(session: { last_activity_at?: string | null; started_at_server: string | null }): string {
+  const source = session.last_activity_at ?? session.started_at_server;
+  if (!source) return '-';
+  const minutes = minutesSince(source);
+  if (minutes == null) return formatDateTime(source);
+  if (minutes < 1) return `${formatDateTime(source)} (baru saja)`;
+  if (minutes < 60) return `${formatDateTime(source)} (${minutes} menit lalu)`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return `${formatDateTime(source)} (${hours} jam ${rest} menit lalu)`;
+}
+
+function isPatrolStale(session: { status: string; last_activity_at?: string | null; started_at_server: string | null }): boolean {
+  if (session.status !== 'in_progress') return false;
+  const minutes = minutesSince(session.last_activity_at ?? session.started_at_server);
+  return minutes != null && minutes >= patrolAlertMinutes.value;
+}
+
+function patrolProgress(session: { visited_checkpoints?: number; total_checkpoints?: number }): string {
+  const total = session.total_checkpoints ?? 0;
+  const visited = session.visited_checkpoints ?? 0;
+  if (total <= 0) return 'progres belum tersedia';
+  return `${visited}/${total} checkpoint`;
+}
 </script>
 
 <template>
@@ -94,11 +175,7 @@ function scheduleFilter(status: string) {
           <span class="stat-label">Patroli hari ini</span>
           <span class="stat-sub">{{ data.patrol_today.in_progress }} berjalan · {{ data.patrol_today.completed }} selesai</span>
         </article>
-        <article class="stat-card card" :class="{ alert: data.urgent.unacknowledged_count > 0 }">
-          <span class="stat-value">{{ data.urgent.unacknowledged_count }}</span>
-          <span class="stat-label">Urgent belum dikonfirmasi</span>
-          <span class="stat-sub">{{ data.urgent.active_count }} insiden urgent aktif</span>
-        </article>
+
         <article class="stat-card card">
           <span class="stat-value">{{ data.review_queue_count }}</span>
           <span class="stat-label">Perlu review wajah</span>
@@ -135,26 +212,46 @@ function scheduleFilter(status: string) {
       <div class="overview-layout">
         <div class="overview-main">
           <article class="card" :class="{ 'urgent-alert': data.urgent.unacknowledged_count > 0 }" aria-labelledby="overview-urgent-title">
-            <h2 id="overview-urgent-title">Insiden urgent</h2>
-            <p class="meta">{{ data.urgent.active_count }} aktif · {{ data.urgent.unacknowledged_count }} belum dikonfirmasi</p>
-            <EmptyState v-if="!data.urgent.incidents.length" title="Kosong" message="Tidak ada insiden urgent aktif." />
+            <div class="urgent-head">
+              <div>
+                <h2 id="overview-urgent-title">Insiden urgent</h2>
+                <p class="meta">{{ data.urgent.active_count }} aktif · {{ data.urgent.unacknowledged_count }} belum ditangani</p>
+              </div>
+              <RouterLink to="/incidents" class="secondary">Buka semua insiden</RouterLink>
+            </div>
+            <EmptyState v-if="!groupedUrgentIncidents.length" title="Kosong" message="Tidak ada insiden urgent aktif." />
             <div v-else class="attention-list">
               <RouterLink
-                v-for="incident in data.urgent.incidents"
-                :key="incident.id"
-                :to="`/incidents/${incident.id}`"
+                v-for="incident in groupedUrgentIncidents"
+                :key="incident.key"
+                :to="`/incidents/${incident.latest_id}`"
                 class="triage-item attention-item"
               >
                 <div class="triage-left">
                   <div class="triage-bar urgent" />
                   <div class="attention-body">
-                    <strong class="triage-title">{{ incident.title }}</strong>
+                    <strong class="triage-title">
+                      <template v-if="incident.count > 1">{{ incident.count }} SOS</template>
+                      <template v-else>{{ incident.title }}</template>
+                      <template v-if="incident.reporter_name"> · {{ incident.reporter_name }}</template>
+                    </strong>
                     <span class="meta mono">
-                      {{ incident.report_number ?? '-' }} · {{ formatDateTime(incident.received_at_server) }}
+                      <template v-if="incident.count > 1">Terakhir {{ formatDateTime(incident.latest_at) }}</template>
+                      <template v-else>{{ formatDateTime(incident.latest_at) }}</template>
                     </span>
                   </div>
                 </div>
-                <span class="badge badge-red">Konfirmasi {{ incident.recipients_acknowledged }}/{{ incident.recipients_total }}</span>
+                <div class="urgent-actions">
+                  <span
+                    class="badge"
+                    :class="incident.anyMissingRecipient ? 'badge-red urgent-no-recipient' : 'badge-red'"
+                  >
+                    {{ incident.anyMissingRecipient
+                      ? 'Tidak ada penerima'
+                      : `Konfirmasi ${incident.recipients_acknowledged}/${incident.recipients_total}` }}
+                  </span>
+                  <span class="secondary action-link">Tindak lanjut</span>
+                </div>
               </RouterLink>
             </div>
           </article>
@@ -168,6 +265,7 @@ function scheduleFilter(status: string) {
                   {{ data.patrol_today.completed }} selesai · {{ data.patrol_today.incomplete }} tidak lengkap ·
                   {{ data.patrol_today.review_required }} perlu review
                 </p>
+                <p class="meta">Sesi yang masih berjalan tetap ditampilkan meski dimulai sebelum hari ini.</p>
               </div>
               <div
                 class="progress-track"
@@ -183,16 +281,17 @@ function scheduleFilter(status: string) {
                 />
               </div>
             </div>
-            <EmptyState v-if="!data.patrol_today.sessions.length" title="Kosong" message="Belum ada sesi patroli hari ini." />
+            <EmptyState v-if="!data.patrol_today.sessions.length" title="Kosong" message="Belum ada sesi patroli hari ini atau yang masih berjalan." />
             <div v-else class="session-list">
               <RouterLink
                 v-for="session in data.patrol_today.sessions"
                 :key="session.id"
                 :to="`/admin/patrol/${session.id}`"
                 class="triage-item session-item"
+                :class="{ 'stale-patrol': isPatrolStale(session) }"
               >
                 <div class="triage-left">
-                  <div class="triage-bar" :class="{ important: session.status === 'in_progress' }" />
+                  <div class="triage-bar" :class="{ important: session.status === 'in_progress', urgent: isPatrolStale(session) }" />
                   <span class="guard-avatar" aria-hidden="true">{{ (session.guard_name ?? '?').slice(0, 1) }}</span>
                   <div class="session-body">
                     <strong class="triage-title">{{ session.guard_name ?? '-' }}</strong>
@@ -200,10 +299,14 @@ function scheduleFilter(status: string) {
                       {{ session.route_name ?? '-' }} · Mulai {{ formatDateTime(session.started_at_server) }}
                       <template v-if="session.completed_at_server"> · Selesai {{ formatDateTime(session.completed_at_server) }}</template>
                     </span>
+                    <span v-if="session.status === 'in_progress'" class="meta" :class="{ 'stale-text': isPatrolStale(session) }">
+                      Aktivitas terakhir {{ lastActivityLabel(session) }} · Progres {{ patrolProgress(session) }}
+                      <template v-if="isPatrolStale(session)"> · Perlu perhatian (>{{ patrolAlertMinutes }} menit tanpa aktivitas)</template>
+                    </span>
                   </div>
                 </div>
-                <span class="badge" :class="statusBadgeClass(session.status)">
-                  {{ formatStatusLabel(session.status) }}
+                <span class="badge" :class="isPatrolStale(session) ? 'badge-red' : statusBadgeClass(session.status)">
+                  {{ isPatrolStale(session) ? 'Perlu perhatian' : formatStatusLabel(session.status) }}
                 </span>
               </RouterLink>
             </div>
@@ -368,6 +471,22 @@ function scheduleFilter(status: string) {
 }
 .urgent-alert {
   border-color: var(--glass-border-color);
+}
+.urgent-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.urgent-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
+.action-link { pointer-events:none; }
+.urgent-no-recipient {
+  background: var(--sem-red);
+  color: #fff;
+  border-color: var(--sem-red);
+  font-weight: 700;
+}
+.stale-patrol {
+  background: color-mix(in srgb, var(--sem-red) 6%, transparent);
+}
+.stale-text {
+  color: var(--sem-red);
+  font-weight: 500;
 }
 .attention-list,
 .session-list {

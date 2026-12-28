@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Enums\AssignmentStatus;
+use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Http\Controllers\Controller;
 use App\Models\PatrolRoute;
@@ -83,9 +84,9 @@ class AssignmentController extends Controller
 
         $guard = User::findOrFail($data['guard_user_id']);
 
-        if (! $guard->canAccessMobileApp() || $guard->status !== UserStatus::Active) {
+        if ($guard->role !== UserRole::Guard || $guard->status !== UserStatus::Active) {
             return response()->json([
-                'message' => 'Satpam yang dipilih tidak aktif.',
+                'message' => 'Hanya akun Security aktif yang bisa ditugaskan.',
                 'code' => 'INVALID_GUARD',
             ], 422);
         }

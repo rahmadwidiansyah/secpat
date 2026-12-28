@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable([
     'user_id', 'device_uuid', 'device_name', 'platform', 'manufacturer', 'model',
     'app_version', 'public_key', 'key_fingerprint', 'status', 'fcm_token',
+    'supports_native_urgent_push',
     'last_seen_at', 'registered_at', 'revoked_at', 'revocation_reason',
 ])]
 #[Hidden(['fcm_token', 'public_key'])]
@@ -31,6 +32,7 @@ class Device extends Model
             'last_seen_at' => 'datetime',
             'registered_at' => 'datetime',
             'revoked_at' => 'datetime',
+            'supports_native_urgent_push' => 'boolean',
         ];
     }
 

@@ -37,13 +37,17 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
       _error = null;
     });
     try {
-      final database = widget.loadRejected == null ? context.read<AppDatabase>() : null;
-      final items = await (widget.loadRejected ??
-          () => database!.outboxDao.getRejectedOutbox())();
-      final archived = await (widget.loadArchived ??
-          (widget.loadRejected != null
-              ? () async => <OutboxData>[]
-              : () => database!.outboxDao.getArchivedOutbox()))();
+      final database = widget.loadRejected == null
+          ? context.read<AppDatabase>()
+          : null;
+      final items =
+          await (widget.loadRejected ??
+              () => database!.outboxDao.getRejectedOutbox())();
+      final archived =
+          await (widget.loadArchived ??
+              (widget.loadRejected != null
+                  ? () async => <OutboxData>[]
+                  : () => database!.outboxDao.getArchivedOutbox()))();
       if (!mounted) return;
       setState(() {
         _items = items;
@@ -95,9 +99,9 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
     );
     if (confirmed != true || !mounted) return;
     await context.read<AppDatabase>().outboxDao.archiveOutbox(
-          item.id,
-          controller.text.trim().isEmpty ? 'Tanpa alasan' : controller.text.trim(),
-        );
+      item.id,
+      controller.text.trim().isEmpty ? 'Tanpa alasan' : controller.text.trim(),
+    );
     await _load();
   }
 
@@ -129,30 +133,24 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
                           children: [
-                            Expanded(
-                              child: _Chip(
-                                key: const ValueKey('sync-connection-chip'),
-                                label: state.connectionLabel,
-                                color: glass.accentText,
-                              ),
+                            _Chip(
+                              key: const ValueKey('sync-connection-chip'),
+                              label: state.connectionLabel,
+                              color: glass.accentText,
                             ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: _Chip(
-                                key: const ValueKey('sync-data-chip'),
-                                label: state.dataLabel,
-                                color: glass.warning,
-                              ),
+                            _Chip(
+                              key: const ValueKey('sync-data-chip'),
+                              label: state.dataLabel,
+                              color: glass.warning,
                             ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: _Chip(
-                                key: const ValueKey('sync-pending-chip'),
-                                label: '${state.pendingCount} data menunggu',
-                                color: glass.textSecondary,
-                              ),
+                            _Chip(
+                              key: const ValueKey('sync-pending-chip'),
+                              label: '${state.pendingCount} data menunggu',
+                              color: glass.textSecondary,
                             ),
                           ],
                         ),
@@ -167,7 +165,10 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
                           const SizedBox(height: 8),
                           Text(
                             state.message!,
-                            style: TextStyle(color: glass.textSecondary, fontSize: 12),
+                            style: TextStyle(
+                              color: glass.textSecondary,
+                              fontSize: 12,
+                            ),
                           ),
                         ],
                         const SizedBox(height: 10),
@@ -177,8 +178,8 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
                           children: [
                             FilledButton.icon(
                               onPressed: () => context.read<SyncBloc>().add(
-                                    const SyncRequested(force: true),
-                                  ),
+                                const SyncRequested(force: true),
+                              ),
                               icon: const Icon(Icons.sync, size: 16),
                               label: const Text('Sinkron sekarang'),
                             ),
@@ -208,7 +209,10 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
                       if (_lastUpdated != null)
                         Text(
                           'Diperbarui ${_lastUpdated!.toLocal().toString().substring(11, 19)}',
-                          style: TextStyle(color: glass.textMuted, fontSize: 11),
+                          style: TextStyle(
+                            color: glass.textMuted,
+                            fontSize: 11,
+                          ),
                         ),
                     ],
                   ),
@@ -253,7 +257,10 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
                                   const SizedBox(height: 2),
                                   Text(
                                     'Percobaan ${item.attempts} · ${item.lastError ?? 'Alasan belum tersedia'}',
-                                    style: TextStyle(color: glass.textSecondary, fontSize: 11.5),
+                                    style: TextStyle(
+                                      color: glass.textSecondary,
+                                      fontSize: 11.5,
+                                    ),
                                   ),
                                   Align(
                                     alignment: Alignment.centerRight,
@@ -293,12 +300,18 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
                                   const SizedBox(height: 2),
                                   Text(
                                     'Diarsipkan · ${item.archiveReason ?? 'Tanpa alasan'}',
-                                    style: TextStyle(color: glass.textSecondary, fontSize: 11.5),
+                                    style: TextStyle(
+                                      color: glass.textSecondary,
+                                      fontSize: 11.5,
+                                    ),
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
                                     'Hapus permanen menunggu kebijakan retensi.',
-                                    style: TextStyle(color: glass.textMuted, fontSize: 10.5),
+                                    style: TextStyle(
+                                      color: glass.textMuted,
+                                      fontSize: 10.5,
+                                    ),
                                   ),
                                 ],
                               ),

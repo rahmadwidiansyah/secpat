@@ -9,8 +9,7 @@ describe('account role management', () => {
   it('offers Admin and Security roles on create and edit and sends the role on create', () => {
     expect(guardPage).toContain('<option value="supervisor">Admin</option>');
     expect(guardPage).toContain('<option value="guard">Security</option>');
-    expect(guardPage).not.toContain('<label v-if="editor" class="form-field">');
-    expect(guardPage).not.toContain('if (!isCreate) payload.role');
+    expect(guardPage).not.toContain('Akun baru dibatasi ke Security');
     expect(guardPage).toContain('payload.role = form.value.role');
     expect(guardPage).toContain('Tambah Akun');
     expect(guardPage).toContain('Admin');

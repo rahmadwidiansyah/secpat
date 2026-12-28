@@ -156,6 +156,7 @@ class AssignmentProgressService
         );
 
         $executionStatus = $this->executionStatus($assignment, $schedule, $duty, $sessions, $targetMet, $now);
+        $outsideWindow = $this->outsideWindow($assignment, $schedule, $duty, $sessions);
 
         $data = $assignment->toArray();
         unset($data['routes'], $data['duty_session'], $data['patrol_sessions'], $data['guard_user']);
@@ -165,6 +166,7 @@ class AssignmentProgressService
         $data['guard_user'] = $assignment->guardUser;
         $data['execution_status'] = $executionStatus;
         $data['execution_label'] = self::LABELS[$executionStatus];
+        $data['outside_window'] = $outsideWindow;
         $data['target_met'] = $targetMet;
         $data['total_target'] = $totalTarget;
         $data['total_completed'] = $totalCompleted;
@@ -179,6 +181,45 @@ class AssignmentProgressService
         $data['routes'] = $routes;
 
         return $data;
+    }
+
+    private function outsideWindow(
+        ScheduleAssignment $assignment,
+        ?PatrolSchedule $schedule,
+        mixed $duty,
+        mixed $sessions,
+    ): bool {
+        $start = $assignment->window_start_at ?? $schedule?->starts_at;
+        $end = $assignment->window_end_at ?? $schedule?->ends_at;
+        if ($start === null || $end === null) {
+            return false;
+        }
+
+        $early = (int) ($schedule?->early_start_minutes ?? 0);
+        $grace = (int) ($schedule?->late_grace_minutes ?? 0);
+        $windowStart = $start->copy()->subMinutes($early);
+        $windowEnd = $end->copy()->addMinutes($grace);
+
+        $activityStart = $duty?->check_in_server_at ?? $sessions->min('started_at_server');
+        $activityEnd = $duty?->check_out_server_at ?? $sessions->max('completed_at_server') ?? $sessions->max('started_at_server');
+
+        if ($activityStart === null && $activityEnd === null) {
+            return false;
+        }
+
+        if ($activityStart !== null && $activityStart->lt($windowStart)) {
+            return true;
+        }
+
+        if ($activityStart !== null && $activityStart->gt($windowEnd)) {
+            return true;
+        }
+
+        if ($activityEnd !== null && $activityEnd->gt($windowEnd)) {
+            return true;
+        }
+
+        return false;
     }
 
     private function executionStatus(
@@ -207,8 +248,12 @@ class AssignmentProgressService
             // The shift is over but the duty is still open: surface rounds that
             // were never done instead of a permanent "on duty" state.
             if ($deadline !== null && $now->greaterThan($deadline) && ! $targetMet) {
+                if ($sessions->where('status', 'in_progress')->isNotEmpty()) {
+                    return 'patrolling';
+                }
+
                 $hasProgress = $sessions
-                    ->whereIn('status', ['completed', 'in_progress'])
+                    ->whereIn('status', ['completed'])
                     ->isNotEmpty();
 
                 return $hasProgress ? 'incomplete' : 'not_patrolled';

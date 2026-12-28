@@ -33,6 +33,9 @@ class _FakePlatform implements UpdatePlatform {
 
   @override
   Future<bool> installApk(String path) async => true;
+
+  @override
+  Future<DeviceModelInfo> getDeviceModel() async => const DeviceModelInfo(manufacturer: 'Test', model: 'Device');
 }
 
 void main() {

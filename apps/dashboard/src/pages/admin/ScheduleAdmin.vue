@@ -41,7 +41,7 @@ type Shift = {
   is_active: boolean;
   routes?: ShiftRoute[];
 };
-type Guard = { id: string; name: string; username: string; status: string };
+type Guard = { id: string; name: string; username: string; status: string; role?: string };
 type RouteOption = { id: string; code: string; name: string; is_active?: boolean };
 type PatrolSessionBrief = {
   id: string;
@@ -75,6 +75,7 @@ type AssignmentSummary = {
   status: string;
   execution_status?: string;
   execution_label?: string;
+  outside_window?: boolean;
   target_met?: boolean;
   total_target?: number;
   total_completed?: number;
@@ -264,7 +265,7 @@ const editingSchedule = computed(() => (editor.value !== false && editor.value !
 const selectedShift = computed(() => shifts.value.find((s) => s.id === form.value.shift_id));
 const shiftStart = computed(() => String(selectedShift.value?.starts_at ?? '08:00').slice(0, 5));
 const shiftEnd = computed(() => String(selectedShift.value?.ends_at ?? '17:00').slice(0, 5));
-const activeGuards = computed(() => guards.value.filter((g) => g.status === 'active'));
+const activeGuards = computed(() => guards.value.filter((g) => g.status === 'active' && g.role === 'guard'));
 
 const editableRoutes = computed(() => {
   const selectedIds = new Set(assignmentForm.value.routes.map((r) => r.route_id));
@@ -839,9 +840,12 @@ async function doCancelAssignment() {
                     <strong>{{ a.guard_user?.name ?? 'Satpam' }}</strong>
                     <span v-if="a.guard_user?.username" class="meta">{{ a.guard_user.username }}</span>
                   </div>
-                  <span :class="['badge', executionStatusBadgeClass(a.execution_status)]">
-                    {{ executionLabel(a) }}
-                  </span>
+                  <div class="assignment-badges">
+                    <span :class="['badge', executionStatusBadgeClass(a.execution_status)]">
+                      {{ executionLabel(a) }}
+                    </span>
+                    <span v-if="a.outside_window" class="badge badge-amber">Di luar jam shift</span>
+                  </div>
                 </div>
                 <div v-if="!(a.routes?.length)" class="field-help">Belum ada rute pada penugasan ini.</div>
                 <div v-else class="assignment-routes">
@@ -873,7 +877,7 @@ async function doCancelAssignment() {
                 <p v-if="a.started_at || a.completed_at" class="field-help assignment-times">
                   <template v-if="a.started_at">Mulai {{ formatDateTime(a.started_at) }}</template>
                   <template v-if="a.started_at && a.completed_at"> · </template>
-                  <template v-if="a.completed_at">Selesai {{ formatDateTime(a.completed_at) }}</template>
+                  <template v-if="a.completed_at">Berakhir {{ formatDateTime(a.completed_at) }}</template>
                 </p>
                 <div class="assignment-actions">
                   <RouterLink
@@ -902,7 +906,7 @@ async function doCancelAssignment() {
                     Rute dan target dikunci karena tugas sudah dimulai.
                   </span>
                   <button
-                    v-if="a.status !== 'cancelled'"
+                    v-if="a.status !== 'cancelled' && a.execution_status !== 'completed'"
                     type="button"
                     class="danger"
                     :disabled="submitting"

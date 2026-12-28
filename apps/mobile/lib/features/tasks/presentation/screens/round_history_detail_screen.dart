@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:secpat_mobile/core/utils/indonesian_date.dart';
 import 'package:secpat_mobile/core/theme/app_theme.dart';
 import 'package:secpat_mobile/core/widgets/glass_card.dart';
 import 'package:secpat_mobile/core/widgets/page_header.dart';
@@ -19,7 +19,7 @@ class RoundHistoryDetailScreen extends StatefulWidget {
 
   final RoundHistoryEntry round;
   final Future<List<RoundCheckpointEntry>> Function(String sessionId)
-      loadCheckpoints;
+  loadCheckpoints;
 
   @override
   State<RoundHistoryDetailScreen> createState() =>
@@ -60,7 +60,7 @@ class _RoundHistoryDetailScreenState extends State<RoundHistoryDetailScreen> {
             PageHeader(
               title: 'Detail Putaran',
               subtitle:
-                  '${round.routeName} · ${when == null ? '-' : DateFormat('dd MMM yyyy, HH:mm').format(when.toLocal())}',
+                  '${round.routeName} · ${when == null ? '-' : formatIndonesianDate(when.toLocal(), pattern: 'dd MMM yyyy, HH:mm')}',
             ),
             Expanded(
               child: FutureBuilder<List<RoundCheckpointEntry>>(
@@ -69,7 +69,8 @@ class _RoundHistoryDetailScreenState extends State<RoundHistoryDetailScreen> {
                   if (snapshot.connectionState != ConnectionState.done) {
                     return const Center(child: CircularProgressIndicator());
                   }
-                  final entries = snapshot.data ?? const <RoundCheckpointEntry>[];
+                  final entries =
+                      snapshot.data ?? const <RoundCheckpointEntry>[];
                   if (entries.isEmpty) {
                     return Center(
                       child: Padding(
@@ -137,7 +138,7 @@ class _CheckpointRow extends StatelessWidget {
           ),
           const SizedBox(height: 2),
           Text(
-            DateFormat('dd MMM yyyy, HH:mm:ss').format(entry.occurredAt.toLocal()),
+            formatIndonesianDate(entry.occurredAt.toLocal(), pattern: 'dd MMM yyyy, HH:mm:ss'),
             style: TextStyle(color: glass.textMuted, fontSize: 10.5),
           ),
           if ((entry.photoPath ?? entry.selfiePath) != null) ...[

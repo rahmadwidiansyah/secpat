@@ -96,9 +96,9 @@ class ScheduleController extends Controller
 
             foreach ($guardIds as $guardId) {
                 $guard = User::find($guardId);
-                if ($guard === null || ! $guard->canAccessMobileApp() || $guard->status !== UserStatus::Active) {
+                if ($guard === null || $guard->role !== \App\Enums\UserRole::Guard || $guard->status !== UserStatus::Active) {
                     throw ValidationException::withMessages([
-                        'guard_user_ids' => ['Satpam yang dipilih harus aktif.'],
+                        'guard_user_ids' => ['Hanya akun Security aktif yang bisa ditugaskan.'],
                     ]);
                 }
 

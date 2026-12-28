@@ -12,7 +12,6 @@ import '../../../patrol/presentation/bloc/patrol_state.dart';
 import '../../domain/route_round_progress.dart';
 import '../../domain/schedule_status.dart';
 import '../widgets/checkpoint_timeline.dart';
-import '../widgets/round_progress_panel.dart';
 import '../widgets/slide_action_dock.dart';
 
 typedef StartRouteCallback = void Function(
@@ -152,68 +151,67 @@ class _TasksTabState extends State<TasksTab> {
           active?.routeCheckpoints.where((rc) => rc.isRequired).length ?? 0;
       final done = active?.completedEvents.length ?? 0;
       final target = _currentAssignment(dutyState, schedules);
-      var activeTarget = 0;
-      for (final route in target?.routes ?? const []) {
-        if (route.routeId == activeRouteId) activeTarget = route.expectedPatrolCount;
-      }
 
       return ListView(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
         children: [
-          GlassCard(
-            elevated: true,
-            child: Row(
-              children: [
-                Icon(Icons.shield_outlined, color: glass.success, size: 18),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Sedang bertugas',
-                        style: TextStyle(
-                          color: glass.textPrimary,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      if (target != null)
+          if (active == null) ...[
+            GlassCard(
+              elevated: true,
+              child: Row(
+                children: [
+                  Icon(Icons.shield_outlined, color: glass.success, size: 18),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                         Text(
-                          '${target.shiftName} · ${target.routeLabel}',
+                          'Sedang bertugas',
                           style: TextStyle(
-                            color: glass.textMuted,
-                            fontSize: 11,
+                            color: glass.textPrimary,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
-                    ],
+                        if (target != null)
+                          Text(
+                            '${target.shiftName} · ${target.routeLabel}',
+                            style: TextStyle(
+                              color: glass.textMuted,
+                              fontSize: 11,
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-                if (active == null)
                   TextButton(
                     onPressed: () => _confirmCheckOut(target, progress),
                     child: const Text('Check-out'),
                   ),
-              ],
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 10),
-          if (target != null)
-            _RoutesPanel(
+            const SizedBox(height: 10),
+            if (target != null)
+              _RoutesPanel(
+                assignment: target,
+                progress: progress,
+                activeRouteId: activeRouteId,
+                canStart: widget.onDuty,
+                onStartRoute: widget.onStartRound,
+              ),
+            const SizedBox(height: 10),
+          ] else ...[
+            _PatrolSummary(
               assignment: target,
               progress: progress,
               activeRouteId: activeRouteId,
-              canStart: widget.onDuty,
-              onStartRoute: widget.onStartRound,
-            ),
-          const SizedBox(height: 10),
-          if (active != null) ...[
-            RoundProgressPanel(
-              session: active.patrolSession,
               done: done,
-              requiredCount: required,
-              target: activeTarget,
+              total: required,
             ),
             const SizedBox(height: 10),
+          ],
+          if (active != null) ...[
             CheckpointTimeline(
               checkpoints: active.routeCheckpoints,
               doneCheckpointIds: {
@@ -235,8 +233,7 @@ class _TasksTabState extends State<TasksTab> {
                   onPressed: () async {
                     final confirmed = await _confirmAction(
                       title: 'Selesaikan putaran?',
-                      message:
-                          'Semua checkpoint wajib sudah selesai. Putaran ini akan ditutup.',
+                      message: 'Semua checkpoint wajib sudah selesai. Putaran ini akan ditutup.',
                       confirmLabel: 'Selesaikan',
                     );
                     if (confirmed) widget.onCompleteRound();
@@ -325,7 +322,11 @@ class _TasksTabState extends State<TasksTab> {
     var belowTarget = false;
     if (target != null) {
       for (final route in target.effectiveRoutes) {
-        final entry = progress[RouteRoundProgress.key(target.assignmentId, route.routeId)];
+        final entry =
+            progress[RouteRoundProgress.key(
+              target.assignmentId,
+              route.routeId,
+            )];
         if ((entry?.completedRounds ?? 0) < route.expectedPatrolCount) {
           belowTarget = true;
           break;
@@ -376,6 +377,86 @@ class _TasksTabState extends State<TasksTab> {
       icon: Icons.power_settings_new,
       enabled: true,
       onConfirmed: () => widget.onSetOnDuty(true),
+    );
+  }
+}
+
+/// Satu kartu ringkas selama patroli: rute, shift, putaran, dan progres.
+class _PatrolSummary extends StatelessWidget {
+  const _PatrolSummary({
+    required this.assignment,
+    required this.progress,
+    required this.activeRouteId,
+    required this.done,
+    required this.total,
+  });
+
+  final DutyAssignment? assignment;
+  final Map<String, RouteRoundProgress> progress;
+  final String? activeRouteId;
+  final int done;
+  final int total;
+
+  @override
+  Widget build(BuildContext context) {
+    final glass = GlassColors.of(context);
+    final muted = TextStyle(color: glass.textSecondary, fontSize: 12);
+    final title = TextStyle(
+      color: glass.textPrimary,
+      fontWeight: FontWeight.w700,
+      fontSize: 14,
+    );
+    final target = assignment;
+    AssignmentRoute? current;
+    final others = <String>[];
+    var currentDone = 0;
+    if (target != null) {
+      for (final route in target.effectiveRoutes) {
+        final completed =
+            progress[RouteRoundProgress.key(target.assignmentId, route.routeId)]
+                ?.completedRounds ??
+            0;
+        if (route.routeId == activeRouteId) {
+          current = route;
+          currentDone = completed;
+        } else {
+          others.add(
+            '${route.routeName}: $completed/${route.expectedPatrolCount} putaran',
+          );
+        }
+      }
+    }
+    final round = current == null
+        ? ''
+        : 'Putaran ${currentDone + 1}/${current.expectedPatrolCount} · ';
+
+    return GlassCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  current?.routeName ?? 'Patroli berjalan',
+                  style: title,
+                ),
+              ),
+              if (target != null) Text(target.shiftName, style: muted),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text('$round$done/$total checkpoint', style: muted),
+          const SizedBox(height: 8),
+          LinearProgressIndicator(
+            value: total == 0 ? 0 : (done / total).clamp(0.0, 1.0),
+          ),
+          for (final line in others) ...[
+            const SizedBox(height: 6),
+            Text(line, style: muted),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -438,7 +519,8 @@ class _RoutesPanel extends StatelessWidget {
             for (final route in routes) ...[
               _RouteRow(
                 route: route,
-                progress: progress[RouteRoundProgress.key(
+                progress:
+                    progress[RouteRoundProgress.key(
                       assignment.assignmentId,
                       route.routeId,
                     )] ??
@@ -499,7 +581,8 @@ class _RouteRow extends StatelessWidget {
     final glass = GlassColors.of(context);
     final isActive = activeRouteId == route.routeId;
     final otherActive = activeRouteId != null && !isActive;
-    final targetReached = route.expectedPatrolCount > 0 &&
+    final targetReached =
+        route.expectedPatrolCount > 0 &&
         progress.completedRounds >= route.expectedPatrolCount;
 
     return Column(
@@ -612,6 +695,18 @@ class _ScheduleList extends StatelessWidget {
   final ValueChanged<DutyAssignment> onSelect;
   final ValueChanged<DutyAssignment> onCheckIn;
 
+  bool _targetReached(DutyAssignment assignment) {
+    final routes = assignment.effectiveRoutes;
+    if (routes.isEmpty) return false;
+    return routes.every((route) {
+      final entry =
+          progress[RouteRoundProgress.key(assignment.assignmentId, route.routeId)] ??
+          const RouteRoundProgress();
+      return route.expectedPatrolCount > 0 &&
+          entry.completedRounds >= route.expectedPatrolCount;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -620,7 +715,11 @@ class _ScheduleList extends StatelessWidget {
         for (final schedule in schedules) ...[
           _ScheduleCard(
             assignment: schedule,
-            status: deriveScheduleStatus(schedule, now),
+            status: deriveScheduleStatus(
+              schedule,
+              now,
+              targetReached: _targetReached(schedule),
+            ),
             selected: selectedId == schedule.assignmentId,
             progress: progress,
             canStart: canStart,
@@ -741,7 +840,10 @@ class _ScheduleCard extends StatelessWidget {
                         ),
                         Text(
                           _routeProgressLabel(assignment, route),
-                          style: TextStyle(color: glass.textMuted, fontSize: 10.5),
+                          style: TextStyle(
+                            color: glass.textMuted,
+                            fontSize: 10.5,
+                          ),
                         ),
                       ],
                     ),
@@ -763,10 +865,10 @@ class _ScheduleCard extends StatelessWidget {
               !ready
                   ? 'Di luar jendela waktu.'
                   : !canStart
-                      ? 'Aktifkan presence terlebih dahulu.'
-                      : !online
-                          ? 'Mulai tugas memerlukan koneksi internet'
-                          : 'Pastikan koneksi tersedia saat memulai tugas.',
+                  ? 'Aktifkan presence terlebih dahulu.'
+                  : !online
+                  ? 'Mulai tugas memerlukan koneksi internet'
+                  : 'Pastikan koneksi tersedia saat memulai tugas.',
               style: TextStyle(color: glass.textMuted, fontSize: 10.5),
             ),
           ],
@@ -775,11 +877,9 @@ class _ScheduleCard extends StatelessWidget {
     );
   }
 
-  String _routeProgressLabel(
-    DutyAssignment assignment,
-    AssignmentRoute route,
-  ) {
-    final entry = progress[RouteRoundProgress.key(
+  String _routeProgressLabel(DutyAssignment assignment, AssignmentRoute route) {
+    final entry =
+        progress[RouteRoundProgress.key(
           assignment.assignmentId,
           route.routeId,
         )] ??

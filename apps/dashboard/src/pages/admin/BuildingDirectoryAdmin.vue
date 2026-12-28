@@ -118,6 +118,10 @@ async function selectBuilding(id: string) {
     }
     floors.value = list;
     await Promise.all(list.map((floor) => loadRooms(floor.id)));
+    if (buildingChanged) {
+      const maxFloor = list.reduce((max, floor) => Math.max(max, Number(floor.floor_number) || 0), 0);
+      newFloor.floor_number = maxFloor + 1;
+    }
     syncFloorCode();
     for (const floor of floors.value) syncRoomCode(floor.id);
   } catch (cause) {
@@ -197,16 +201,23 @@ watch(
 async function addFloor() {
   if (!buildingId.value) return;
   if (!newFloor.floor_code.trim()) syncFloorCode(true);
+  const floorNumber = Number(newFloor.floor_number);
+  if (floors.value.some((floor) => Number(floor.floor_number) === floorNumber)) {
+    notify(`Nomor lantai ${floorNumber} sudah ada. Gunakan nomor berikutnya.`, true);
+    newFloor.floor_number = floors.value.reduce((max, floor) => Math.max(max, Number(floor.floor_number) || 0), 0) + 1;
+    if (!floorCodeTouched.value) syncFloorCode();
+    return;
+  }
   busy.value = true;
   try {
     await interior.createFloor(buildingId.value, {
       floor_code: newFloor.floor_code.trim(),
-      floor_number: Number(newFloor.floor_number),
+      floor_number: floorNumber,
       name: newFloor.name.trim(),
     });
     newFloor.floor_code = '';
     newFloor.name = '';
-    newFloor.floor_number += 1;
+    newFloor.floor_number = floorNumber + 1;
     floorCodeTouched.value = false;
     await selectBuilding(buildingId.value);
     notify('Lantai ditambahkan.');

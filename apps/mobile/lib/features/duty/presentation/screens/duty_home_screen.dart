@@ -2,7 +2,7 @@ import 'package:secpat_mobile/core/navigation/slide_page_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:intl/intl.dart';
+import 'package:secpat_mobile/core/utils/indonesian_date.dart';
 import 'package:secpat_mobile/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:secpat_mobile/features/auth/presentation/bloc/auth_state.dart';
 import 'package:secpat_mobile/core/security/secure_storage.dart';
@@ -423,6 +423,9 @@ class _DutyHomeScreenState extends State<DutyHomeScreen> {
 
   String _formatDateTime(DateTime? dateTime) {
     if (dateTime == null) return '-';
-    return DateFormat('dd MMM yyyy, HH:mm:ss').format(dateTime.toLocal());
+    return formatIndonesianDate(
+      dateTime.toLocal(),
+      pattern: 'dd MMM yyyy, HH:mm:ss',
+    );
   }
 }

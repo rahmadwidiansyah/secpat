@@ -34,146 +34,154 @@ class ProfileScreen extends StatelessWidget {
         return Scaffold(
           backgroundColor: glass.canvas,
           body: SafeArea(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+            child: Column(
               children: [
-                _UserHeader(user: user),
-                const SizedBox(height: AppSpacing.xl),
-                const Eyebrow('Tampilan Aplikasi'),
-                GlassCard(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
-                  ),
-                  onTap: themeScope == null
-                      ? null
-                      : () => themeScope.onChanged(
-                          isDark ? ThemeMode.light : ThemeMode.dark,
-                        ),
-                  child: Row(
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
                     children: [
-                      SquircleIcon(
-                        isDark
-                            ? Icons.dark_mode_outlined
-                            : Icons.light_mode_outlined,
-                      ),
-                      const SizedBox(width: AppSpacing.md),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                      _UserHeader(user: user),
+                      const SizedBox(height: AppSpacing.xl),
+                      const Eyebrow('Tampilan Aplikasi'),
+                      GlassCard(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        onTap: themeScope == null
+                            ? null
+                            : () => themeScope.onChanged(
+                                isDark ? ThemeMode.light : ThemeMode.dark,
+                              ),
+                        child: Row(
                           children: [
-                            Text(
+                            SquircleIcon(
                               isDark
-                                  ? 'Mode Gelap (Dark)'
-                                  : 'Mode Terang (Light)',
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w600,
-                                color: glass.textPrimary,
+                                  ? Icons.dark_mode_outlined
+                                  : Icons.light_mode_outlined,
+                            ),
+                            const SizedBox(width: AppSpacing.md),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    isDark
+                                        ? 'Mode Gelap (Dark)'
+                                        : 'Mode Terang (Light)',
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: glass.textPrimary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    themeScope?.themeMode == ThemeMode.system
+                                        ? 'Mengikuti sistem · ${isDark ? 'gelap' : 'terang'}'
+                                        : isDark
+                                        ? 'Nyaman untuk patroli malam'
+                                        : 'Lebih jelas di siang hari',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: glass.textSecondary,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              themeScope?.themeMode == ThemeMode.system
-                                  ? 'Mengikuti sistem'
-                                  : isDark
-                                  ? 'Nyaman untuk patroli malam'
-                                  : 'Lebih jelas di siang hari',
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: glass.textSecondary,
+                            if (themeScope != null)
+                              GlassSwitch(
+                                value: isDark,
+                                onChanged: (_) {
+                                  themeScope.onChanged(
+                                    isDark ? ThemeMode.light : ThemeMode.dark,
+                                  );
+                                },
                               ),
-                            ),
                           ],
                         ),
                       ),
-                      if (themeScope != null)
-                        GlassSwitch(
-                          value: isDark,
-                          onChanged: (_) {
-                            themeScope.onChanged(
-                              isDark ? ThemeMode.light : ThemeMode.dark,
-                            );
-                          },
+                      if (themeScope != null &&
+                          themeScope.themeMode != ThemeMode.system)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            onPressed: () => themeScope.onChanged(ThemeMode.system),
+                            icon: const Icon(
+                              Icons.settings_suggest_outlined,
+                              size: 16,
+                            ),
+                            label: const Text('Ikuti sistem'),
+                          ),
                         ),
+                      const SizedBox(height: AppSpacing.lg),
+                      const Eyebrow('Informasi & Sistem'),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: MenuTile(
+                              icon: Icons.storage_outlined,
+                              title: 'Mode offline',
+                              subtitle: 'Data lokal, sinkron saat online',
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: MenuTile(
+                              icon: Icons.face_retouching_natural,
+                              title: 'Verifikasi Wajah',
+                              subtitle: 'Catat hasil dan status model',
+                              onTap: () => Navigator.of(context).push(
+                                SlidePageRoute(
+                                  builder: (_) => const FaceVerificationScreen(),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: MenuTile(
+                              icon: Icons.info_outline,
+                              title: 'TVRI Security',
+                              subtitle: 'Versi $appVersion',
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: MenuTile(
+                              icon: Icons.radio,
+                              title: 'Kontak Posko',
+                              subtitle: 'Saluran darurat pusat komando',
+                              onTap: () => showSosAction(context),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      const _UpdateMenuTile(),
                     ],
                   ),
                 ),
-                if (themeScope != null &&
-                    themeScope.themeMode != ThemeMode.system)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: () => themeScope.onChanged(ThemeMode.system),
-                      icon: const Icon(
-                        Icons.settings_suggest_outlined,
-                        size: 16,
-                      ),
-                      label: const Text('Ikuti sistem'),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                  child: OutlinedButton.icon(
+                    onPressed: () =>
+                        context.read<AuthBloc>().add(const LogoutRequested()),
+                    icon: const Icon(Icons.logout, size: 16),
+                    label: const Text('Keluar'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: glass.danger,
+                      backgroundColor: glass.dangerBg,
+                      side: BorderSide(color: glass.dangerBorder),
+                      minimumSize: const Size.fromHeight(44),
                     ),
-                  ),
-                const SizedBox(height: AppSpacing.lg),
-                const Eyebrow('Informasi & Sistem'),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: MenuTile(
-                        icon: Icons.storage_outlined,
-                        title: 'Mode offline',
-                        subtitle: 'Data lokal, sinkron saat online',
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: MenuTile(
-                        icon: Icons.face_retouching_natural,
-                        title: 'Verifikasi Wajah',
-                        subtitle: 'Catat hasil dan status model',
-                        onTap: () => Navigator.of(context).push(
-                          SlidePageRoute(
-                            builder: (_) => const FaceVerificationScreen(),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: MenuTile(
-                        icon: Icons.info_outline,
-                        title: 'TVRI Security',
-                        subtitle: 'Versi $appVersion',
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: MenuTile(
-                        icon: Icons.radio,
-                        title: 'Kontak Posko',
-                        subtitle: 'Saluran darurat pusat komando',
-                        onTap: () => showSosAction(context),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                const _UpdateMenuTile(),
-                const SizedBox(height: AppSpacing.lg),
-                OutlinedButton.icon(
-                  onPressed: () =>
-                      context.read<AuthBloc>().add(const LogoutRequested()),
-                  icon: const Icon(Icons.logout, size: 16),
-                  label: const Text('Keluar'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: glass.danger,
-                    backgroundColor: glass.dangerBg,
-                    side: BorderSide(color: glass.dangerBorder),
-                    minimumSize: const Size.fromHeight(44),
                   ),
                 ),
               ],
@@ -299,7 +307,7 @@ class _UserHeader extends StatelessWidget {
     final glass = GlassColors.of(context);
     return Column(
       children: [
-        ProfileAvatar(userId: user?.id),
+        ProfileAvatar(userId: user?.id, name: user?.name),
         const SizedBox(height: 10),
         Text(
           user?.name ?? 'Pengguna',

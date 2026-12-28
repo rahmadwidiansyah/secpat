@@ -282,7 +282,8 @@ async function revoke() {
         </div>
         <div class="stat-card card">
           <span class="stat-value">{{ rows.length }}</span>
-          <span class="stat-label">Total histori QR</span>
+          <span class="stat-label">Histori QR dipilih</span>
+          <span class="stat-sub">{{ selectedCheckpoint ? selectedCheckpoint.code : 'Pilih checkpoint untuk melihat histori' }}</span>
         </div>
       </section>
 

@@ -7,6 +7,7 @@ class Incident {
   final String? priorityId;
   final String? categoryId;
   final String reporterUserId;
+  final String? reporterName;
   final String? dutySessionId;
   final String? patrolSessionId;
   final String? checkpointId;
@@ -39,6 +40,7 @@ class Incident {
     this.priorityId,
     this.categoryId,
     required this.reporterUserId,
+    this.reporterName,
     this.dutySessionId,
     this.patrolSessionId,
     this.checkpointId,
@@ -72,6 +74,7 @@ class Incident {
     String? priorityId,
     String? categoryId,
     String? reporterUserId,
+    String? reporterName,
     String? dutySessionId,
     String? patrolSessionId,
     String? checkpointId,
@@ -104,6 +107,7 @@ class Incident {
       priorityId: priorityId ?? this.priorityId,
       categoryId: categoryId ?? this.categoryId,
       reporterUserId: reporterUserId ?? this.reporterUserId,
+      reporterName: reporterName ?? this.reporterName,
       dutySessionId: dutySessionId ?? this.dutySessionId,
       patrolSessionId: patrolSessionId ?? this.patrolSessionId,
       checkpointId: checkpointId ?? this.checkpointId,
@@ -124,10 +128,8 @@ class Incident {
       recipientsAcknowledged:
           recipientsAcknowledged ?? this.recipientsAcknowledged,
       myAcknowledgedAt: myAcknowledgedAt ?? this.myAcknowledgedAt,
-      acknowledgedAtDevice:
-          acknowledgedAtDevice ?? this.acknowledgedAtDevice,
-      acknowledgementError:
-          acknowledgementError ?? this.acknowledgementError,
+      acknowledgedAtDevice: acknowledgedAtDevice ?? this.acknowledgedAtDevice,
+      acknowledgementError: acknowledgementError ?? this.acknowledgementError,
       idempotencyKey: idempotencyKey ?? this.idempotencyKey,
     );
   }

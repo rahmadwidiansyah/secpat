@@ -321,6 +321,7 @@ class Incidents extends Table {
   TextColumn get priorityId => text().named('priority_id').nullable()();
   TextColumn get categoryId => text().named('category_id').nullable()();
   TextColumn get reporterUserId => text().named('reporter_user_id')();
+  TextColumn get reporterName => text().named('reporter_name').nullable()();
   TextColumn get dutySessionId => text().named('duty_session_id').nullable()();
   TextColumn get patrolSessionId => text().named('patrol_session_id').nullable()();
   TextColumn get checkpointId => text().named('checkpoint_id').nullable()();
@@ -592,7 +593,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 11;
+  int get schemaVersion => 12;
 
   @override
   MigrationStrategy get migration {
@@ -772,6 +773,18 @@ class AppDatabase extends _$AppDatabase {
               .toSet();
           if (tables.contains('media_assets')) {
             await m.addColumn(mediaAssets, mediaAssets.patrolFindingId);
+          }
+        }
+
+        if (from < 12) {
+          final tables = (await customSelect(
+            "SELECT name FROM sqlite_master WHERE type = 'table'",
+          ).get())
+              .map((row) => row.data['name']?.toString())
+              .whereType<String>()
+              .toSet();
+          if (tables.contains('incidents')) {
+            await m.addColumn(incidents, incidents.reporterName);
           }
         }
       },
