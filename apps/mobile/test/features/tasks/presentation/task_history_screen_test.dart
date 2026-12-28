@@ -6,7 +6,9 @@ import 'package:secpat_mobile/features/tasks/domain/task_history.dart';
 import 'package:secpat_mobile/features/tasks/presentation/screens/task_history_screen.dart';
 
 void main() {
-  final now = DateTime.now().toUtc();
+  // Fixed local noon so date filtering and status are deterministic (no midnight flake).
+  final fixedNow = DateTime(2026, 6, 15, 12);
+  final now = fixedNow.toUtc();
 
   ScheduleTaskEntry schedule({
     String id = 'a-1',
@@ -52,6 +54,7 @@ void main() {
       (tester) async {
     await tester.pumpWidget(wrap(
       TaskHistoryScreen(
+        now: fixedNow,
         schedules: [
           schedule(id: 'aktif'),
           schedule(id: 'selesai', status: 'completed', completed: 2),
@@ -78,6 +81,7 @@ void main() {
       (tester) async {
     await tester.pumpWidget(wrap(
       TaskHistoryScreen(
+        now: fixedNow,
         schedules: [
           schedule(
             id: 'kemarin',
@@ -110,6 +114,7 @@ void main() {
       (tester) async {
     await tester.pumpWidget(wrap(
       TaskHistoryScreen(
+        now: fixedNow,
         schedules: const [],
         rounds: [round()],
         loadRoundCheckpoints: (sessionId) async => [
@@ -137,6 +142,7 @@ void main() {
   testWidgets('detail kosong menampilkan pesan jujur', (tester) async {
     await tester.pumpWidget(wrap(
       TaskHistoryScreen(
+        now: fixedNow,
         schedules: const [],
         rounds: [round()],
         loadRoundCheckpoints: (_) async => const [],
@@ -155,6 +161,7 @@ void main() {
   testWidgets('daftar kosong menampilkan pesan jujur', (tester) async {
     await tester.pumpWidget(wrap(
       TaskHistoryScreen(
+        now: fixedNow,
         schedules: const [],
         rounds: const [],
         loadRoundCheckpoints: (_) async => const [],

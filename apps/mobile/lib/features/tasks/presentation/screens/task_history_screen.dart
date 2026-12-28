@@ -17,19 +17,23 @@ class TaskHistoryScreen extends StatefulWidget {
     required this.schedules,
     required this.rounds,
     required this.loadRoundCheckpoints,
+    this.now,
   });
 
   final List<ScheduleTaskEntry> schedules;
   final List<RoundHistoryEntry> rounds;
   final Future<List<RoundCheckpointEntry>> Function(String sessionId)
   loadRoundCheckpoints;
+  final DateTime? now;
 
   @override
   State<TaskHistoryScreen> createState() => _TaskHistoryScreenState();
 }
 
 class _TaskHistoryScreenState extends State<TaskHistoryScreen> {
-  DateTime _selectedDate = DateUtils.dateOnly(DateTime.now());
+  late DateTime _selectedDate = DateUtils.dateOnly(_now());
+
+  DateTime _now() => widget.now ?? DateTime.now();
 
   bool _onSelectedDate(DateTime? value) {
     if (value == null) return false;
@@ -46,7 +50,7 @@ class _TaskHistoryScreenState extends State<TaskHistoryScreen> {
   void _selectDay(int offset) {
     setState(() {
       _selectedDate = DateUtils.dateOnly(
-        DateTime.now().add(Duration(days: offset)),
+        _now().add(Duration(days: offset)),
       );
     });
   }
@@ -54,7 +58,7 @@ class _TaskHistoryScreenState extends State<TaskHistoryScreen> {
   @override
   Widget build(BuildContext context) {
     final glass = GlassColors.of(context);
-    final now = DateTime.now().toUtc();
+    final now = _now().toUtc();
     final schedules = widget.schedules
         .where((entry) => _onSelectedDate(entry.windowStartAt))
         .toList(growable: false);
@@ -79,6 +83,7 @@ class _TaskHistoryScreenState extends State<TaskHistoryScreen> {
                   _SectionTitle('Jadwal'),
                   _DateFilter(
                     selectedDate: _selectedDate,
+                    referenceDate: DateUtils.dateOnly(_now()),
                     onPickDate: _pickDate,
                     onSelectYesterday: () => _selectDay(-1),
                     onSelectToday: () => _selectDay(0),
@@ -154,6 +159,7 @@ class _SectionTitle extends StatelessWidget {
 class _DateFilter extends StatelessWidget {
   const _DateFilter({
     required this.selectedDate,
+    required this.referenceDate,
     required this.onPickDate,
     required this.onSelectYesterday,
     required this.onSelectToday,
@@ -161,6 +167,7 @@ class _DateFilter extends StatelessWidget {
   });
 
   final DateTime selectedDate;
+  final DateTime referenceDate;
   final VoidCallback onPickDate;
   final VoidCallback onSelectYesterday;
   final VoidCallback onSelectToday;
@@ -169,7 +176,7 @@ class _DateFilter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final glass = GlassColors.of(context);
-    final isToday = DateUtils.isSameDay(selectedDate, DateTime.now());
+    final isToday = DateUtils.isSameDay(selectedDate, referenceDate);
 
     return GlassCard(
       child: Column(
