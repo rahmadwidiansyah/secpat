@@ -877,7 +877,7 @@ async function doCancelAssignment() {
                 <p v-if="a.started_at || a.completed_at" class="field-help assignment-times">
                   <template v-if="a.started_at">Mulai {{ formatDateTime(a.started_at) }}</template>
                   <template v-if="a.started_at && a.completed_at"> · </template>
-                  <template v-if="a.completed_at">Selesai {{ formatDateTime(a.completed_at) }}</template>
+                  <template v-if="a.completed_at">Berakhir {{ formatDateTime(a.completed_at) }}</template>
                 </p>
                 <div class="assignment-actions">
                   <RouterLink
@@ -906,7 +906,7 @@ async function doCancelAssignment() {
                     Rute dan target dikunci karena tugas sudah dimulai.
                   </span>
                   <button
-                    v-if="a.status !== 'cancelled'"
+                    v-if="a.status !== 'cancelled' && a.execution_status !== 'completed'"
                     type="button"
                     class="danger"
                     :disabled="submitting"
