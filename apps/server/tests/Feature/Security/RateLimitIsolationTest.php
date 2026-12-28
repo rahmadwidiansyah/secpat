@@ -46,6 +46,7 @@ class RateLimitIsolationTest extends MobileTestCase
     {
         config()->set('rate-limiting.limits.api', 1);
         config()->set('rate-limiting.limits.sos', 10);
+        config()->set('rate-limiting.limits.sos_ip', 100);
 
         Queue::fake();
 
@@ -61,5 +62,31 @@ class RateLimitIsolationTest extends MobileTestCase
             ->assertCreated();
 
         Queue::assertPushed(DispatchUrgentIncidentPush::class);
+    }
+
+    public function test_random_bearer_tokens_from_same_ip_are_limited_by_ip(): void
+    {
+        config()->set('rate-limiting.limits.api', 100);
+        config()->set('rate-limiting.limits.api_ip', 2);
+
+        // Token berbeda-beda dari IP yang sama: limit per-token tidak kena, limit per-IP harus kena.
+        $this->withToken('random-token-a')->getJson('/api/v1/auth/me')->assertStatus(401);
+        $this->withToken('random-token-b')->getJson('/api/v1/auth/me')->assertStatus(401);
+        $this->withToken('random-token-c')->getJson('/api/v1/auth/me')->assertStatus(429);
+    }
+
+    public function test_many_usernames_from_same_ip_are_limited_by_ip(): void
+    {
+        config()->set('rate-limiting.limits.api', 100);
+        config()->set('rate-limiting.limits.auth', 100);
+        config()->set('rate-limiting.limits.auth_ip', 2);
+
+        // Username berbeda-beda dari IP yang sama: limit per-username+IP tidak kena, limit per-IP harus kena.
+        $this->postJson('/api/v1/auth/login', ['login' => 'user-a', 'password' => 'wrong-password'])
+            ->assertStatus(401);
+        $this->postJson('/api/v1/auth/login', ['login' => 'user-b', 'password' => 'wrong-password'])
+            ->assertStatus(401);
+        $this->postJson('/api/v1/auth/login', ['login' => 'user-c', 'password' => 'wrong-password'])
+            ->assertStatus(429);
     }
 }
