@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.5.1](https://github.com/rahmadwidiansyah/secpat/compare/v0.5.0...v0.5.1) (2026-12-28)
+
+### Perbaikan bug
+
+* **dashboard:** correct beranda urgent counts and sidebar layout ([64d3b00](https://github.com/rahmadwidiansyah/secpat/commit/64d3b00f9ee5ef14f41801b47c7b6d5c4aeb9d3f))
+
 ## [0.5.0](https://github.com/rahmadwidiansyah/secpat/compare/v0.4.0...v0.5.0) (2026-12-28)
 
 ### Fitur baru
