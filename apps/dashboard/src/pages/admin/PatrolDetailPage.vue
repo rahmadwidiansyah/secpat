@@ -349,10 +349,17 @@ type Evidence = PatrolMediaWithCheckpoint & {
   faceResult: string | null;
   faceReviewStatus: string | null;
   checkpoint: PatrolCheckpointDetail | null;
+  gpsSource?: 'media' | 'event' | null;
 };
 function evidenceFromEvent(event: PatrolEventDetail, media: PatrolMedia): Evidence {
+  const hasMediaGps = media.latitude != null && media.longitude != null;
+  const hasEventGps = event.latitude != null && event.longitude != null;
   return {
     ...media,
+    latitude: hasMediaGps ? media.latitude : event.latitude ?? null,
+    longitude: hasMediaGps ? media.longitude : event.longitude ?? null,
+    gps_accuracy_m: hasMediaGps ? media.gps_accuracy_m ?? null : event.gps_accuracy_m ?? null,
+    gpsSource: hasMediaGps ? 'media' : hasEventGps ? 'event' : null,
     checkpoint: resolveEventCheckpoint(event, session.value?.checkpoints ?? []),
     faceResult: event.face_verification?.result ?? null,
     faceReviewStatus: event.face_verification?.review_status ?? null,
@@ -409,6 +416,36 @@ const pendingFaceReviews = computed(() =>
 );
 const unlinkedCount = computed(() => session.value?.unlinked_media?.length ?? 0);
 
+const selfieEvidenceCount = computed(() =>
+  evidence.value.filter((item) => item.media_role === 'random_selfie').length,
+);
+
+const faceVerificationMismatch = computed(() =>
+  selfieEvidenceCount.value > 0 && (session.value?.face_verifications?.length ?? 0) === 0,
+);
+
+const suspiciouslyFastVisit = computed(() => {
+  const visits = (session.value?.checkpoints ?? [])
+    .map((c) => c.visited_at_device)
+    .filter((v): v is string => typeof v === 'string' && !!v)
+    .map((v) => new Date(v).getTime())
+    .filter((v) => !Number.isNaN(v))
+    .sort((a, b) => a - b);
+  if (visits.length < 4) return null;
+  const spanMs = visits[visits.length - 1] - visits[0];
+  const spanMinutes = spanMs / 60000;
+  // Heuristik: 8 checkpoint dalam ~5 menit atau rata-rata < 45 detik/checkpoint.
+  const avgSeconds = spanMs / Math.max(1, visits.length - 1) / 1000;
+  if (spanMinutes <= 10 && avgSeconds < 60) {
+    return {
+      count: visits.length,
+      spanMinutes: Math.max(1, Math.round(spanMinutes)),
+      avgSeconds: Math.max(1, Math.round(avgSeconds)),
+    };
+  }
+  return null;
+});
+
 const evidenceRoles = [
   { value: 'all', label: 'Semua' },
   { value: 'checkpoint_photo', label: 'Foto checkpoint' },
@@ -444,6 +481,20 @@ function eventGpsLabel(event: PatrolEventDetail) {
   if (event.latitude == null || event.longitude == null) return 'tidak tersedia';
   const accuracy = event.gps_accuracy_m != null ? ` ±${event.gps_accuracy_m} m` : '';
   return `${event.latitude}, ${event.longitude}${accuracy}`;
+}
+
+function validationReasonLabel(reason?: string | null): string {
+  if (!reason) return '';
+  const labels: Record<string, string> = {
+    GPS_NOT_CAPTURED: 'Scan tanpa GPS. Lokasi tidak terekam saat checkpoint dipindai.',
+    GPS_REQUIRED: 'GPS wajib, tetapi tidak tersedia.',
+    OUTSIDE_GEOFENCE: 'Lokasi scan berada di luar radius checkpoint.',
+    MINIMUM_DWELL_NOT_MET: 'Waktu tinggal di checkpoint kurang dari minimum.',
+    FIXED_ROUTE_ORDER_VIOLATION: 'Urutan checkpoint tidak sesuai rute tetap.',
+    CHECKPOINT_REVISITED: 'Checkpoint dipindai ulang.',
+    CHECKPOINT_NOT_IN_SESSION: 'Checkpoint tidak termasuk dalam sesi ini.',
+  };
+  return labels[reason] ?? reason;
 }
 
 const selectedEvidence = ref<Evidence | null>(null);
@@ -793,6 +844,17 @@ function stepEvidence(delta: number) {
           </div>
           <span class="progress-percent mono">{{ progressPercent }}%</span>
         </div>
+      </section>
+
+      <section v-if="suspiciouslyFastVisit || faceVerificationMismatch" class="patrol-warnings" aria-label="Peringatan patroli">
+        <p v-if="suspiciouslyFastVisit" class="warning-banner">
+          <strong>Putaran tidak wajar cepat.</strong>
+          {{ suspiciouslyFastVisit.count }} checkpoint tercatat dalam {{ suspiciouslyFastVisit.spanMinutes }} menit (rata-rata {{ suspiciouslyFastVisit.avgSeconds }} detik/checkpoint). Perlu ditinjau.
+        </p>
+        <p v-if="faceVerificationMismatch" class="warning-banner">
+          <strong>Verifikasi wajah tidak tercatat.</strong>
+          Ada {{ selfieEvidenceCount }} selfie, tetapi tidak ada record verifikasi wajah. Cek apakah verifikasi berjalan atau sinkronisasi verifikasi gagal.
+        </p>
       </section>
 
       <section class="kpi-grid detail-kpis" aria-label="Ringkasan hasil patroli">
@@ -1343,7 +1405,7 @@ function stepEvidence(delta: number) {
                       <span class="mono">{{ formatDateTime(e.occurred_at_device) }}</span>
                     </span>
                   </div>
-                  <p v-if="e.validation_reason" class="event-reason">{{ e.validation_reason }}</p>
+                  <p v-if="e.validation_reason" class="event-reason">{{ validationReasonLabel(e.validation_reason) }}</p>
                   <div class="event-meta">
                     <span><span class="meta-label">Server</span> <span class="mono">{{ formatDateTime(e.received_at_server) }}</span></span>
                     <span class="mono">GPS {{ eventGpsLabel(e) }}</span>
@@ -1670,6 +1732,16 @@ function stepEvidence(delta: number) {
   display: grid;
   gap: 16px;
   min-width: 0;
+}
+.patrol-warnings { display: grid; gap: 8px; margin: 0 0 12px; }
+.warning-banner {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--sem-amber-border, #f59e0b55);
+  background: var(--sem-amber-bg, #f59e0b18);
+  color: var(--text-primary);
+  font-size: 13px;
 }
 .detail-tabs {
   position: sticky;

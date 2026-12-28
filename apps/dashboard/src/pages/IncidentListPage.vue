@@ -210,6 +210,12 @@ function resetFilters() {
               >
                 Konfirmasi {{ i.recipients_acknowledged ?? 0 }}/{{ i.recipients_total }}
               </span>
+              <span
+                v-else-if="i.priority?.code === 'urgent'"
+                class="badge badge-red no-recipient"
+              >
+                Tidak ada penerima
+              </span>
               <span class="badge" :class="statusBadgeClass(i.status)">{{ formatStatusLabel(i.status) }}</span>
             </span>
           </RouterLink>
@@ -285,6 +291,12 @@ function resetFilters() {
   flex-wrap: wrap;
   justify-content: flex-end;
   flex-shrink: 0;
+}
+.no-recipient {
+  background: var(--sem-red);
+  color: #fff;
+  border-color: var(--sem-red);
+  font-weight: 700;
 }
 @media (max-width: 900px) {
   .incident-toolbar {

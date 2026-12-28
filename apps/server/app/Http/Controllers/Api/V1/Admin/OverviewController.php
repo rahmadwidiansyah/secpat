@@ -52,7 +52,17 @@ class OverviewController extends Controller
 
         $todaySessions = PatrolSession::query()
             ->with(['guardUser:id,name', 'route:id,name'])
-            ->where('started_at_server', '>=', $today)
+            ->withCount([
+                'sessionCheckpoints as total_checkpoints',
+                'sessionCheckpoints as visited_checkpoints' => fn ($query) => $query->whereIn('status', ['visited', 'skipped', 'exception']),
+            ])
+            ->withMax('events', 'occurred_at_device')
+            ->withMax('events', 'received_at_server')
+            ->where(function ($query) use ($today) {
+                $query->where('started_at_server', '>=', $today)
+                    ->orWhere('status', 'in_progress');
+            })
+            ->orderByRaw("case when status = 'in_progress' then 0 else 1 end")
             ->orderByDesc('started_at_server')
             ->get();
 
@@ -65,7 +75,16 @@ class OverviewController extends Controller
                 'recipients as recipients_acknowledged_count' => fn ($query) => $query->whereNotNull('acknowledged_at'),
             ]);
 
-        $urgentIncidents = (clone $urgentQuery)->orderByDesc('received_at_server')->limit(10)->get();
+        $unacknowledgedUrgentQuery = (clone $urgentQuery)
+            ->where(function ($query) {
+                $query->whereDoesntHave('recipients')
+                    ->orWhereHas('recipients', fn ($recipient) => $recipient->whereNull('acknowledged_at'));
+            });
+
+        $urgentIncidents = (clone $unacknowledgedUrgentQuery)
+            ->orderByDesc('received_at_server')
+            ->limit(10)
+            ->get();
 
         $reviewQueueCount = FaceVerification::where('review_status', 'pending')->count();
         $patrolReviewRequired = FaceVerification::where('review_status', 'pending')
@@ -100,13 +119,14 @@ class OverviewController extends Controller
                         'status' => $session->status,
                         'started_at_server' => $session->started_at_server,
                         'completed_at_server' => $session->completed_at_server,
+                        'total_checkpoints' => (int) ($session->total_checkpoints ?? 0),
+                        'visited_checkpoints' => (int) ($session->visited_checkpoints ?? 0),
+                        'last_activity_at' => $session->events_max_occurred_at_device ?? $session->events_max_received_at_server ?? $session->started_at_server,
                     ])->values(),
                 ],
                 'urgent' => [
                     'active_count' => (clone $urgentQuery)->count(),
-                    'unacknowledged_count' => (clone $urgentQuery)
-                        ->whereHas('recipients', fn ($query) => $query->whereNull('acknowledged_at'))
-                        ->count(),
+                    'unacknowledged_count' => (clone $unacknowledgedUrgentQuery)->count(),
                     'incidents' => $urgentIncidents->map(fn (Incident $incident) => [
                         'id' => $incident->id,
                         'report_number' => $incident->report_number,
@@ -123,6 +143,7 @@ class OverviewController extends Controller
                     'revoked' => Device::where('status', 'revoked')->count(),
                     'stale' => Device::where('status', 'active')->where('last_seen_at', '<', $now->copy()->subDay())->count(),
                 ],
+                'patrol_alert_minutes' => \App\Models\AppSetting::patrolAlertMinutes(),
             ],
         ]);
     }

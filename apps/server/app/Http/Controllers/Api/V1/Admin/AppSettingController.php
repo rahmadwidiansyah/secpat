@@ -19,6 +19,7 @@ class AppSettingController extends Controller
                 'device_binding_policy' => AppSetting::deviceBindingPolicy()->value,
                 'building_name_overrides' => AppSetting::buildingNameOverrides(),
                 'presence_geofence' => AppSetting::presenceGeofence(),
+                'patrol_alert_minutes' => AppSetting::patrolAlertMinutes(),
             ],
         ]);
     }
@@ -100,5 +101,24 @@ class AppSettingController extends Controller
         ]);
 
         return response()->json(['data' => ['presence_geofence' => $config]]);
+    }
+
+    public function updatePatrolAlertMinutes(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'minutes' => ['required', 'integer', 'min:5', 'max:480'],
+        ]);
+
+        $before = AppSetting::patrolAlertMinutes();
+        $minutes = (int) $data['minutes'];
+        AppSetting::setPatrolAlertMinutes($minutes, $request->user());
+
+        AuditLogger::log('setting.patrol_alert_minutes_updated', null, [
+            'patrol_alert_minutes' => $before,
+        ], [
+            'patrol_alert_minutes' => $minutes,
+        ]);
+
+        return response()->json(['data' => ['patrol_alert_minutes' => $minutes]]);
     }
 }

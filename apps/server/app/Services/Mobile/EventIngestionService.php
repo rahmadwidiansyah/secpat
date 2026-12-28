@@ -296,6 +296,7 @@ class EventIngestionService
         $gps = is_array($data['data']['gps'] ?? null) ? $data['data']['gps'] : [];
         $hasFix = isset($gps['latitude'], $gps['longitude']);
         $integrityReason = null;
+        $warningReason = null;
 
         if ($checkpoint?->gps_required && ! $hasFix) {
             $integrityReason = 'GPS_REQUIRED';
@@ -312,6 +313,8 @@ class EventIngestionService
             if ($distance > (float) $checkpoint->gps_radius_m + $tolerance) {
                 $integrityReason = 'OUTSIDE_GEOFENCE';
             }
+        } elseif (! $hasFix) {
+            $warningReason = 'GPS_NOT_CAPTURED';
         }
 
         if ($integrityReason === null && $sessionCheckpoint->minimum_dwell_seconds > 0) {
@@ -337,18 +340,21 @@ class EventIngestionService
         }
 
         $revisited = $sessionCheckpoint->visit_count > 0 || $sessionCheckpoint->status === 'visited';
-        $result = DB::transaction(function () use ($actor, $device, $session, $sessionCheckpoint, $data, $occurredAt, $hash, $revisited) {
+        $result = DB::transaction(function () use ($actor, $device, $session, $sessionCheckpoint, $data, $occurredAt, $hash, $revisited, $warningReason) {
             $sessionCheckpoint->forceFill([
                 'status' => 'visited',
                 'visited_at_device' => $sessionCheckpoint->visited_at_device ?? $occurredAt,
                 'visit_count' => $sessionCheckpoint->visit_count + 1,
             ])->save();
 
+            $validationReason = $revisited ? 'CHECKPOINT_REVISITED' : $warningReason;
+            $validationStatus = $validationReason !== null ? 'warning' : 'valid';
+
             $event = $this->persistEvent($actor, $device, $session, $data, [
                 'session_checkpoint_id' => $sessionCheckpoint->id,
                 'checkpoint_id' => $sessionCheckpoint->checkpoint_id,
-                'validation_status' => $revisited ? 'warning' : 'valid',
-                'validation_reason' => $revisited ? 'CHECKPOINT_REVISITED' : null,
+                'validation_status' => $validationStatus,
+                'validation_reason' => $validationReason,
                 'occurred_at' => $occurredAt,
                 'hash' => $hash,
             ]);

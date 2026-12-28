@@ -150,6 +150,58 @@ class OverviewTest extends MobileTestCase
         $this->withToken($guardToken)->getJson('/api/v1/admin/overview')->assertForbidden();
     }
 
+    public function test_overview_includes_in_progress_patrol_started_before_today(): void
+    {
+        [$guard, , $guardToken] = $this->guardWithDevice();
+        ['assignment' => $assignment] = $this->publishedAssignment($guard, ['checkpoint_count' => 1]);
+        $dutyId = $this->withToken($guardToken)
+            ->postJson('/api/v1/duty-sessions/start', ['assignment_id' => $assignment->id])
+            ->assertCreated()->json('data.id');
+        $sessionId = $this->withToken($guardToken)
+            ->postJson('/api/v1/patrol-sessions', ['duty_session_id' => $dutyId])
+            ->assertCreated()->json('data.id');
+
+        \App\Models\PatrolSession::query()->whereKey($sessionId)->update([
+            'started_at_server' => now()->subDay()->setTime(21, 41),
+            'started_at_device' => now()->subDay()->setTime(21, 41),
+        ]);
+
+        [, $supervisorToken] = $this->supervisorWithToken();
+
+        $this->withToken($supervisorToken)
+            ->getJson('/api/v1/admin/overview')
+            ->assertOk()
+            ->assertJsonPath('data.patrol_today.total', 1)
+            ->assertJsonPath('data.patrol_today.in_progress', 1)
+            ->assertJsonPath('data.patrol_today.sessions.0.id', $sessionId)
+            ->assertJsonPath('data.patrol_today.sessions.0.status', 'in_progress');
+    }
+
+    public function test_overview_counts_urgent_incident_without_recipients_as_unhandled(): void
+    {
+        [$guard, , $guardToken] = $this->guardWithDevice();
+
+        $incidentId = $this->withToken($guardToken)
+            ->postJson('/api/v1/incidents', [
+                'title' => 'SOS: butuh bantuan',
+                'description' => 'Darurat tanpa penerima.',
+                'priority' => 'urgent',
+            ])->assertCreated()->json('data.id');
+
+        \App\Models\IncidentRecipient::query()->where('incident_id', $incidentId)->delete();
+
+        [, $supervisorToken] = $this->supervisorWithToken();
+
+        $this->withToken($supervisorToken)
+            ->getJson('/api/v1/admin/overview')
+            ->assertOk()
+            ->assertJsonPath('data.urgent.active_count', 1)
+            ->assertJsonPath('data.urgent.unacknowledged_count', 1)
+            ->assertJsonPath('data.urgent.incidents.0.id', $incidentId)
+            ->assertJsonPath('data.urgent.incidents.0.recipients_total', 0)
+            ->assertJsonPath('data.urgent.incidents.0.recipients_acknowledged', 0);
+    }
+
     public function test_assignment_summary_keeps_each_execution_status_separate(): void
     {
         $summary = app(AssignmentProgressService::class)->summary([

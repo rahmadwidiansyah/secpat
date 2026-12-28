@@ -131,6 +131,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::put('settings/device-binding-policy', [AppSettingController::class, 'updateDeviceBindingPolicy']);
             Route::put('settings/building-name-overrides', [AppSettingController::class, 'updateBuildingNameOverrides']);
             Route::put('settings/presence-geofence', [AppSettingController::class, 'updatePresenceGeofence']);
+            Route::put('settings/patrol-alert-minutes', [AppSettingController::class, 'updatePatrolAlertMinutes']);
 
             Route::get('devices', [AdminDeviceController::class, 'index']);
             Route::delete('devices/{device}', [AdminDeviceController::class, 'revoke']);

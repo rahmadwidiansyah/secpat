@@ -11,6 +11,7 @@ class AppSetting extends Model
     public const DEVICE_BINDING_POLICY = 'device_binding_policy';
     public const BUILDING_NAME_OVERRIDES = 'building_name_overrides';
     public const PRESENCE_GEOFENCE = 'presence_geofence';
+    public const PATROL_ALERT_MINUTES = 'patrol_alert_minutes';
 
     protected $primaryKey = 'key';
 
@@ -142,6 +143,26 @@ class AppSetting extends Model
             ['key' => self::PRESENCE_GEOFENCE],
             [
                 'value' => json_encode($config),
+                'updated_at' => now(),
+                'updated_by_user_id' => $actor?->id,
+            ],
+        );
+    }
+
+    public static function patrolAlertMinutes(): int
+    {
+        $raw = self::query()->whereKey(self::PATROL_ALERT_MINUTES)->value('value');
+        $value = is_numeric($raw) ? (int) $raw : 30;
+        return max(5, min(480, $value));
+    }
+
+    public static function setPatrolAlertMinutes(int $minutes, ?User $actor = null): void
+    {
+        $minutes = max(5, min(480, $minutes));
+        self::query()->updateOrCreate(
+            ['key' => self::PATROL_ALERT_MINUTES],
+            [
+                'value' => (string) $minutes,
                 'updated_at' => now(),
                 'updated_by_user_id' => $actor?->id,
             ],
