@@ -76,8 +76,9 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         Route::middleware('role:guard,supervisor')->group(function () {
             Route::get('presence', [PresenceController::class, 'show']);
             Route::post('presence', [PresenceController::class, 'update']);
-            // Rate limit SOS abuse; first request is never delayed.
-            Route::post('sos', [SosController::class, 'store'])->middleware('throttle:5,1');
+            Route::post('sos', [SosController::class, 'store'])
+                ->middleware('throttle:sos')
+                ->withoutMiddleware('throttle:api');
 
             Route::post('duty-sessions/start', [DutySessionController::class, 'start']);
             Route::post('duty-sessions/{dutySession}/end', [DutySessionController::class, 'end']);
