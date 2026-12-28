@@ -14,6 +14,7 @@ export interface OverviewUrgentIncident {
   id: string; report_number: string | null; title: string; priority: string | null;
   received_at_server: string; recipients_total: number; recipients_acknowledged: number;
   reporter_name?: string | null; reporter_user_id?: string | null;
+  group_active_count?: number;
 }
 export interface OverviewAssignmentSummary {
   total: number;

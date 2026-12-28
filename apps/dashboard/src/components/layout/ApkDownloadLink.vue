@@ -26,7 +26,7 @@ onMounted(async () => {
     :title="`Unduh APK Android terbaru ${release.tag}`"
   >
     <Download class="icon-xs" aria-hidden="true" />
-    <span class="apk-label">Unduh APK Android<span v-if="!compact"> terbaru</span></span>
+    <span class="apk-label">Unduh APK<span v-if="!compact"> Android terbaru</span></span>
     <span class="apk-tag mono">{{ release.tag }}</span>
   </a>
 </template>
@@ -38,6 +38,7 @@ onMounted(async () => {
   gap: 8px;
   padding: 9px 12px;
   min-height: 44px;
+  max-width: 100%;
   border-radius: var(--radius-sm);
   border: 1px solid var(--glass-border-color);
   background: var(--glass-input);
@@ -55,10 +56,18 @@ onMounted(async () => {
   width: 100%;
   justify-content: center;
   min-height: 38px;
-  padding: 7px 10px;
+  padding: 7px 8px;
+  gap: 6px;
   font-size: 12px;
 }
+.apk-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .apk-tag {
+  flex-shrink: 0;
   font-size: 10.5px;
   color: var(--text-muted);
 }

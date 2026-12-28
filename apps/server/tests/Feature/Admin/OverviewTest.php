@@ -94,6 +94,41 @@ class OverviewTest extends MobileTestCase
             ->assertJsonPath('data.generated_at', fn ($value) => is_string($value) && $value !== '');
     }
 
+    public function test_overview_urgent_group_count_uses_all_active_incidents_not_limited_list(): void
+    {
+        [$guard,, $guardToken] = $this->guardWithDevice();
+        ['assignment' => $assignment] = $this->publishedAssignment($guard, ['checkpoint_count' => 1]);
+        $dutyId = $this->withToken($guardToken)
+            ->postJson('/api/v1/duty-sessions/start', ['assignment_id' => $assignment->id])
+            ->assertCreated()->json('data.id');
+
+        for ($i = 1; $i <= 12; $i++) {
+            $this->withToken($guardToken)
+                ->postJson('/api/v1/incidents', [
+                    'title' => 'SOS Darurat',
+                    'description' => "SOS ke-{$i}",
+                    'priority' => 'urgent',
+                    'duty_session_id' => $dutyId,
+                ])->assertCreated();
+        }
+
+        [$supervisor, $supervisorToken] = $this->supervisorWithToken();
+
+        $response = $this->withToken($supervisorToken)
+            ->getJson('/api/v1/admin/overview')
+            ->assertOk()
+            ->assertJsonPath('data.urgent.active_count', 12)
+            ->assertJsonPath('data.urgent.unacknowledged_count', 12)
+            ->assertJsonCount(10, 'data.urgent.incidents');
+
+        $incidents = $response->json('data.urgent.incidents');
+        $this->assertNotEmpty($incidents);
+        foreach ($incidents as $incident) {
+            $this->assertSame(12, $incident['group_active_count']);
+            $this->assertSame($guard->id, $incident['reporter_user_id']);
+        }
+    }
+
     public function test_overview_on_duty_lists_only_fresh_online_presence(): void
     {
         [$onlineGuard, $onlineDevice] = $this->guardWithDevice();

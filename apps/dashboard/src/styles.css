@@ -401,8 +401,10 @@ pre { max-width: 100%; overflow-x: auto; white-space: pre-wrap; word-break: brea
   gap: 6px;
 }
 
-.footer-row { display: flex; gap: 6px; }
-.footer-row > * { flex: 1 1 0; min-width: 0; }
+.footer-row { display: flex; gap: 6px; align-items: stretch; }
+.footer-row > * { min-width: 0; }
+.footer-row .theme-mini-row { flex: 1 1 auto; }
+.footer-row .logout { flex: 0 0 auto; }
 
 .theme-mini-row {
   display: flex;
@@ -418,10 +420,13 @@ pre { max-width: 100%; overflow-x: auto; white-space: pre-wrap; word-break: brea
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
+  overflow: hidden;
   transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
 }
 .theme-mini-row:hover { background: var(--glass-hover); color: var(--text-primary); }
-.theme-label { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.theme-label { display: flex; align-items: center; gap: 6px; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.theme-label > .icon-xs { flex-shrink: 0; }
+.theme-label-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
 .switch-pill {
   width: 32px;
