@@ -57,7 +57,7 @@ class _AuthenticatedMediaImageState extends State<AuthenticatedMediaImage> {
       final token = await storage.getAuthToken();
       final base = const String.fromEnvironment(
         'SECPAT_API_BASE_URL',
-        defaultValue: 'https://secpat.widify.cyou',
+        defaultValue: 'https://patroli.widify.web.id',
       );
       final response = await Dio().get<List<int>>(
         '$base$path',

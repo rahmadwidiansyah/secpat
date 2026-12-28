@@ -18,7 +18,7 @@ class ApiClient {
         _baseUrl = baseUrl ??
             const String.fromEnvironment(
               'SECPAT_API_BASE_URL',
-              defaultValue: 'https://api.secpat.example.com',
+              defaultValue: 'https://patroli.widify.web.id',
             ) {
     _dio = dio ??
         Dio(BaseOptions(
