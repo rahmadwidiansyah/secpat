@@ -12,6 +12,7 @@ IdentityHeader header({
   required bool presenceOnline,
   String? dutyStatusLabel,
   String? patrolStatusLabel,
+  String? checkpointLabel = '2/4',
 }) =>
     IdentityHeader(
       name: 'Budi',
@@ -19,7 +20,7 @@ IdentityHeader header({
       presenceOnline: presenceOnline,
       dutyStatusLabel: dutyStatusLabel,
       patrolStatusLabel: patrolStatusLabel,
-      checkpointLabel: '2/4',
+      checkpointLabel: checkpointLabel,
       urgentCount: 0,
       onOpenDrawer: () {},
       onSyncTap: () {},
@@ -32,6 +33,17 @@ void main() {
     expect(find.text('Online'), findsOneWidget);
     expect(find.text('Sedang bertugas'), findsNothing);
     expect(find.text('Belum mulai tugas'), findsNothing);
+  });
+
+  testWidgets('baris checkpoint tidak tampil saat tidak ada patroli', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      wrap(header(presenceOnline: true, checkpointLabel: null)),
+    );
+
+    expect(find.byIcon(Icons.route_outlined), findsNothing);
+    expect(find.text('2/4'), findsNothing);
   });
 
   testWidgets('duty aktif tetap terlihat saat presence offline', (tester) async {

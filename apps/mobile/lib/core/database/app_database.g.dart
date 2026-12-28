@@ -9644,6 +9644,17 @@ class $IncidentsTable extends Incidents
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _reporterNameMeta = const VerificationMeta(
+    'reporterName',
+  );
+  @override
+  late final GeneratedColumn<String> reporterName = GeneratedColumn<String>(
+    'reporter_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _dutySessionIdMeta = const VerificationMeta(
     'dutySessionId',
   );
@@ -9856,6 +9867,7 @@ class $IncidentsTable extends Incidents
     priorityId,
     categoryId,
     reporterUserId,
+    reporterName,
     dutySessionId,
     patrolSessionId,
     checkpointId,
@@ -9950,6 +9962,15 @@ class $IncidentsTable extends Incidents
       );
     } else if (isInserting) {
       context.missing(_reporterUserIdMeta);
+    }
+    if (data.containsKey('reporter_name')) {
+      context.handle(
+        _reporterNameMeta,
+        reporterName.isAcceptableOrUnknown(
+          data['reporter_name']!,
+          _reporterNameMeta,
+        ),
+      );
     }
     if (data.containsKey('duty_session_id')) {
       context.handle(
@@ -10133,6 +10154,10 @@ class $IncidentsTable extends Incidents
         DriftSqlType.string,
         data['${effectivePrefix}reporter_user_id'],
       )!,
+      reporterName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}reporter_name'],
+      ),
       dutySessionId: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}duty_session_id'],
@@ -10223,6 +10248,7 @@ class Incident extends DataClass implements Insertable<Incident> {
   final String? priorityId;
   final String? categoryId;
   final String reporterUserId;
+  final String? reporterName;
   final String? dutySessionId;
   final String? patrolSessionId;
   final String? checkpointId;
@@ -10250,6 +10276,7 @@ class Incident extends DataClass implements Insertable<Incident> {
     this.priorityId,
     this.categoryId,
     required this.reporterUserId,
+    this.reporterName,
     this.dutySessionId,
     this.patrolSessionId,
     this.checkpointId,
@@ -10286,6 +10313,9 @@ class Incident extends DataClass implements Insertable<Incident> {
       map['category_id'] = Variable<String>(categoryId);
     }
     map['reporter_user_id'] = Variable<String>(reporterUserId);
+    if (!nullToAbsent || reporterName != null) {
+      map['reporter_name'] = Variable<String>(reporterName);
+    }
     if (!nullToAbsent || dutySessionId != null) {
       map['duty_session_id'] = Variable<String>(dutySessionId);
     }
@@ -10355,6 +10385,9 @@ class Incident extends DataClass implements Insertable<Incident> {
           ? const Value.absent()
           : Value(categoryId),
       reporterUserId: Value(reporterUserId),
+      reporterName: reporterName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(reporterName),
       dutySessionId: dutySessionId == null && nullToAbsent
           ? const Value.absent()
           : Value(dutySessionId),
@@ -10422,6 +10455,7 @@ class Incident extends DataClass implements Insertable<Incident> {
       priorityId: serializer.fromJson<String?>(json['priorityId']),
       categoryId: serializer.fromJson<String?>(json['categoryId']),
       reporterUserId: serializer.fromJson<String>(json['reporterUserId']),
+      reporterName: serializer.fromJson<String?>(json['reporterName']),
       dutySessionId: serializer.fromJson<String?>(json['dutySessionId']),
       patrolSessionId: serializer.fromJson<String?>(json['patrolSessionId']),
       checkpointId: serializer.fromJson<String?>(json['checkpointId']),
@@ -10466,6 +10500,7 @@ class Incident extends DataClass implements Insertable<Incident> {
       'priorityId': serializer.toJson<String?>(priorityId),
       'categoryId': serializer.toJson<String?>(categoryId),
       'reporterUserId': serializer.toJson<String>(reporterUserId),
+      'reporterName': serializer.toJson<String?>(reporterName),
       'dutySessionId': serializer.toJson<String?>(dutySessionId),
       'patrolSessionId': serializer.toJson<String?>(patrolSessionId),
       'checkpointId': serializer.toJson<String?>(checkpointId),
@@ -10498,6 +10533,7 @@ class Incident extends DataClass implements Insertable<Incident> {
     Value<String?> priorityId = const Value.absent(),
     Value<String?> categoryId = const Value.absent(),
     String? reporterUserId,
+    Value<String?> reporterName = const Value.absent(),
     Value<String?> dutySessionId = const Value.absent(),
     Value<String?> patrolSessionId = const Value.absent(),
     Value<String?> checkpointId = const Value.absent(),
@@ -10525,6 +10561,7 @@ class Incident extends DataClass implements Insertable<Incident> {
     priorityId: priorityId.present ? priorityId.value : this.priorityId,
     categoryId: categoryId.present ? categoryId.value : this.categoryId,
     reporterUserId: reporterUserId ?? this.reporterUserId,
+    reporterName: reporterName.present ? reporterName.value : this.reporterName,
     dutySessionId: dutySessionId.present
         ? dutySessionId.value
         : this.dutySessionId,
@@ -10578,6 +10615,9 @@ class Incident extends DataClass implements Insertable<Incident> {
       reporterUserId: data.reporterUserId.present
           ? data.reporterUserId.value
           : this.reporterUserId,
+      reporterName: data.reporterName.present
+          ? data.reporterName.value
+          : this.reporterName,
       dutySessionId: data.dutySessionId.present
           ? data.dutySessionId.value
           : this.dutySessionId,
@@ -10636,6 +10676,7 @@ class Incident extends DataClass implements Insertable<Incident> {
           ..write('priorityId: $priorityId, ')
           ..write('categoryId: $categoryId, ')
           ..write('reporterUserId: $reporterUserId, ')
+          ..write('reporterName: $reporterName, ')
           ..write('dutySessionId: $dutySessionId, ')
           ..write('patrolSessionId: $patrolSessionId, ')
           ..write('checkpointId: $checkpointId, ')
@@ -10668,6 +10709,7 @@ class Incident extends DataClass implements Insertable<Incident> {
     priorityId,
     categoryId,
     reporterUserId,
+    reporterName,
     dutySessionId,
     patrolSessionId,
     checkpointId,
@@ -10699,6 +10741,7 @@ class Incident extends DataClass implements Insertable<Incident> {
           other.priorityId == this.priorityId &&
           other.categoryId == this.categoryId &&
           other.reporterUserId == this.reporterUserId &&
+          other.reporterName == this.reporterName &&
           other.dutySessionId == this.dutySessionId &&
           other.patrolSessionId == this.patrolSessionId &&
           other.checkpointId == this.checkpointId &&
@@ -10728,6 +10771,7 @@ class IncidentsCompanion extends UpdateCompanion<Incident> {
   final Value<String?> priorityId;
   final Value<String?> categoryId;
   final Value<String> reporterUserId;
+  final Value<String?> reporterName;
   final Value<String?> dutySessionId;
   final Value<String?> patrolSessionId;
   final Value<String?> checkpointId;
@@ -10756,6 +10800,7 @@ class IncidentsCompanion extends UpdateCompanion<Incident> {
     this.priorityId = const Value.absent(),
     this.categoryId = const Value.absent(),
     this.reporterUserId = const Value.absent(),
+    this.reporterName = const Value.absent(),
     this.dutySessionId = const Value.absent(),
     this.patrolSessionId = const Value.absent(),
     this.checkpointId = const Value.absent(),
@@ -10785,6 +10830,7 @@ class IncidentsCompanion extends UpdateCompanion<Incident> {
     this.priorityId = const Value.absent(),
     this.categoryId = const Value.absent(),
     required String reporterUserId,
+    this.reporterName = const Value.absent(),
     this.dutySessionId = const Value.absent(),
     this.patrolSessionId = const Value.absent(),
     this.checkpointId = const Value.absent(),
@@ -10818,6 +10864,7 @@ class IncidentsCompanion extends UpdateCompanion<Incident> {
     Expression<String>? priorityId,
     Expression<String>? categoryId,
     Expression<String>? reporterUserId,
+    Expression<String>? reporterName,
     Expression<String>? dutySessionId,
     Expression<String>? patrolSessionId,
     Expression<String>? checkpointId,
@@ -10847,6 +10894,7 @@ class IncidentsCompanion extends UpdateCompanion<Incident> {
       if (priorityId != null) 'priority_id': priorityId,
       if (categoryId != null) 'category_id': categoryId,
       if (reporterUserId != null) 'reporter_user_id': reporterUserId,
+      if (reporterName != null) 'reporter_name': reporterName,
       if (dutySessionId != null) 'duty_session_id': dutySessionId,
       if (patrolSessionId != null) 'patrol_session_id': patrolSessionId,
       if (checkpointId != null) 'checkpoint_id': checkpointId,
@@ -10881,6 +10929,7 @@ class IncidentsCompanion extends UpdateCompanion<Incident> {
     Value<String?>? priorityId,
     Value<String?>? categoryId,
     Value<String>? reporterUserId,
+    Value<String?>? reporterName,
     Value<String?>? dutySessionId,
     Value<String?>? patrolSessionId,
     Value<String?>? checkpointId,
@@ -10910,6 +10959,7 @@ class IncidentsCompanion extends UpdateCompanion<Incident> {
       priorityId: priorityId ?? this.priorityId,
       categoryId: categoryId ?? this.categoryId,
       reporterUserId: reporterUserId ?? this.reporterUserId,
+      reporterName: reporterName ?? this.reporterName,
       dutySessionId: dutySessionId ?? this.dutySessionId,
       patrolSessionId: patrolSessionId ?? this.patrolSessionId,
       checkpointId: checkpointId ?? this.checkpointId,
@@ -10958,6 +11008,9 @@ class IncidentsCompanion extends UpdateCompanion<Incident> {
     }
     if (reporterUserId.present) {
       map['reporter_user_id'] = Variable<String>(reporterUserId.value);
+    }
+    if (reporterName.present) {
+      map['reporter_name'] = Variable<String>(reporterName.value);
     }
     if (dutySessionId.present) {
       map['duty_session_id'] = Variable<String>(dutySessionId.value);
@@ -11036,6 +11089,7 @@ class IncidentsCompanion extends UpdateCompanion<Incident> {
           ..write('priorityId: $priorityId, ')
           ..write('categoryId: $categoryId, ')
           ..write('reporterUserId: $reporterUserId, ')
+          ..write('reporterName: $reporterName, ')
           ..write('dutySessionId: $dutySessionId, ')
           ..write('patrolSessionId: $patrolSessionId, ')
           ..write('checkpointId: $checkpointId, ')
@@ -21230,6 +21284,7 @@ typedef $$IncidentsTableCreateCompanionBuilder =
       Value<String?> priorityId,
       Value<String?> categoryId,
       required String reporterUserId,
+      Value<String?> reporterName,
       Value<String?> dutySessionId,
       Value<String?> patrolSessionId,
       Value<String?> checkpointId,
@@ -21260,6 +21315,7 @@ typedef $$IncidentsTableUpdateCompanionBuilder =
       Value<String?> priorityId,
       Value<String?> categoryId,
       Value<String> reporterUserId,
+      Value<String?> reporterName,
       Value<String?> dutySessionId,
       Value<String?> patrolSessionId,
       Value<String?> checkpointId,
@@ -21327,6 +21383,11 @@ class $$IncidentsTableFilterComposer
 
   ColumnFilters<String> get reporterUserId => $composableBuilder(
     column: $table.reporterUserId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get reporterName => $composableBuilder(
+    column: $table.reporterName,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -21470,6 +21531,11 @@ class $$IncidentsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get reporterName => $composableBuilder(
+    column: $table.reporterName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get dutySessionId => $composableBuilder(
     column: $table.dutySessionId,
     builder: (column) => ColumnOrderings(column),
@@ -21604,6 +21670,11 @@ class $$IncidentsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get reporterName => $composableBuilder(
+    column: $table.reporterName,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get dutySessionId => $composableBuilder(
     column: $table.dutySessionId,
     builder: (column) => column,
@@ -21721,6 +21792,7 @@ class $$IncidentsTableTableManager
                 Value<String?> priorityId = const Value.absent(),
                 Value<String?> categoryId = const Value.absent(),
                 Value<String> reporterUserId = const Value.absent(),
+                Value<String?> reporterName = const Value.absent(),
                 Value<String?> dutySessionId = const Value.absent(),
                 Value<String?> patrolSessionId = const Value.absent(),
                 Value<String?> checkpointId = const Value.absent(),
@@ -21749,6 +21821,7 @@ class $$IncidentsTableTableManager
                 priorityId: priorityId,
                 categoryId: categoryId,
                 reporterUserId: reporterUserId,
+                reporterName: reporterName,
                 dutySessionId: dutySessionId,
                 patrolSessionId: patrolSessionId,
                 checkpointId: checkpointId,
@@ -21779,6 +21852,7 @@ class $$IncidentsTableTableManager
                 Value<String?> priorityId = const Value.absent(),
                 Value<String?> categoryId = const Value.absent(),
                 required String reporterUserId,
+                Value<String?> reporterName = const Value.absent(),
                 Value<String?> dutySessionId = const Value.absent(),
                 Value<String?> patrolSessionId = const Value.absent(),
                 Value<String?> checkpointId = const Value.absent(),
@@ -21807,6 +21881,7 @@ class $$IncidentsTableTableManager
                 priorityId: priorityId,
                 categoryId: categoryId,
                 reporterUserId: reporterUserId,
+                reporterName: reporterName,
                 dutySessionId: dutySessionId,
                 patrolSessionId: patrolSessionId,
                 checkpointId: checkpointId,

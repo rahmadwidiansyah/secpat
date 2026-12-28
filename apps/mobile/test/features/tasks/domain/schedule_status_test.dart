@@ -76,4 +76,26 @@ void main() {
     expect(scheduleStatusLabel(ScheduleStatus.ready), 'Siap');
     expect(scheduleStatusLabel(ScheduleStatus.expired), 'Terlewat');
   });
+
+  test('target tercapai tetap selesai walau jendela sudah lewat', () {
+    expect(
+      deriveScheduleStatus(
+        _assignment(starts: starts, ends: ends),
+        DateTime.utc(2026, 12, 12, 17),
+        targetReached: true,
+      ),
+      ScheduleStatus.done,
+    );
+  });
+
+  test('target tercapai selesai saat jendela masih aktif', () {
+    expect(
+      deriveScheduleStatus(
+        _assignment(starts: starts, ends: ends),
+        DateTime.utc(2026, 12, 12, 9),
+        targetReached: true,
+      ),
+      ScheduleStatus.done,
+    );
+  });
 }

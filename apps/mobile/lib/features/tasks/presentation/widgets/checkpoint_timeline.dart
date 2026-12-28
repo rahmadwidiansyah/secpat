@@ -30,123 +30,174 @@ class CheckpointTimeline extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final glass = GlassColors.of(context);
-    final ordered = [...checkpoints]
-      ..sort((a, b) => a.sequenceOrder.compareTo(b.sequenceOrder));
+    final firstPendingId = checkpoints
+        .where((cp) => !doneCheckpointIds.contains(cp.checkpointId))
+        .map((cp) => cp.checkpointId)
+        .firstOrNull;
 
-    return GlassCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Checkpoint putaran ini',
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 2, bottom: 6),
+          child: Text(
+            'Daftar checkpoint',
             style: TextStyle(
               color: glass.textPrimary,
               fontWeight: FontWeight.w700,
               fontSize: 13,
             ),
           ),
-          const SizedBox(height: 4),
-          for (final rc in ordered)
-            _CheckpointRow(
-              checkpoint: rc,
-              done: doneCheckpointIds.contains(rc.checkpointId),
-              photoPath: photoByCheckpoint[rc.checkpointId],
-              onScan: () => onScan(rc),
-              enabled: enabled,
-            ),
+        ),
+        for (final (index, cp) in checkpoints.indexed) ...[
+          _CheckpointRow(
+            index: index + 1,
+            checkpoint: cp,
+            done: doneCheckpointIds.contains(cp.checkpointId),
+            isNext: cp.checkpointId == firstPendingId,
+            photoPath: photoByCheckpoint[cp.checkpointId],
+            onScan: enabled ? () => onScan(cp) : null,
+          ),
+          if (cp != checkpoints.last) const SizedBox(height: 4),
         ],
-      ),
+      ],
     );
   }
 }
 
 class _CheckpointRow extends StatelessWidget {
   const _CheckpointRow({
+    required this.index,
     required this.checkpoint,
     required this.done,
+    required this.isNext,
+    required this.photoPath,
     required this.onScan,
-    required this.enabled,
-    this.photoPath,
   });
 
+  final int index;
   final RouteCheckpoint checkpoint;
   final bool done;
+  final bool isNext;
   final String? photoPath;
-  final VoidCallback onScan;
-  final bool enabled;
+  final VoidCallback? onScan;
 
   @override
   Widget build(BuildContext context) {
     final glass = GlassColors.of(context);
-    final name =
-        checkpoint.checkpointName ?? checkpoint.checkpointCode ?? 'Checkpoint';
+    final titleColor = done ? glass.textMuted : glass.textPrimary;
+    final secondaryColor = done ? glass.textMuted : glass.textSecondary;
+    final backgroundColor = isNext ? glass.accentSoft : null;
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Icon(
-            done ? Icons.check_circle : Icons.radio_button_unchecked,
-            size: 16,
-            color: done ? glass.success : glass.textMuted,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              name,
-              style: TextStyle(
-                color: glass.textPrimary,
-                fontSize: 12,
-                fontWeight: done ? FontWeight.w500 : FontWeight.w600,
-              ),
-            ),
-          ),
-          if (checkpoint.isRequired)
-            Container(
-              margin: const EdgeInsets.only(right: 6),
-              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-              decoration: BoxDecoration(
-                color: glass.input,
-                borderRadius: BorderRadius.circular(5),
-                border: Border.all(color: glass.border),
-              ),
-              child: Text(
-                'Wajib',
-                style: TextStyle(color: glass.textMuted, fontSize: 9),
-              ),
-            ),
-          if (photoPath != null)
-            Padding(
-              padding: const EdgeInsets.only(right: 4),
-              child: GestureDetector(
-                onTap: () => showPhotoFilePreview(
-                  context,
-                  path: photoPath!,
-                  title: 'Foto $name',
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: Image.file(
-                    File(photoPath!),
-                    width: 40,
-                    height: 40,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Icon(
-                      Icons.broken_image_outlined,
-                      size: 18,
-                      color: glass.textMuted,
+    return GlassCard(
+      padding: EdgeInsets.zero,
+      child: Material(
+        color: backgroundColor ?? Colors.transparent,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          onTap: onScan,
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+
+            child: Row(
+              children: [
+                Container(
+                  width: 24,
+                  height: 24,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: done ? glass.successBg : glass.accentSoft,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: done ? glass.successBorder : glass.accentBorder,
                     ),
                   ),
+                  child: done
+                      ? Icon(Icons.check, size: 14, color: glass.success)
+                      : Text(
+                          '$index',
+                          style: TextStyle(
+                            color: glass.accentText,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                 ),
-              ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        checkpoint.displayName,
+                        style: TextStyle(
+                          color: titleColor,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if (!checkpoint.isRequired)
+                        Text(
+                          'Opsional',
+                          style: TextStyle(
+                            color: secondaryColor,
+                            fontSize: 10.5,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                if (photoPath != null) ...[
+                  _PhotoThumb(path: photoPath!),
+                  const SizedBox(width: 4),
+                ],
+                Icon(
+                  Icons.qr_code_scanner,
+                  size: 20,
+                  color: onScan == null ? glass.textMuted : glass.accentText,
+                ),
+              ],
             ),
-          IconButton(
-            tooltip: 'Scan $name',
-            onPressed: enabled && !done ? onScan : null,
-            icon: const Icon(Icons.qr_code_scanner, size: 17),
-            visualDensity: VisualDensity.compact,
           ),
-        ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PhotoThumb extends StatelessWidget {
+  const _PhotoThumb({required this.path});
+  final String path;
+
+  @override
+  Widget build(BuildContext context) {
+    final glass = GlassColors.of(context);
+    final file = File(path);
+    if (!file.existsSync()) return const SizedBox.shrink();
+    return GestureDetector(
+      onTap: () =>
+          showPhotoFilePreview(context, path: path, title: 'Foto checkpoint'),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(6),
+        child: Image.file(
+          file,
+          width: 34,
+          height: 34,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => Container(
+            width: 34,
+            height: 34,
+            color: glass.input,
+            child: Icon(
+              Icons.broken_image_outlined,
+              size: 16,
+              color: glass.textMuted,
+            ),
+          ),
+        ),
       ),
     );
   }

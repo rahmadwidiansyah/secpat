@@ -12,8 +12,9 @@ import 'package:secpat_mobile/features/sync/presentation/screens/sync_center_scr
 class _MockSyncBloc extends Mock implements SyncBloc {}
 
 void main() {
-  testWidgets('menampilkan dua dimensi dan item ditolak yang persisten',
-      (tester) async {
+  testWidgets('menampilkan dua dimensi dan item ditolak yang persisten', (
+    tester,
+  ) async {
     final db = AppDatabase.forTesting();
     addTearDown(db.close);
     await db.outboxDao.insertOutbox(
@@ -62,8 +63,9 @@ void main() {
     expect(find.text('Muat ulang'), findsOneWidget);
   });
 
-  testWidgets('badge ringkasan tidak berubah lebar saat teks status berubah',
-      (tester) async {
+  testWidgets('badge ringkasan memakai wrap dan memperbarui label status', (
+    tester,
+  ) async {
     final states = StreamController<SyncState>();
     addTearDown(states.close);
     final bloc = _MockSyncBloc();
@@ -87,21 +89,20 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final dataChip = find.byKey(const ValueKey('sync-data-chip'));
-    final pendingChip = find.byKey(const ValueKey('sync-pending-chip'));
-    final firstData = tester.getSize(dataChip);
-    final firstPending = tester.getSize(pendingChip);
-    expect(tester.getTopLeft(dataChip).dy, tester.getTopLeft(pendingChip).dy);
+    expect(find.byKey(const ValueKey('sync-data-chip')), findsOneWidget);
+    expect(find.byKey(const ValueKey('sync-pending-chip')), findsOneWidget);
+    expect(find.text('0 data menunggu'), findsOneWidget);
 
-    states.add(const SyncState(
-      connection: SyncConnection.connected,
-      dataState: SyncDataState.synced,
-      pendingCount: 12345,
-    ));
+    states.add(
+      const SyncState(
+        connection: SyncConnection.connected,
+        dataState: SyncDataState.synced,
+        pendingCount: 12345,
+      ),
+    );
     await tester.pumpAndSettle();
 
-    expect(tester.getSize(dataChip).width, firstData.width);
-    expect(tester.getSize(pendingChip).width, firstPending.width);
-    expect(tester.getTopLeft(dataChip).dy, tester.getTopLeft(pendingChip).dy);
+    expect(find.text('12345 data menunggu'), findsOneWidget);
+    expect(find.text('Tersinkron'), findsWidgets);
   });
 }

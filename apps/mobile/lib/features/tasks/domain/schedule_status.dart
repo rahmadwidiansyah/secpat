@@ -9,19 +9,19 @@ ScheduleStatus deriveScheduleStatus(
   DateTime now, {
   bool targetReached = false,
 }) {
-  if (assignment.assignmentStatus == 'completed' || targetReached) {
+  if (assignment.assignmentStatus == 'completed') {
     return ScheduleStatus.done;
   }
   if (now.isBefore(assignment.checkInOpensAt)) {
     return ScheduleStatus.upcoming;
   }
   if (now.isAfter(assignment.checkInClosesAt)) {
-    return ScheduleStatus.expired;
+    return targetReached ? ScheduleStatus.done : ScheduleStatus.expired;
   }
   if (assignment.isActive && assignment.canCheckInAt(now)) {
-    return ScheduleStatus.ready;
+    return targetReached ? ScheduleStatus.done : ScheduleStatus.ready;
   }
-  return ScheduleStatus.upcoming;
+  return targetReached ? ScheduleStatus.done : ScheduleStatus.upcoming;
 }
 
 String scheduleStatusLabel(ScheduleStatus status) => switch (status) {

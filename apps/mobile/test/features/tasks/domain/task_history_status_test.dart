@@ -40,4 +40,22 @@ void main() {
       'Aktif',
     );
   });
+
+  test('jadwal lewat yang memenuhi target berlabel Selesai', () {
+    expect(scheduleTaskStatusLabel(withCompleted(2), now), 'Selesai');
+  });
+
+  test('jadwal dibatalkan tetap berlabel Dibatalkan walau target tercapai', () {
+    final cancelled = ScheduleTaskEntry(
+      assignmentId: entry.assignmentId,
+      routeName: entry.routeName,
+      shiftName: entry.shiftName,
+      windowStartAt: entry.windowStartAt,
+      windowEndAt: entry.windowEndAt,
+      status: 'cancelled',
+      expectedRounds: entry.expectedRounds,
+      completedRounds: 2,
+    );
+    expect(scheduleTaskStatusLabel(cancelled, now), 'Dibatalkan');
+  });
 }

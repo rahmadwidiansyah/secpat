@@ -110,6 +110,7 @@ class IncidentDetail {
     final actions = json['actions'];
     final attachments = json['attachments'];
     final priority = json['priority'];
+    final reporter = json['reporter'];
 
     return IncidentDetail(
       incident: Incident(
@@ -121,6 +122,7 @@ class IncidentDetail {
         priorityId: json['priority_id']?.toString(),
         categoryId: json['category_id']?.toString(),
         reporterUserId: json['reporter_user_id']?.toString() ?? '',
+        reporterName: reporter is Map ? reporter['name']?.toString() : null,
         dutySessionId: json['duty_session_id']?.toString(),
         patrolSessionId: json['patrol_session_id']?.toString(),
         checkpointId: json['checkpoint_id']?.toString(),

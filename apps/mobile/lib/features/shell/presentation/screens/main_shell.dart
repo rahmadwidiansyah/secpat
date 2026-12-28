@@ -901,13 +901,15 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                       role: user?.role ?? 'guard',
                       userId: user?.id,
                       presenceOnline: _onDuty,
-                      dutyStatusLabel: activeDutyId != null
+                      dutyStatusLabel: activeDutyId != null && active == null
                           ? 'Sedang bertugas'
                           : null,
                       patrolStatusLabel: active != null
                           ? 'Sedang patroli'
                           : null,
-                      checkpointLabel: active == null ? '–' : '$done/$required',
+                      checkpointLabel: active == null
+                          ? null
+                          : '$done/$required',
                       urgentCount: incidentState.urgentIncidents.length,
                       syncIndicator: indicator,
                       onOpenDrawer: () =>

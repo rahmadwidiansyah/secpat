@@ -28,35 +28,35 @@ DutyAssignment _assignment({
   required DateTime starts,
   required DateTime ends,
   List<AssignmentRoute>? routes,
-}) =>
-    DutyAssignment(
-      assignmentId: id,
-      scheduleId: 'schedule-$id',
-      guardUserId: 'guard-1',
-      routeId: 'route-1',
-      routeName: 'Rute $id',
-      shiftName: 'Pagi',
-      sequenceMode: 'fixed',
-      routeVersion: 1,
-      dutyDate: DateTime.utc(starts.year, starts.month, starts.day),
-      startsAt: starts,
-      endsAt: ends,
-      windowStartAt: starts,
-      windowEndAt: ends,
-      expectedPatrolCount: 2,
-      assignmentStatus: 'assigned',
-      scheduleStatus: 'active',
-      earlyStartMinutes: 30,
-      lateGraceMinutes: 15,
-      routes: routes ??
-          [
-            AssignmentRoute(
-              routeId: 'route-1',
-              routeName: 'Rute $id',
-              expectedPatrolCount: 2,
-            ),
-          ],
-    );
+}) => DutyAssignment(
+  assignmentId: id,
+  scheduleId: 'schedule-$id',
+  guardUserId: 'guard-1',
+  routeId: 'route-1',
+  routeName: 'Rute $id',
+  shiftName: 'Pagi',
+  sequenceMode: 'fixed',
+  routeVersion: 1,
+  dutyDate: DateTime.utc(starts.year, starts.month, starts.day),
+  startsAt: starts,
+  endsAt: ends,
+  windowStartAt: starts,
+  windowEndAt: ends,
+  expectedPatrolCount: 2,
+  assignmentStatus: 'assigned',
+  scheduleStatus: 'active',
+  earlyStartMinutes: 30,
+  lateGraceMinutes: 15,
+  routes:
+      routes ??
+      [
+        AssignmentRoute(
+          routeId: 'route-1',
+          routeName: 'Rute $id',
+          expectedPatrolCount: 2,
+        ),
+      ],
+);
 
 void main() {
   late _MockDutyBloc dutyBloc;
@@ -78,15 +78,15 @@ void main() {
   });
 
   Widget wrap(Widget child) => MultiBlocProvider(
-        providers: [
-          BlocProvider<DutyBloc>.value(value: dutyBloc),
-          BlocProvider<PatrolBloc>.value(value: patrolBloc),
-        ],
-        child: MaterialApp(
-          theme: buildAppTheme(Brightness.dark),
-          home: Scaffold(body: child),
-        ),
-      );
+    providers: [
+      BlocProvider<DutyBloc>.value(value: dutyBloc),
+      BlocProvider<PatrolBloc>.value(value: patrolBloc),
+    ],
+    child: MaterialApp(
+      theme: buildAppTheme(Brightness.dark),
+      home: Scaffold(body: child),
+    ),
+  );
 
   Widget tab({
     ValueChanged<DutyAssignment>? onCheckIn,
@@ -96,21 +96,21 @@ void main() {
     bool onDuty = true,
     ValueChanged<bool>? onSetOnDuty,
     bool online = true,
-  }) =>
-      TasksTab(
-        onScan: (_) {},
-        onCheckIn: onCheckIn ?? (_) {},
-        onStartRound: onStartRound ?? (_, __) {},
-        onCompleteRound: onCompleteRound ?? () {},
-        onCheckOut: () {},
-        onDuty: onDuty,
-        onSetOnDuty: onSetOnDuty ?? (_) {},
-        routeProgress: progress,
-        online: online,
-      );
+  }) => TasksTab(
+    onScan: (_) {},
+    onCheckIn: onCheckIn ?? (_) {},
+    onStartRound: onStartRound ?? (_, __) {},
+    onCompleteRound: onCompleteRound ?? () {},
+    onCheckOut: () {},
+    onDuty: onDuty,
+    onSetOnDuty: onSetOnDuty ?? (_) {},
+    routeProgress: progress,
+    online: online,
+  );
 
-  testWidgets('kartu Siap menampilkan tombol mulai dan kartu Terlewat tidak',
-      (tester) async {
+  testWidgets('kartu Siap menampilkan tombol mulai dan kartu Terlewat tidak', (
+    tester,
+  ) async {
     final now = DateTime.now().toUtc();
     whenListen(
       dutyBloc,
@@ -139,8 +139,9 @@ void main() {
     expect(find.text('Mulai tugas'), findsOneWidget);
   });
 
-  testWidgets('offline menonaktifkan mulai tugas dengan alasan koneksi',
-      (tester) async {
+  testWidgets('offline menonaktifkan mulai tugas dengan alasan koneksi', (
+    tester,
+  ) async {
     final now = DateTime.now().toUtc();
     whenListen(
       dutyBloc,
@@ -159,14 +160,19 @@ void main() {
     await tester.pumpWidget(wrap(tab(online: false)));
     await tester.pump();
 
-    expect(find.text('Mulai tugas memerlukan koneksi internet'), findsOneWidget);
+    expect(
+      find.text('Mulai tugas memerlukan koneksi internet'),
+      findsOneWidget,
+    );
     final button = tester.widget<FilledButton>(
       find.widgetWithText(FilledButton, 'Mulai tugas'),
     );
     expect(button.onPressed, isNull);
   });
 
-  testWidgets('reconnect mengevaluasi ulang tombol mulai tugas', (tester) async {
+  testWidgets('reconnect mengevaluasi ulang tombol mulai tugas', (
+    tester,
+  ) async {
     final now = DateTime.now().toUtc();
     whenListen(
       dutyBloc,
@@ -186,7 +192,9 @@ void main() {
     await tester.pump();
     expect(
       tester
-          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Mulai tugas'))
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'Mulai tugas'),
+          )
           .onPressed,
       isNull,
     );
@@ -195,31 +203,34 @@ void main() {
     await tester.pump();
     expect(
       tester
-          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Mulai tugas'))
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'Mulai tugas'),
+          )
           .onPressed,
       isNotNull,
     );
   });
 
-  testWidgets('penolakan server ditampilkan sebagai error, bukan daftar kosong',
-      (tester) async {
-    whenListen(
-      dutyBloc,
-      const Stream<DutyState>.empty(),
-      initialState: const DutyError(
-        'Check-in gagal: OFFLINE_DUTY_START: Mulai tugas memerlukan koneksi internet',
-      ),
-    );
+  testWidgets(
+    'penolakan server ditampilkan sebagai error, bukan daftar kosong',
+    (tester) async {
+      whenListen(
+        dutyBloc,
+        const Stream<DutyState>.empty(),
+        initialState: const DutyError(
+          'Check-in gagal: OFFLINE_DUTY_START: Mulai tugas memerlukan koneksi internet',
+        ),
+      );
 
-    await tester.pumpWidget(wrap(tab()));
-    await tester.pump();
+      await tester.pumpWidget(wrap(tab()));
+      await tester.pump();
 
-    expect(find.textContaining('Check-in gagal'), findsOneWidget);
-    expect(find.text('Tidak ada jadwal patroli hari ini.'), findsNothing);
-  });
+      expect(find.textContaining('Check-in gagal'), findsOneWidget);
+      expect(find.text('Tidak ada jadwal patroli hari ini.'), findsNothing);
+    },
+  );
 
-  testWidgets('kartu menampilkan progres putaran per rute',
-      (tester) async {
+  testWidgets('kartu menampilkan progres putaran per rute', (tester) async {
     final now = DateTime.now().toUtc();
     whenListen(
       dutyBloc,
@@ -235,9 +246,13 @@ void main() {
       ),
     );
     await tester.pumpWidget(
-      wrap(tab(progress: Stream.value(const {
-        'ready|route-1': RouteRoundProgress(completedRounds: 1),
-      }))),
+      wrap(
+        tab(
+          progress: Stream.value(const {
+            'ready|route-1': RouteRoundProgress(completedRounds: 1),
+          }),
+        ),
+      ),
     );
     await tester.pump();
 
@@ -245,8 +260,9 @@ void main() {
     expect(find.text('Mulai tugas'), findsOneWidget);
   });
 
-  testWidgets('target putaran tercapai ditandai selesai tanpa ulangi',
-      (tester) async {
+  testWidgets('target putaran tercapai ditandai selesai tanpa ulangi', (
+    tester,
+  ) async {
     final now = DateTime.now().toUtc();
     whenListen(
       dutyBloc,
@@ -270,9 +286,13 @@ void main() {
       ),
     );
     await tester.pumpWidget(
-      wrap(tab(progress: Stream.value(const {
-        'ready|route-1': RouteRoundProgress(completedRounds: 2),
-      }))),
+      wrap(
+        tab(
+          progress: Stream.value(const {
+            'ready|route-1': RouteRoundProgress(completedRounds: 2),
+          }),
+        ),
+      ),
     );
     await tester.pump();
 
@@ -281,8 +301,9 @@ void main() {
     expect(find.text('Mulai patroli'), findsNothing);
   });
 
-  testWidgets('kartu dengan target tercapai tetap bisa dipilih',
-      (tester) async {
+  testWidgets('kartu dengan target tercapai ditandai selesai dan tidak bisa dimulai lagi', (
+    tester,
+  ) async {
     final now = DateTime.now().toUtc();
     whenListen(
       dutyBloc,
@@ -299,19 +320,24 @@ void main() {
     );
 
     await tester.pumpWidget(
-      wrap(tab(progress: Stream.value(const {
-        'ready|route-1': RouteRoundProgress(completedRounds: 2),
-      }))),
+      wrap(
+        tab(
+          progress: Stream.value(const {
+            'ready|route-1': RouteRoundProgress(completedRounds: 2),
+          }),
+        ),
+      ),
     );
     await tester.pump();
 
     expect(find.text('2/2 putaran · target tercapai'), findsOneWidget);
-    final button = tester.widget<FilledButton>(find.byType(FilledButton));
-    expect(button.onPressed, isNotNull);
+    expect(find.text('Selesai'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Mulai tugas'), findsNothing);
   });
 
-  testWidgets('tombol mulai patroli memakai assignment aktif dan konfirmasi',
-      (tester) async {
+  testWidgets('tombol mulai patroli memakai assignment aktif dan konfirmasi', (
+    tester,
+  ) async {
     final now = DateTime.now().toUtc();
     final assignment = _assignment(
       id: 'ready',
@@ -337,10 +363,14 @@ void main() {
     DutyAssignment? started;
     AssignmentRoute? startedRoute;
     await tester.pumpWidget(
-      wrap(tab(onStartRound: (a, route) {
-        started = a;
-        startedRoute = route;
-      })),
+      wrap(
+        tab(
+          onStartRound: (a, route) {
+            started = a;
+            startedRoute = route;
+          },
+        ),
+      ),
     );
     await tester.pump();
 
@@ -351,10 +381,12 @@ void main() {
     expect(find.text('Mulai patroli?'), findsOneWidget);
     expect(started, isNull);
 
-    await tester.tap(find.descendant(
-      of: find.byType(AlertDialog),
-      matching: find.widgetWithText(FilledButton, 'Mulai patroli'),
-    ));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.widgetWithText(FilledButton, 'Mulai patroli'),
+      ),
+    );
     await tester.pump();
 
     expect(started?.assignmentId, 'ready');
@@ -402,9 +434,13 @@ void main() {
     );
 
     await tester.pumpWidget(
-      wrap(tab(progress: Stream.value(const {
-        'ready|route-1': RouteRoundProgress(completedRounds: 2),
-      }))),
+      wrap(
+        tab(
+          progress: Stream.value(const {
+            'ready|route-1': RouteRoundProgress(completedRounds: 2),
+          }),
+        ),
+      ),
     );
     await tester.pump();
 
@@ -412,8 +448,9 @@ void main() {
     expect(find.text('2/2 putaran · target tercapai'), findsOneWidget);
   });
 
-  testWidgets('saat tidak siaga, slider menawarkan Siaga dan mulai nonaktif',
-      (tester) async {
+  testWidgets('saat tidak siaga, slider menawarkan Siaga dan mulai nonaktif', (
+    tester,
+  ) async {
     final now = DateTime.now().toUtc();
     whenListen(
       dutyBloc,
@@ -445,8 +482,9 @@ void main() {
     expect(toggled, isTrue);
   });
 
-  testWidgets('saat on duty, tombol mulai pada kartu melakukan check-in',
-      (tester) async {
+  testWidgets('saat on duty, tombol mulai pada kartu melakukan check-in', (
+    tester,
+  ) async {
     final now = DateTime.now().toUtc();
     whenListen(
       dutyBloc,
@@ -474,8 +512,9 @@ void main() {
     expect(checkedIn?.assignmentId, 'ready');
   });
 
-  testWidgets('semua checkpoint wajib selesai menampilkan selesaikan putaran',
-      (tester) async {
+  testWidgets('semua checkpoint wajib selesai menampilkan selesaikan putaran', (
+    tester,
+  ) async {
     final now = DateTime.now().toUtc();
     whenListen(
       dutyBloc,
@@ -555,41 +594,46 @@ void main() {
     expect(completed, isTrue);
   });
 
-  testWidgets('timeline menandai checkpoint selesai dan wajib', (tester) async {
-    await tester.pumpWidget(wrap(
-      CheckpointTimeline(
-        checkpoints: [
-          RouteCheckpoint(
-            id: 'rc-1',
-            routeId: 'route-1',
-            checkpointId: 'cp-1',
-            sequenceOrder: 1,
-            isRequired: true,
-            photoRequired: false,
-            checkpointCode: 'CP-1',
-            checkpointName: 'Pos Satu',
-          ),
-          RouteCheckpoint(
-            id: 'rc-2',
-            routeId: 'route-1',
-            checkpointId: 'cp-2',
-            sequenceOrder: 2,
-            isRequired: false,
-            photoRequired: false,
-            checkpointCode: 'CP-2',
-            checkpointName: 'Pos Dua',
-          ),
-        ],
-        doneCheckpointIds: {'cp-1'},
-        onScan: (_) {},
-        enabled: false,
+  testWidgets('timeline menandai checkpoint selesai dan opsional', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      wrap(
+        CheckpointTimeline(
+          checkpoints: [
+            RouteCheckpoint(
+              id: 'rc-1',
+              routeId: 'route-1',
+              checkpointId: 'cp-1',
+              sequenceOrder: 1,
+              isRequired: true,
+              photoRequired: false,
+              checkpointCode: 'CP-1',
+              checkpointName: 'Pos Satu',
+            ),
+            RouteCheckpoint(
+              id: 'rc-2',
+              routeId: 'route-1',
+              checkpointId: 'cp-2',
+              sequenceOrder: 2,
+              isRequired: false,
+              photoRequired: false,
+              checkpointCode: 'CP-2',
+              checkpointName: 'Pos Dua',
+            ),
+          ],
+          doneCheckpointIds: {'cp-1'},
+          onScan: (_) {},
+          enabled: false,
+        ),
       ),
-    ));
+    );
 
-    expect(find.byIcon(Icons.check_circle), findsOneWidget);
-    expect(find.text('Wajib'), findsOneWidget);
-    final scanButtons = tester.widgetList<IconButton>(find.byType(IconButton));
-    expect(scanButtons.every((b) => b.onPressed == null), isTrue);
+    expect(find.byIcon(Icons.check), findsOneWidget);
+    expect(find.text('Wajib'), findsNothing);
+    expect(find.text('Opsional'), findsOneWidget);
+    final inkWells = tester.widgetList<InkWell>(find.byType(InkWell));
+    expect(inkWells.every((w) => w.onTap == null), isTrue);
   });
 
   testWidgets('daftar kosong menampilkan pesan jujur', (tester) async {
@@ -605,8 +649,9 @@ void main() {
     expect(find.text('Tidak ada jadwal patroli hari ini.'), findsOneWidget);
   });
 
-  testWidgets('rute lain nonaktif saat satu rute berjalan',
-      (tester) async {
+  testWidgets('rute lain hanya tampil progresnya saat satu rute berjalan', (
+    tester,
+  ) async {
     final now = DateTime.now().toUtc();
     whenListen(
       dutyBloc,
@@ -664,10 +709,9 @@ void main() {
     await tester.pumpWidget(wrap(tab()));
     await tester.pump();
 
-    expect(find.text('Berjalan'), findsOneWidget);
-    final otherRoute = tester.widget<FilledButton>(
-      find.widgetWithText(FilledButton, 'Mulai patroli'),
-    );
-    expect(otherRoute.onPressed, isNull);
+    expect(find.text('Rute Satu'), findsOneWidget);
+    expect(find.text('Putaran 1/2 · 0/0 checkpoint'), findsOneWidget);
+    expect(find.text('Rute Dua: 0/1 putaran'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Mulai patroli'), findsNothing);
   });
 }

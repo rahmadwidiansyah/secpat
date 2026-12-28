@@ -15,7 +15,7 @@ class IdentityHeader extends StatelessWidget {
     required this.name,
     required this.role,
     required this.presenceOnline,
-    required this.checkpointLabel,
+    this.checkpointLabel,
     required this.urgentCount,
     required this.onOpenDrawer,
     required this.onSyncTap,
@@ -30,7 +30,7 @@ class IdentityHeader extends StatelessWidget {
   final bool presenceOnline;
   final String? dutyStatusLabel;
   final String? patrolStatusLabel;
-  final String checkpointLabel;
+  final String? checkpointLabel;
   final int urgentCount;
   final VoidCallback onOpenDrawer;
   final VoidCallback onSyncTap;
@@ -133,21 +133,25 @@ class IdentityHeader extends StatelessWidget {
                         background: glass.warningBg,
                         border: glass.warningBorder,
                       ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.route_outlined,
-                          size: 11,
-                          color: glass.textMuted,
-                        ),
-                        const SizedBox(width: 2),
-                        Text(
-                          checkpointLabel,
-                          style: TextStyle(color: glass.textMuted, fontSize: 10),
-                        ),
-                      ],
-                    ),
+                    if (checkpointLabel != null)
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.route_outlined,
+                            size: 11,
+                            color: glass.textMuted,
+                          ),
+                          const SizedBox(width: 2),
+                          Text(
+                            checkpointLabel!,
+                            style: TextStyle(
+                              color: glass.textMuted,
+                              fontSize: 10,
+                            ),
+                          ),
+                        ],
+                      ),
                   ],
                 ),
               ],
