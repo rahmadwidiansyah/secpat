@@ -76,6 +76,7 @@ object UrgentNotifications {
         incidentId: String,
         reportNumber: String,
         includeStopAction: Boolean,
+        onlyAlertOnce: Boolean = true,
     ): Notification {
         val safeTitle = title.ifBlank { "Insiden URGENT" }
         val safeBody = body.ifBlank { "Ada petugas yang meminta bantuan." }
@@ -100,7 +101,7 @@ object UrgentNotifications {
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setOnlyAlertOnce(true)
+            .setOnlyAlertOnce(onlyAlertOnce)
             .setAutoCancel(true)
             .setContentIntent(openPending)
             .setDeleteIntent(
@@ -145,6 +146,7 @@ object UrgentNotifications {
             incidentId,
             reportNumber,
             includeStopAction = false,
+            onlyAlertOnce = false,
         )
         try {
             NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)

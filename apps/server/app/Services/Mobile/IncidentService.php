@@ -133,31 +133,80 @@ class IncidentService
             throw new ApiException('URGENT_PRIORITY_MISSING', 422);
         }
 
-        $existing = Incident::query()
-            ->where('reporter_user_id', $reporter->id)
-            ->where('priority_id', $priority->id)
-            ->where('title', 'SOS: butuh bantuan')
-            ->whereNotIn('status', ['resolved', 'closed', 'rejected'])
-            ->latest('received_at_server')
-            ->first();
-
-        if ($existing !== null) {
-            $existing->forceFill([
-                'description' => $data['note'] ?? $existing->description,
-                'duty_session_id' => $data['duty_session_id'] ?? $existing->duty_session_id,
-                'occurred_at_device' => $data['occurred_at_device'] ?? $existing->occurred_at_device,
-                'reported_at_device' => $data['occurred_at_device'] ?? $existing->reported_at_device,
-                'latitude' => $data['latitude'] ?? $existing->latitude,
-                'longitude' => $data['longitude'] ?? $existing->longitude,
-                'gps_accuracy_m' => $data['gps_accuracy_m'] ?? $existing->gps_accuracy_m,
-            ])->save();
-
-            return $existing->fresh(['category', 'priority', 'recipients']);
-        }
-
         $receivedAt = now();
+        $alerted = false;
+        $isRepeat = false;
 
-        $incident = DB::transaction(function () use ($reporter, $data, $priority, $receivedAt) {
+        $incident = DB::transaction(function () use ($reporter, $data, $priority, $receivedAt, &$alerted, &$isRepeat) {
+            User::query()->whereKey($reporter->id)->lockForUpdate()->first();
+
+            $existing = Incident::query()
+                ->where('reporter_user_id', $reporter->id)
+                ->where('priority_id', $priority->id)
+                ->where('title', 'SOS: butuh bantuan')
+                ->whereNotIn('status', ['resolved', 'closed', 'rejected'])
+                ->latest('received_at_server')
+                ->lockForUpdate()
+                ->first();
+
+            if ($existing !== null) {
+                $isRepeat = true;
+                $update = [
+                    'description' => $data['note'] ?? $existing->description,
+                    'duty_session_id' => $data['duty_session_id'] ?? $existing->duty_session_id,
+                    'occurred_at_device' => $data['occurred_at_device'] ?? $existing->occurred_at_device,
+                    'reported_at_device' => $data['occurred_at_device'] ?? $existing->reported_at_device,
+                ];
+
+                $hasLocationUpdate = false;
+                foreach (['latitude', 'longitude', 'gps_accuracy_m'] as $field) {
+                    if (array_key_exists($field, $data) && $data[$field] !== null) {
+                        $update[$field] = $data[$field];
+                        $hasLocationUpdate = true;
+                    }
+                }
+
+                $existing->forceFill($update);
+
+                $recipientCount = $this->countPushableRecipients($existing);
+                $lastAlertedAt = $existing->last_alerted_at;
+                $cooldownElapsed = $lastAlertedAt === null
+                    || $lastAlertedAt->lte($receivedAt->copy()->subSeconds(60));
+                $shouldAlert = $cooldownElapsed || $recipientCount === 0;
+
+                if ($shouldAlert) {
+                    $existing->save();
+                    $this->snapshotPresenceRecipients($existing, $reporter);
+                    IncidentRecipient::query()
+                        ->where('incident_id', $existing->id)
+                        ->update([
+                            'acknowledged_at' => null,
+                            'acknowledgement_note' => null,
+                        ]);
+                    $existing->forceFill(['last_alerted_at' => $receivedAt])->save();
+                    DispatchUrgentIncidentPush::dispatch($existing->id);
+                    $this->recordIncidentChange($existing->fresh());
+                    $alerted = true;
+
+                    AuditLogger::log('incident.sos_repeat', $existing, [], [
+                        'report_number' => $existing->report_number,
+                        'alerted' => true,
+                        'recipient_count' => $this->countPushableRecipients($existing),
+                    ], $reporter);
+
+                    return $existing;
+                }
+
+                $existing->save();
+                if ($hasLocationUpdate || $existing->wasChanged()) {
+                    $this->recordIncidentChange($existing->fresh());
+                }
+
+                $alerted = false;
+
+                return $existing;
+            }
+
             $incident = Incident::create([
                 'report_number' => $this->nextReportNumber($receivedAt->format('Y'), $receivedAt->format('m')),
                 'reporter_user_id' => $reporter->id,
@@ -169,6 +218,7 @@ class IncidentService
                 'occurred_at_device' => $data['occurred_at_device'] ?? null,
                 'reported_at_device' => $data['occurred_at_device'] ?? null,
                 'received_at_server' => $receivedAt,
+                'last_alerted_at' => $receivedAt,
                 'latitude' => $data['latitude'] ?? null,
                 'longitude' => $data['longitude'] ?? null,
                 'gps_accuracy_m' => $data['gps_accuracy_m'] ?? null,
@@ -177,15 +227,34 @@ class IncidentService
             $this->snapshotPresenceRecipients($incident, $reporter);
             DispatchUrgentIncidentPush::dispatch($incident->id);
             $this->recordIncidentChange($incident);
+            $alerted = true;
 
             return $incident;
         });
 
-        AuditLogger::log('incident.sos', $incident, [], [
-            'report_number' => $incident->report_number,
-        ], $reporter);
+        if (! $isRepeat) {
+            AuditLogger::log('incident.sos', $incident, [], [
+                'report_number' => $incident->report_number,
+            ], $reporter);
+        }
 
-        return $incident->fresh(['category', 'priority', 'recipients']);
+        $fresh = $incident->fresh(['category', 'priority', 'recipients']);
+        $fresh->setAttribute('recipient_count', $this->countPushableRecipients($fresh));
+        $fresh->setAttribute('alerted', $alerted);
+
+        return $fresh;
+    }
+
+    private function countPushableRecipients(Incident $incident): int
+    {
+        return IncidentRecipient::query()
+            ->where('incident_id', $incident->id)
+            ->whereHas('user.devices', function ($query) {
+                $query->where('status', DeviceStatus::Active->value)
+                    ->whereNotNull('fcm_token')
+                    ->where('fcm_token', '!=', '');
+            })
+            ->count();
     }
 
     /**

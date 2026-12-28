@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'report_number', 'reporter_user_id', 'duty_session_id', 'patrol_session_id',
     'category_id', 'priority_id', 'building_id', 'zone_id', 'checkpoint_id', 'room_id',
     'title', 'description', 'status', 'occurred_at_device', 'reported_at_device',
-    'received_at_server', 'latitude', 'longitude', 'gps_accuracy_m',
+    'received_at_server', 'last_alerted_at', 'latitude', 'longitude', 'gps_accuracy_m',
     'resolved_at', 'closed_at',
 ])]
 class Incident extends Model
@@ -30,6 +30,7 @@ class Incident extends Model
             'occurred_at_device' => 'datetime',
             'reported_at_device' => 'datetime',
             'received_at_server' => 'datetime',
+            'last_alerted_at' => 'datetime',
             'resolved_at' => 'datetime',
             'closed_at' => 'datetime',
             'latitude' => 'decimal:7',
