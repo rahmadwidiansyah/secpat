@@ -74,7 +74,6 @@ const groupedUrgentIncidents = computed(() => {
     count: number;
     recipients_total: number;
     recipients_acknowledged: number;
-    anyMissingRecipient: boolean;
   }>();
 
   for (const incident of items) {
@@ -83,6 +82,7 @@ const groupedUrgentIncidents = computed(() => {
       ? `sos:${incident.reporter_user_id ?? incident.reporter_name ?? 'unknown'}`
       : `incident:${incident.id}`;
     const existing = groups.get(key);
+    const groupActiveCount = incident.group_active_count ?? 1;
     if (!existing) {
       groups.set(key, {
         key,
@@ -90,21 +90,19 @@ const groupedUrgentIncidents = computed(() => {
         reporter_name: incident.reporter_name ?? null,
         latest_at: incident.received_at_server,
         latest_id: incident.id,
-        count: 1,
+        count: groupActiveCount,
         recipients_total: incident.recipients_total,
         recipients_acknowledged: incident.recipients_acknowledged,
-        anyMissingRecipient: incident.recipients_total === 0,
       });
       continue;
     }
-    existing.count += 1;
+    existing.count = Math.max(existing.count, groupActiveCount);
     if (new Date(incident.received_at_server).getTime() > new Date(existing.latest_at).getTime()) {
       existing.latest_at = incident.received_at_server;
       existing.latest_id = incident.id;
     }
     existing.recipients_total += incident.recipients_total;
     existing.recipients_acknowledged += incident.recipients_acknowledged;
-    existing.anyMissingRecipient = existing.anyMissingRecipient || incident.recipients_total === 0;
   }
 
   return [...groups.values()];
@@ -244,9 +242,9 @@ function patrolProgress(session: { visited_checkpoints?: number; total_checkpoin
                 <div class="urgent-actions">
                   <span
                     class="badge"
-                    :class="incident.anyMissingRecipient ? 'badge-red urgent-no-recipient' : 'badge-red'"
+                    :class="incident.recipients_total === 0 ? 'badge-red urgent-no-recipient' : 'badge-red'"
                   >
-                    {{ incident.anyMissingRecipient
+                    {{ incident.recipients_total === 0
                       ? 'Tidak ada penerima'
                       : `Konfirmasi ${incident.recipients_acknowledged}/${incident.recipients_total}` }}
                   </span>
@@ -430,7 +428,7 @@ function patrolProgress(session: { visited_checkpoints?: number; total_checkpoin
 <style scoped>
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 12px;
   margin-bottom: 16px;
 }
@@ -604,22 +602,12 @@ a.attention-row:hover {
   background: var(--glass-hover);
   text-decoration: none;
 }
-@media (max-width: 1100px) {
-  .kpi-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
 @media (max-width: 1024px) {
   .overview-layout {
     grid-template-columns: 1fr;
   }
   .overview-aside {
     position: static;
-  }
-}
-@media (max-width: 760px) {
-  .kpi-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 .assignment-strip {

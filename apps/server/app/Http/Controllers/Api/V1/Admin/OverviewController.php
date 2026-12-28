@@ -81,6 +81,16 @@ class OverviewController extends Controller
                     ->orWhereHas('recipients', fn ($recipient) => $recipient->whereNull('acknowledged_at'));
             });
 
+        $allActiveUrgent = (clone $urgentQuery)->get();
+        $activeGroupCounts = [];
+        foreach ($allActiveUrgent as $activeIncident) {
+            $isSos = str_contains(mb_strtolower((string) $activeIncident->title), 'sos');
+            $groupKey = $isSos
+                ? 'sos:'.($activeIncident->reporter_user_id ?? $activeIncident->reporter?->name ?? 'unknown')
+                : 'incident:'.$activeIncident->id;
+            $activeGroupCounts[$groupKey] = ($activeGroupCounts[$groupKey] ?? 0) + 1;
+        }
+
         $urgentIncidents = (clone $unacknowledgedUrgentQuery)
             ->orderByDesc('received_at_server')
             ->limit(10)
@@ -127,17 +137,25 @@ class OverviewController extends Controller
                 'urgent' => [
                     'active_count' => (clone $urgentQuery)->count(),
                     'unacknowledged_count' => (clone $unacknowledgedUrgentQuery)->count(),
-                    'incidents' => $urgentIncidents->map(fn (Incident $incident) => [
-                        'id' => $incident->id,
-                        'report_number' => $incident->report_number,
-                        'title' => $incident->title,
-                        'priority' => $incident->priority?->code,
-                        'received_at_server' => $incident->received_at_server,
-                        'reporter_name' => $incident->reporter?->name,
-                        'reporter_user_id' => $incident->reporter_user_id,
-                        'recipients_total' => $incident->recipients_count,
-                        'recipients_acknowledged' => $incident->recipients_acknowledged_count,
-                    ])->values(),
+                    'incidents' => $urgentIncidents->map(function (Incident $incident) use ($activeGroupCounts) {
+                        $isSos = str_contains(mb_strtolower((string) $incident->title), 'sos');
+                        $groupKey = $isSos
+                            ? 'sos:'.($incident->reporter_user_id ?? $incident->reporter?->name ?? 'unknown')
+                            : 'incident:'.$incident->id;
+
+                        return [
+                            'id' => $incident->id,
+                            'report_number' => $incident->report_number,
+                            'title' => $incident->title,
+                            'priority' => $incident->priority?->code,
+                            'received_at_server' => $incident->received_at_server,
+                            'reporter_name' => $incident->reporter?->name,
+                            'reporter_user_id' => $incident->reporter_user_id,
+                            'recipients_total' => $incident->recipients_count,
+                            'recipients_acknowledged' => $incident->recipients_acknowledged_count,
+                            'group_active_count' => $activeGroupCounts[$groupKey] ?? 1,
+                        ];
+                    })->values(),
                 ],
                 'review_queue_count' => $reviewQueueCount,
                 'device_alerts' => [

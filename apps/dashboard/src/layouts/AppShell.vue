@@ -318,7 +318,7 @@ async function doLogout() {
           >
             <span class="theme-label">
               <Moon class="icon-xs" aria-hidden="true" />
-              {{ isDark ? 'Mode gelap aktif' : 'Mode terang aktif' }}
+              <span class="theme-label-text">{{ isDark ? 'Mode gelap' : 'Mode terang' }}</span>
             </span>
             <span class="switch-pill" aria-hidden="true"><span class="switch-dot" /></span>
           </button>
