@@ -12,4 +12,6 @@ class SosCooldown {
   }
 
   static void markSent() => _last = DateTime.now();
+
+  static void resetForTest() => _last = null;
 }
