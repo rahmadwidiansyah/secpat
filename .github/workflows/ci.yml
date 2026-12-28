@@ -39,6 +39,9 @@ jobs:
           extensions: mbstring, pdo, pdo_pgsql, pgsql, gd, zip, bcmath
           coverage: none
 
+      - name: Prepare writable directories
+        run: mkdir -p bootstrap/cache storage/framework/cache storage/framework/sessions storage/framework/views
+
       - name: Install Composer dependencies
         run: composer install --no-interaction --prefer-dist
 
